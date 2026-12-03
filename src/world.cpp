@@ -473,6 +473,8 @@ static void terrainShape(float bn, float& amp, float& rough);
 static uint8_t surfaceOf(uint8_t biome);      // ditto
 static void setSlab(int x, int y, int base, int top, uint8_t mat);
 
+#include "world_shoproom.inl"
+
 
 // The loading bar's caller and how far it has been told, so each percent is
 // reported once and never goes backwards.
@@ -494,6 +496,8 @@ void generate(uint32_t seed, GenProgress cb, void* ctx) {
   s_vilX = s_vilY = -1;
   s_town = TOWN_NONE;
   clearFrames();
+  s_glyphAsk = GlyphAsk{};
+  s_room = ShopRoom{};
   marksInit();
   s_mineX = s_mineY = s_mineZ = -1;
   s_effort = 0;
@@ -552,6 +556,9 @@ void generate(uint32_t seed, GenProgress cb, void* ctx) {
   }
 
   placeStructures(seed);
+  // After every structure: setCol rewrites a whole column, so anything built
+  // over the room after it was cut would fill it in.
+  buildShopRoom(seed);
   progress(92);
   rebuildLight();
   progress(96);
@@ -1046,7 +1053,11 @@ static bool placeVillage(int cx, int cy, uint32_t& rng, int drop) {
     const int w = 5 + (int)((rng >> 16) % 2u);
     rng = rng * 1664525u + 1013904223u;
     const int d = 5 + (int)((rng >> 16) % 2u);
-    if (placeHouse(cx + kAt[i][0], cy + kAt[i][1], w, d, rng)) ++built;
+    if (placeHouse(cx + kAt[i][0], cy + kAt[i][1], w, d, rng)) {
+      // The first house is the shop: the secret glyph goes on its yard wall.
+      if (built == 0) shopHouseGlyph(cx + kAt[i][0], cy + kAt[i][1], w, d, cx, cy);
+      ++built;
+    }
   }
   return built >= 2;
 }
@@ -1535,8 +1546,30 @@ static void placeStructures(uint32_t seed) {
 
 // ---- access -----------------------------------------------------------------
 
+// The ground a cell shows from above. Over the shop room the ground column
+// stops at the room's floor and the ground people walk on is the run that
+// roofs it, so the surface queries (height, slabs, standable) read that run
+// as the ground while its ceiling block stands: the world above goes on as if
+// the room were not there. Any roof block counts, not only the top one, so
+// digging down from above walks the run down to the ceiling before the cell
+// becomes a hole (keyed on the top row alone, the rest of the roof was left
+// floating and a dig-then-fill loop never ended). Dig the whole roof out and
+// the cell is a hole again.
+static int surfaceH(int x, int y, int i) {
+  const int h = ghAt(i);
+  if (!s_room.on || !inShopRoom(x, y)) return h;
+  // The lowest roof block left: the ceiling row, or above it once that is
+  // dug, or the one block that roofs a stair step.
+  int c = (int)s_room.topZ - 3;
+  while (c < (int)s_room.topZ && c < MAX_H && !((g_solid[i] >> c) & 1u)) ++c;
+  if (c <= h || c >= MAX_H || c >= (int)s_room.topZ) return h;
+  int b, t;
+  runAround(g_solid[i], c, b, t);
+  return t;
+}
+
 uint8_t height(int x, int y) {
-  return (uint8_t)ghAt(idx(x, y));
+  return (uint8_t)surfaceH(x, y, idx(x, y));
 }
 
 bool isBedrock(int x, int y) {
@@ -1614,7 +1647,7 @@ Cell cellAt(int x, int y) {
 // was never more than one, so for every caller that predates the change this is
 // the same answer it always got.
 static inline void lowestFloat(int i, int& base, int& top) {
-  const int h = ghAt(i);
+  const int h = surfaceH(i % W, i / W, i);
   const uint32_t above = (h >= MAX_H) ? 0u : (g_solid[i] & ~((1u << h) - 1u));
   if (!above) { base = top = 0; return; }
   base = __builtin_ctz(above);
@@ -1699,7 +1732,9 @@ void devSlab(int x, int y, int base, int top, uint8_t mat) {
 }
 
 uint8_t topMat(int x, int y) {
-  return gtopAt(idx(x, y));
+  const int i = idx(x, y);
+  const int h = surfaceH(x, y, i);           // over the shop: its roof's top
+  return h == 0 ? smatOf(i) : matAtIdx(i, h - 1);
 }
 
 // Air reports the base plane, which is this file's convention for "nothing
@@ -1946,7 +1981,7 @@ MineResult mine(int x, int y, int z, int effort,
 // column" and should not have to work out which z that is.
 bool mineTop(int x, int y, int effort,
              uint8_t& dropMat, uint8_t& dropBlocks) {
-  const int h = ghAt(idx(x, y));
+  const int h = surfaceH(x, y, idx(x, y));   // over the shop: its roof
   if (h == 0) return false;
   return mine(x, y, h - 1, effort, dropMat, dropBlocks) == MINE_BROKE;
 }
@@ -1973,8 +2008,11 @@ uint8_t damage(int x, int y, int z) {
 uint8_t damage(int x, int y) { return damage(x, y, -1); }
 
 bool standable(int x, int y) {
+  // Over the shop room this is the ground over its roof (surfaceH), so
+  // nothing spawns, wanders or lands inside the room.
   const int i = idx(x, y);
-  return ceilingAbove(i, ghAt(i)) - ghAt(i) >= HEADROOM;
+  const int h = surfaceH(x, y, i);
+  return ceilingAbove(i, h) - h >= HEADROOM;
 }
 
 PlaceResult place(int x, int y, int z, uint8_t mat) {
@@ -2013,12 +2051,13 @@ PlaceResult place(int x, int y, int z, uint8_t mat) {
 // The old shape: put one block on top of this column.
 bool place(int x, int y, uint8_t mat) {
   const int i = idx(x, y);
-  if (ghAt(i) >= MAX_H) return false;
+  const int h = surfaceH(x, y, i);           // over the shop: on its roof
+  if (h >= MAX_H) return false;
   // Never build a floor up so close to something overhead that nothing can
   // stand between them, which would seal a body into a cell the movement rules
   // say is impossible to be in.
-  if (ceilingAbove(i, ghAt(i) + 1) - (ghAt(i) + 1) < HEADROOM) return false;
-  return place(x, y, ghAt(i), mat) == PLACE_OK;
+  if (ceilingAbove(i, h + 1) - (h + 1) < HEADROOM) return false;
+  return place(x, y, h, mat) == PLACE_OK;
 }
 
 int explode(int cx, int cy, int radius) {
@@ -2142,6 +2181,7 @@ int destroyAll() {
   }
   for (int y = 0; y < H; ++y)
     for (int x = 0; x < W; ++x) setTerrain(x, y, 1, B_BEDROCK);
+  s_room = ShopRoom{};           // the shop went with everything else
   s_mineX = s_mineY = s_mineZ = -1;
   s_effort = 0;
   // A big world is gone everywhere, not just in the window: every strip
@@ -2194,6 +2234,7 @@ int liveParts(LivePart* out) {
   out[k++] = { s_editVal, sizeof s_editVal };
   out[k++] = { &s_editN, sizeof s_editN };
   out[k++] = { &s_editDrop, sizeof s_editDrop };
+  out[k++] = { &s_room, sizeof s_room };
   return k;
 }
 }  // namespace

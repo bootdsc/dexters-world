@@ -69,6 +69,13 @@ static const BlockInfo kInfo[B_COUNT] = {
   { "glass",   40,  52,  70,   300,   1 },   // dark blue-black tower glass
   { "neon",   190, 255, 110,   250,   1 },   // lit lime tube, the light neon
   { "sign",   210,  44, 160,   250,   1 },   // lit magenta panel, the dark neon
+  // The secret shop's walls. Ten times diamond's toughness and no yield: a
+  // player can cut through one, slowly, for nothing, so the way in stays the
+  // glyph or the portal. Not zero like bedrock: every flattening loop (tests,
+  // tools) that mines a cell down to the ground would spin forever on a room
+  // under it. Full bright at any hour (shade.cpp), but it emits nothing, so it
+  // spreads no light and does not stop building next to it.
+  { "glow",   176, 150, 232, 30000,   0 },   // lilac tiles, luminance ~162
 };
 
 }  // namespace world

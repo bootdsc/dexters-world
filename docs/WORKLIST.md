@@ -253,6 +253,7 @@ Job 3, version 4 (asked 2026-12-02 21:23; design in docs/DESIGN-v4.md):
 19. Company men in place of villagers, and a cyberpunk Neo Tokyo in place of the village.
 20. The secret shop becomes a room, reached only through a portal or by digging in the right
     spot: under certain shops, whose secret glyphs show where to dig.
+    Done 2026-12-03 (job C, merged): the glyph is on the noodle stall's post; not flashed.
 21. 15 or more popular Minecraft mods adapted (docs/research-v4-mods-juice.md lists 20), and
     Juice World's wacky elements, kid safe with violence at a minimum.
 

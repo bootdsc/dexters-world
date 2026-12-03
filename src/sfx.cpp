@@ -203,7 +203,7 @@ MatClass matClass(uint8_t block) {
     // Ore in a stone matrix sounds like the matrix, not like the ore. Spelled
     // out rather than left to the default so that adding a material and
     // forgetting this switch is a compile-time-visible omission here.
-    case world::B_DIAMOND:
+    case world::B_DIAMOND: case world::B_GLOW:
       return MC_STONE;
     default:
       return MC_STONE;

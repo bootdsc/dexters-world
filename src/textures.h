@@ -14,7 +14,7 @@ constexpr int TEXELS = 8;   // authored colours per material
 
 // Palette entry 0 is the material's colour from world.cpp's kInfo table;
 // the generator refuses to run if the two have drifted apart.
-static const uint8_t kTexPal[19][TEXELS][3] = {
+static const uint8_t kTexPal[20][TEXELS][3] = {
   { { 82,168, 62}, { 64,140, 48}, {108,192, 78}, { 46,112, 40}, {140, 92, 50}, {116, 74, 40}, {162,112, 66}, { 92, 58, 32} },   // grass
   { {140, 92, 50}, {122, 80, 44}, {158,106, 60}, {104, 66, 36}, {178,126, 78}, {130, 86, 46}, {150,100, 56}, { 86, 56, 30} },   // dirt
   { {128,132,138}, {114,118,124}, {148,152,158}, { 98,102,108}, {170,174,180}, {121,125,131}, {138,142,148}, { 74, 78, 84} },   // stone
@@ -34,9 +34,10 @@ static const uint8_t kTexPal[19][TEXELS][3] = {
   { { 40, 52, 70}, { 30, 40, 56}, { 48, 62, 84}, { 58, 76,100}, {104,128,156}, { 70, 76, 88}, { 98,104,118}, { 18, 22, 30} },   // glass
   { {190,255,110}, { 26, 34, 30}, { 48, 60, 52}, {120,200, 70}, {160,236, 94}, {214,255,150}, {244,255,220}, { 90,150, 56} },   // neon
   { {210, 44,160}, { 40, 18, 36}, { 70, 36, 62}, {150, 28,112}, {236, 92,190}, {252,170,226}, {180, 36,136}, {112, 20, 84} },   // sign
+  { {176,150,232}, {156,130,214}, {204,184,248}, {122, 98,182}, {226,212,255}, {244,238,255}, { 64, 46,104}, { 40, 28, 70} },   // glow
 };
 
-static const uint8_t kTexel[19][TEX_N][TEX_N] = {
+static const uint8_t kTexel[20][TEX_N][TEX_N] = {
   {  // grass
     { 2,0,0,1,3,4,4,4,6,4,5,5,5,5,5,4 },
     { 0,0,0,1,3,4,4,4,6,4,4,7,5,5,4,4 },
@@ -379,6 +380,24 @@ static const uint8_t kTexel[19][TEX_N][TEX_N] = {
     { 2,3,6,3,6,3,6,3,6,3,0,4,5,0,0,1 },
     { 2,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1 },
   },
+  {  // glow
+    { 4,2,2,2,2,2,2,6,4,2,2,2,2,2,2,6 },
+    { 2,1,0,4,0,1,3,6,2,1,0,4,0,1,3,6 },
+    { 2,0,4,5,4,0,3,6,2,0,4,5,4,0,3,6 },
+    { 2,4,5,5,5,4,3,6,2,4,5,5,5,4,3,6 },
+    { 2,0,4,5,4,0,3,6,2,0,4,5,4,0,3,6 },
+    { 2,1,0,4,0,1,3,6,2,1,0,4,0,1,3,6 },
+    { 2,3,3,3,3,3,7,6,2,3,3,3,3,3,7,6 },
+    { 6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6 },
+    { 4,2,2,2,2,2,2,6,4,2,2,2,2,2,2,6 },
+    { 2,1,0,4,0,1,3,6,2,1,0,4,0,1,3,6 },
+    { 2,0,4,5,4,0,3,6,2,0,4,5,4,0,3,6 },
+    { 2,4,5,5,5,4,3,6,2,4,5,5,5,4,3,6 },
+    { 2,0,4,5,4,0,3,6,2,0,4,5,4,0,3,6 },
+    { 2,1,0,4,0,1,3,6,2,1,0,4,0,1,3,6 },
+    { 2,3,3,3,3,3,7,6,2,3,3,3,3,3,7,6 },
+    { 6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6 },
+  },
 };
 
 // Top faces, for the materials whose top is not their side.
@@ -427,12 +446,12 @@ static const uint8_t kTopTexel[TOP_N][TEX_N][TEX_N] = {
     { 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1 },
   },
 };
-static const uint8_t kTopOf[19] = { 0, TOP_NONE, TOP_NONE, 1, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE };
+static const uint8_t kTopOf[20] = { 0, TOP_NONE, TOP_NONE, 1, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE };
 
 // The mean colour of each face, over its 256 texels: a far level of detail
 // for a renderer that draws distant blocks as one colour. Entry 0 of the
 // palette is the material's own colour; this is what its face averages to.
-static const uint8_t kTexAvg[19][3] = {
+static const uint8_t kTexAvg[20][3] = {
   { 115, 108,  51 },   // grass
   { 129,  85,  47 },   // dirt
   { 110, 114, 120 },   // stone
@@ -452,6 +471,7 @@ static const uint8_t kTexAvg[19][3] = {
   {  51,  62,  78 },   // glass
   { 140, 187, 101 },   // neon
   { 178,  67, 145 },   // sign
+  { 156, 136, 199 },   // glow
 };
 static const uint8_t kTopAvg[TOP_N][3] = {
   {  80, 163,  60 },   // grass (top)

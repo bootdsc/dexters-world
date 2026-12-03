@@ -160,6 +160,10 @@ static bool placeNeoTokyo(int cx, int cy, uint32_t& rng, int drop) {
   }
   cityStation(cx, cy, base);
   cityNoodleStall(cx, cy, base);
+  // The secret shop's glyph (WORKLIST 20) on the stall's south-east post,
+  // facing away from the yard: the room runs south under the street. The
+  // first city built keeps the ask; a later one does not move it.
+  if (!s_glyphAsk.on) shopGlyph(cx + 2, cy + 7, 0, 1);
   return true;
 }
 

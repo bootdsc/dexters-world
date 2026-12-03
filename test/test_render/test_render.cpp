@@ -1544,7 +1544,6 @@ static void test_ui_draws_on_even_columns(void) {
     { "recipes",  [] { ui::recipeBook(s_g, 7, nullptr); } },
     { "dead",     [] { ui::deathCard(s_g, 12, false); } },
     { "record",   [] { ui::deathCard(s_g, 12, true); } },
-    { "shop",     [] { ui::shopRoom(); ui::shopCard(s_g, 6, nullptr); } },
     { "gone",     [] { ui::goneCard(); } },
     { "pause",    [] {
         static ui::MenuItem it[ui::Menu::MAX_ROWS];

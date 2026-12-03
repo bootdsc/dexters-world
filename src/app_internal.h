@@ -13,9 +13,11 @@
 
 namespace app {
 
-// New screens go at the end: the web test reads these numbers.
+// New screens go at the end: the web test reads these numbers. SCR_UNUSED7
+// was the shop screen (retired 2026-12-03, the shop is a room in the world
+// now); its number is kept so the ones after it stay put.
 enum Screen : uint8_t { SCR_TITLE, SCR_PLAY, SCR_PAUSE, SCR_CRAFT, SCR_RECIPES,
-                        SCR_CONTROLS, SCR_DEAD, SCR_SHOP, SCR_GONE,
+                        SCR_CONTROLS, SCR_DEAD, SCR_UNUSED7, SCR_GONE,
                         SCR_BOOT, SCR_LOADING, SCR_CREDITS, SCR_COUNT };
 
 // How long the empty grid is shown before the sign goes up, in frames.
@@ -48,8 +50,7 @@ struct Ctx {
   int         titleSel = 0;
   Screen      ctrlFrom = SCR_TITLE;
 
-  // The shop's cursor, and the frames since the world ender went off.
-  int         shopSel = 0;
+  // The frames since the world ender went off.
   int         goneFrames = 0;
 
   // The old frame counter's switch. Nothing draws it now (the HUD engineer's

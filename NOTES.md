@@ -146,8 +146,15 @@ Merged: jobs A (16, 17), B (18, 19, 23), D (21). Mine: 22 trees fall
 (game_fell.inl), 25 ADV keys (R up, D down, S jump), HUD text black ring
 (88f71dd), 24 climate kingdoms (c696083: world_window.inl bigKingdom, zones
 of about 128 cells, KD_* in world.h, chat toast on entry, scenes
-kingdom-*). Job C (20, shop room) in worktree agent-a9a7e579f31bc406f on
-v4-jobC-shoproom, merge pending. golden_apply.py now takes any scene count
+kingdom-*). Job C (20, shop room) merged: world_shoproom.inl cuts a 7x7
+glow walled room under the ground, reached by the portal or by digging two
+blocks in front of the glyph; game_shop.inl sells at the stands; the old shop
+screen is in _retired/2026-12-03-shop-screen. At the merge the glyph moved to
+the noodle stall's south-east post (world_city.inl), since Neo Tokyo replaced
+the village houses it used to hang on; the ring's glow stops one block under
+the room top so no lilac shows on the surface; the room takes about 200
+markers, so test_city's free marker floor is 800 (seeds 1 to 12: 843 to
+1575). golden_apply.py now takes any scene count
 and writes LF. All in code only, nothing flashed.
 
 ## Work order

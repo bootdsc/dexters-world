@@ -505,8 +505,9 @@ static void test_every_mission_is_well_formed(void) {
 
 // The city is built of placed-material markers, from the same pool of 4096
 // the player's own blocks come from. Trees and ruins take most of it already;
-// after the city, seeds 1 to 12 leave 1055 to 1776 (2026-12-03). A floor, so
-// a bigger city does not quietly take the player's building room.
+// after the city, seeds 1 to 12 left 1055 to 1776, and the secret shop room
+// takes about 200 more: 843 to 1575 (2026-12-03). A floor, so a bigger city
+// does not quietly take the player's building room.
 static void test_the_city_leaves_room_to_build(void) {
   int worst = 1 << 30;
   for (uint32_t seed = 1; seed <= 12; ++seed) {
@@ -514,7 +515,7 @@ static void test_the_city_leaves_room_to_build(void) {
     const int f = world::marksFree();
     if (f < worst) worst = f;
   }
-  TEST_ASSERT_TRUE(worst >= 1000);
+  TEST_ASSERT_TRUE(worst >= 800);
 }
 
 int main(int, char**) {

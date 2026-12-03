@@ -391,7 +391,7 @@ void poll() {
     case 's': {
       static const char* const kName[] = { "title", "play", "pause", "craft",
                                           "recipes", "controls", "dead",
-                                          "shop", "gone", "boot", "loading",
+                                          "unused7", "gone", "boot", "loading",
                                           "credits" };
       static_assert(sizeof(kName) / sizeof(kName[0]) == app::SCR_COUNT,
                     "every Screen needs a screenshot name");

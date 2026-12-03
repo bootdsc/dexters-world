@@ -1718,6 +1718,15 @@ static bool bodyOccupies(float bx, float by, int bz, float r,
 // villager. In flight the feet are rarely on a whole block, so the player's body
 // can reach into a third cell and is tested that tall.
 static bool cellTaken(const State& s, int tx, int ty, int tz) {
+  // The shop room's pad stays clear: a block on it would leave the portal
+  // landing him inside it and the pad unable to send him home.
+  {
+    const world::ShopRoom& r = world::shopRoom();
+    int px, py;
+    if (r.on && world::shopCell(world::SHOP_PAD_R, world::SHOP_PAD_C, px, py) &&
+        tx == px && ty == py && tz >= (int)r.floorZ && tz < (int)r.topZ - 3)
+      return true;
+  }
   const bool part = s.flying && s.footZ > floorf(s.footZ);
   if (bodyOccupies(s.cam.px, s.cam.py, (int)s.feetZ, s.bodyR, tx, ty, tz,
                    world::HEADROOM + (part ? 1 : 0)))
@@ -1781,7 +1790,7 @@ static uint32_t placeAgainstFace(State& s, uint8_t held) {
 // A material the creation gun may lay. Lava and bedrock are the two that would
 // make the gun a weapon or a wall that cannot come down again.
 static bool gunLays(uint8_t m) {
-  return m < world::B_COUNT && m != world::B_LAVA && m != world::B_BEDROCK;
+  return m < world::B_COUNT && m != world::B_LAVA && m != world::B_BEDROCK && m != world::B_GLOW;
 }
 
 void stepHeld(State& s, int delta) {
@@ -1866,6 +1875,7 @@ static float juiceJumpMul(const State& s);
 #include "game_window.inl"
 #include "game_keepwalk.inl"
 #include "game_juice.inl"
+#include "game_shop.inl"
 
 static uint32_t playerAct(State& s) {
   uint32_t ev = 0;
@@ -2311,8 +2321,15 @@ uint32_t tick(State& s, const Input& inHeld) {
   // -- act / build
   // A shop item that is not a pickaxe works on the press, once: the spawner,
   // the rod, the throws. Holding the key does not repeat it.
-  const bool actEdge = in.act && !s.actHeld;
-  const bool buildEdge = in.build && !s.buildHeld;
+  // A stand in the secret shop takes both keys: a press buys, and nothing
+  // held at it mines or builds (game_shop.inl).
+  const int stand = aimedStand(s);
+  s.standAim = (int8_t)stand;
+  if (stand >= 0 && ((in.act && !s.actHeld) || (in.build && !s.buildHeld)))
+    ev |= shopBuyAt(s, stand);
+  const bool actIn = in.act && stand < 0, buildIn = in.build && stand < 0;
+  const bool actEdge = actIn && !s.actHeld;
+  const bool buildEdge = buildIn && !s.buildHeld;
   s.actHeld = in.act;
   s.buildHeld = in.build;
   const uint8_t heldNow = heldItem(s);
@@ -2326,7 +2343,7 @@ uint32_t tick(State& s, const Input& inHeld) {
   const bool tapItem = isSpecial(heldNow) && !specialMines(specialKind(heldNow))
                        && !frameHeld && !gunHeld;
   if (gunHeld) {
-    if (in.act && s.gunCool == 0) {
+    if (actIn && s.gunCool == 0) {
       ev |= gunFire(s, specialKind(heldNow));
       s.gunCool = GUN_TICKS;
     }
@@ -2343,13 +2360,13 @@ uint32_t tick(State& s, const Input& inHeld) {
       ev |= modUse(s, specialKind(heldNow));
     else if (buildEdge)
       ev |= juiceBuild(s, specialKind(heldNow));   // the map compass picks
-  } else if (in.act) {
+  } else if (actIn) {
     ev |= playerAct(s);
   } else if (s.aimValid) {
     world::resetDamage(s.aimX, s.aimY, s.aimZ);
   }
 
-  if (s.swingCooldown == 0 && in.build && !isSpecial(heldNow) && !isGood(heldNow)) {
+  if (s.swingCooldown == 0 && buildIn && !isSpecial(heldNow) && !isGood(heldNow)) {
     // A pickaxe and an empty hand both build nothing. That refusal IS the item
     // system from the player's side: the bar is not decoration, and the answer
     // to "why did nothing happen" is visible at the bottom of the screen.
@@ -2403,6 +2420,7 @@ uint32_t tick(State& s, const Input& inHeld) {
   ev |= updateDrops(s);
   ev |= modStep(s);
   ev |= juiceStep(s);
+  ev |= shopStep(s, ev);
 
   // -- standing in the fire
   // Lava is unbreakable, so the only answers are to bridge over it or to get

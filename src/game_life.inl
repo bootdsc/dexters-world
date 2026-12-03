@@ -273,7 +273,7 @@ int giveItem(State& s, uint8_t item, int n) {
   if (n > (int)STACK_MAX) n = (int)STACK_MAX;
   // Lava and bedrock are the world's, not things to carry: a placed bedrock
   // block could never be taken back out.
-  if (item == world::B_LAVA || item == world::B_BEDROCK) return 0;
+  if (item == world::B_LAVA || item == world::B_BEDROCK || item == world::B_GLOW) return 0;
   if (item < world::B_COUNT) return giveMat(s, item, n);
   if (isGood(item)) return giveGood(s, goodKind(item), n);
   if (isTool(item)) {

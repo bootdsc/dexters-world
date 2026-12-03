@@ -246,6 +246,9 @@ void drawJuice(const game::State& s, const raycast::Camera& cam);
 // The Glow juice: the light the player carries reaches seven cells, not two
 // and a half. Set before drawWorld.
 void setPlayerGlow(bool on);
+// The secret shop room's goods on their stands and its pad, while the camera
+// is inside it (version 4). The keeper is drawn with the mobs.
+void drawShopRoom(const game::State& s, const raycast::Camera& cam);
 // After the world ender the bedrock floor is drawn as a grid; a new run puts
 // the stone back. Cheap to call every frame: it only works on a change.
 void setWorldGone(bool gone);

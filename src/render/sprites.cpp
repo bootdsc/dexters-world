@@ -68,6 +68,19 @@ static void buildMobPal(MobPal& out, const sprites::MobArt& art,
 // The villagers ride the mob list under a kind no mob has.
 constexpr uint8_t KIND_VILLAGER = 0xFF;
 constexpr int VILLAGER_BODY = 11;    // the tunic, or the company man's suit, for the far silhouette
+// The shop keeper (version 4) rides it too, standing in his corner of the room.
+constexpr uint8_t KIND_KEEPER = 0xFE;
+constexpr int KEEPER_BODY = 12;      // kKeeperPal's waistcoat
+
+// Where the keeper stands, while the camera is in the shop room.
+static bool shopKeeperAt(const raycast::Camera& cam, float& x, float& y) {
+  if (!world::shopRoom().on || !world::inShopRoom((int)cam.px, (int)cam.py)) return false;
+  int cx, cy;
+  if (!world::shopCell(world::SHOP_KEEPER_R, world::SHOP_KEEPER_C, cx, cy)) return false;
+  x = (float)cx + 0.5f;
+  y = (float)cy + 0.5f;
+  return true;
+}
 
 // A speech bubble over a villager who is talking: a white box with three dots
 // and a tail down to the head. Its shape, not a color, says who is speaking.
@@ -121,6 +134,9 @@ static void drawBubble(uint16_t* base, int cx, int bottom, int bw, int bh, int t
   }
 }
 
+static void probeShopRoom(const raycast::Camera& cam, void (*add)(void*, float, float),
+                          void* ctx);   // shoproom.inl
+
 // The depth of every sprite this frame will draw, culled as drawMobs,
 // drawDrops and drawPortal cull, and off-screen ones left out (a billboard is
 // under a cell wide; the margin is 1.5 cells either side), handed to the
@@ -130,7 +146,8 @@ void probeSprites(const game::State& s, const raycast::Camera& cam) {
   if (fabsf(det) < 1e-6f) { raycast::setZbucketProbes(nullptr, 0); return; }
   const float invDet = 1.0f / det;
   float depth[game::VILLAGERS + game::MAX_MOBS + game::MAX_DROPS + 1
-              + game::WAY_N + game::TOY_N + 1];
+              + game::WAY_N + game::TOY_N + 1
+              + 1 + world::SHOP_STANDS + 1];   // keeper, goods, pad
   int n = 0;
   auto add = [&](float x, float y, float nearest) {
     const float spx = world::deltaX(cam.px, x), spy = world::deltaY(cam.py, y);
@@ -153,6 +170,11 @@ void probeSprites(const game::State& s, const raycast::Camera& cam) {
   for (int i = 0; i < game::TOY_N; ++i)
     if (s.toys[i].life) add(s.toys[i].x, s.toys[i].y, 0.20f);
   if (s.petOut) add(s.petX, s.petY, 0.20f);
+  float kx, ky;
+  if (shopKeeperAt(cam, kx, ky)) add(kx, ky, 0.15f);
+  probeShopRoom(cam, [](void* f, float x, float y) {
+    (*static_cast<decltype(add)*>(f))(x, y, 0.20f);
+  }, &add);
   raycast::setZbucketProbes(depth, n);
 }
 
@@ -181,8 +203,34 @@ void drawMobs(const game::State& s, const raycast::Camera& cam) {
     uint8_t talk;      // a villager with its bubble up
     uint8_t look;      // a villager's game::VillagerLook: farmer, company man, CEO
   };
-  Draw list[game::MAX_MOBS + game::VILLAGERS];
+  Draw list[game::MAX_MOBS + game::VILLAGERS + 1];
   int n = 0;
+
+  // The shop keeper, facing the room. His two frames swap every couple of
+  // seconds: a nod, not a walk.
+  float kx, ky;
+  if (shopKeeperAt(cam, kx, ky)) {
+    static uint16_t s_idle = 0;
+    if (field() == 0) ++s_idle;
+    const float spx = world::deltaX(cam.px, kx), spy = world::deltaY(cam.py, ky);
+    const float tx = invDet * (cam.dy * spx - cam.dx * spy);
+    const float ty = invDet * (-cam.planeY * spx + cam.planeX * spy);
+    if (ty >= 0.15f && ty <= raycast::g_maxDist) {
+      Draw& d = list[n++];
+      d.depth  = ty;
+      d.sx     = (float)W * 0.5f * (1.0f + tx / ty);
+      d.standZ = (float)world::shopRoom().floorZ;
+      d.kind   = KIND_KEEPER;
+      d.lit    = world::LIGHT_MAX;     // the room is lit by its walls
+      d.walk   = ((s_idle / 48u) % 5u == 4u) ? 0.5f : 0.0f;
+      d.tell   = 0;
+      d.hurt   = 0;
+      d.flash  = 0.0f;
+      d.talk   = 0;
+      d.view   = 0;
+      d.mirror = 0;
+    }
+  }
 
   // The villagers first, into the same list, so the depth sort puts a zombie
   // walking behind one where it belongs.
@@ -271,8 +319,9 @@ void drawMobs(const game::State& s, const raycast::Camera& cam) {
 
   for (int i = 0; i < n; ++i) {
     const Draw& d = list[i];
-    const bool vil = d.kind == KIND_VILLAGER;
-    const sprites::MobArt& art = !vil ? sprites::kMobArt[d.kind]
+    const bool vil = d.kind == KIND_VILLAGER, keeper = d.kind == KIND_KEEPER;
+    const sprites::MobArt& art = keeper ? sprites::kKeeperArt
+                               : !vil   ? sprites::kMobArt[d.kind]
                                : d.look == game::LOOK_CEO     ? sprites::kCeoArt
                                : d.look == game::LOOK_COMPANY ? sprites::kSalarymanArt
                                                               : sprites::kVillagerArt;
@@ -345,7 +394,7 @@ void drawMobs(const game::State& s, const raycast::Camera& cam) {
     // A solid silhouette in the body colour is honest at that size and is what
     // the eye is using anyway.
     if (fullH < OUTLINE_H) {
-      const uint16_t body = pal.c[vil ? VILLAGER_BODY : 3];
+      const uint16_t body = pal.c[keeper ? KEEPER_BODY : vil ? VILLAGER_BODY : 3];
       for (int c = colOf(cx0); c <= colOf(cx1 - 1); ++c) {
         const int lim = (int)s_limit[c][bucket];
         const int cut = cy1 > lim ? lim : cy1;
@@ -463,6 +512,8 @@ void drawMobs(const game::State& s, const raycast::Camera& cam) {
 // asking for more would both lie about the number and make the heart read as a
 // light source rather than as a lit object. It still fogs with distance.
 constexpr int HEART_GLOW = 4;
+
+#include "shoproom.inl"   // the shop room's goods and pad, and their probes
 
 // The portal: the spawner's own picture, a block wide and two high, its middle
 // turning. It is not shaded by the hour: a portal is a light, and it has to be

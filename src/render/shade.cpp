@@ -244,7 +244,7 @@ void shadeFor(float dl, int horizon) {
     // own colour: a torch that turns moon-blue after dusk is a worse torch than
     // one that does not dim at all.
     const bool grid = s_gone && b == world::B_BEDROCK;
-    const bool emits = grid || world::emission((uint8_t)b) != 0;
+    const bool emits = grid || b == world::B_GLOW || world::emission((uint8_t)b) != 0;
     s_matAmb[b] = emits ? 256 : s_amb256;
     // Every colour the material's texture is made of. Entry 0 is the
     // material's own colour, so anything that reads BlockInfo directly

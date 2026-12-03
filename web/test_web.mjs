@@ -276,7 +276,7 @@ async function main() {
 
   // ---- the nephew's mod, on the test page -------------------------------------------
   // Screens as app_internal.h numbers them.
-  const SCR = { PLAY: 1, SHOP: 7, GONE: 8 };
+  const SCR = { PLAY: 1, GONE: 8 };   // 7 was the shop screen, retired
   const get = (what) => evaluate(`Module._dw_test_get(${what})`);
   await viewport(1256, 844, false);
   await send('Page.navigate', { url: pathToFileURL(TEST_PAGE).href });
@@ -337,35 +337,37 @@ async function main() {
   check(await get(4) === 1, 'the shop spawner opens a portal');
   await shot('mod-portal');
   await keyDown('ArrowUp');
-  for (let i = 0; i < 40 && await get(0) !== SCR.SHOP; ++i) await sleep(100);
+  for (let i = 0; i < 40 && await get(16) !== 1; ++i) await sleep(100);
   await keyUp('ArrowUp');
-  check(await get(0) === SCR.SHOP, 'walking into the portal opens the shop');
+  check(await get(16) === 1, 'walking into the portal lands in the shop room');
   await sleep(300);
-  await shot('mod-shop-poor');
+  await shot('mod-shoproom');
 
+  // The first stand, the XL pickaxe, too poor; then rich.
+  await evaluate('Module._dw_test_points(0)');
+  await evaluate('Module._dw_test_stand(0)');
+  await sleep(300);
+  check(await get(17) === 0, `aimed at the first stand (${await get(17)})`);
+  await shot('mod-stand-poor');
   await evaluate('Module._dw_test_points(20000)');
-  await sleep(200);
-  await shot('mod-shop-rich');
-  await press('Enter');                       // the XL pickaxe, first on the shelf
+  await press('KeyW');
   await sleep(200);
   check(await get(1) === 20000 - 5, `buying the XL pickaxe costs 5 points (${await get(1)})`);
-  await press('ArrowRight');
-  await sleep(150);
-  await shot('mod-shop-second');
-  await press('ArrowDown');                   // the lower shelf, second stand
-  await sleep(150);
-  await press('ArrowRight');                  // two along: the last stand
-  await sleep(150);
-  await press('ArrowRight');
-  await sleep(150);
-  await press('Enter');                       // the world ender
+  await shot('mod-stand-bought');
+  // The last stand, along the back: the world ender.
+  await evaluate('Module._dw_test_stand(8)');
+  await sleep(300);
+  check(await get(17) === 8, `aimed at the last stand (${await get(17)})`);
+  await shot('mod-stand-ender');
+  await press('KeyW');
   await sleep(200);
   check(await get(1) === 20000 - 5 - 10000, `buying the world ender costs 10000 (${await get(1)})`);
-  await shot('mod-shop-bought');
-  await press('Escape');
-  await sleep(400);
-  check(await get(0) === SCR.PLAY, 'BACK leaves the shop');
   check(await get(2) === 120 + 9, 'the world ender is in his hand');
+  // Onto the pad: back to the portal.
+  await evaluate('Module._dw_test_stand(-1)');
+  for (let i = 0; i < 20 && await get(16) !== 0; ++i) await sleep(100);
+  check(await get(16) === 0, 'the pad takes him back out');
+  check(await get(0) === SCR.PLAY, 'still playing after the shop');
   await shot('mod-holding-ender');
 
   await press('KeyW');

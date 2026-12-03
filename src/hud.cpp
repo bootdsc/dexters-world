@@ -869,6 +869,46 @@ static uint32_t stepHud(const game::State& s, GameView& v, bool shown) {
   return now;
 }
 
+// The shop room's stand under the crosshair (version 4, WORKLIST 20): what it
+// is, what it costs and what pressing use does, above the item name. Words and
+// the coin carry it; gray only repeats what the words say.
+static void drawStandCard(const game::State& s) {
+  if (s.standAim < 0 || s.standAim >= game::SHOP_N) return;
+  const uint8_t kind = game::shopKind(s.standAim);
+  const game::SpecialInfo& info = game::specialInfo(kind);
+  const game::BuyResult br = game::buyCheck(s, kind);
+  constexpr int X = 120, Y = 176, CW = 240, CH = 56;
+  rdim(X, Y, CW, CH, 110);
+  itemIcon(X + 10, Y + 16, game::specialId(kind), br == game::BUY_POOR ? 140 : 256);
+  char name[40], buf[48];
+  snprintf(name, sizeof name, "%s", info.name);
+  clipTo(name, CW - 52);
+  tshadow(X + 44, Y + 6, name, C_TEXT_HI);
+  const char* key = hal::caps().kAct;
+  uint16_t col = C_TEXT;
+  switch (br) {
+    case game::BUY_OK:     snprintf(buf, sizeof buf, "%s to buy", key); break;
+    case game::BUY_TAKEN:  snprintf(buf, sizeof buf, "Owned: %s to take", key); break;
+    case game::BUY_ON_BAR: snprintf(buf, sizeof buf, "On your bar"); col = C_GRAY; break;
+    case game::BUY_POOR:
+      snprintf(buf, sizeof buf, "Need %lu more",
+               (unsigned long)(info.price - s.points));
+      col = C_GRAY;
+      break;
+    default: buf[0] = 0; break;
+  }
+  if (br == game::BUY_OK || br == game::BUY_POOR) {
+    char pr[16];
+    snprintf(pr, sizeof pr, "%lu", (unsigned long)info.price);
+    coin(X + 44, Y + 23);
+    tshadow(X + 60, Y + 22, pr, br == game::BUY_OK ? C_TEXT_HI : C_GRAY);
+  } else {
+    tshadow(X + 44, Y + 22, "Owned", C_GRAY_LT);
+  }
+  clipTo(buf, CW - 52);
+  tshadow(X + 44, Y + 38, buf, col);
+}
+
 void hud(const game::State& s) {
   Logical lu;
   GameView v;
@@ -889,6 +929,7 @@ void hud(const game::State& s) {
   drawJuices(s);
   drawHat(s);
   drawItemName(s, now);
+  drawStandCard(s);
   drawHearts(s, now);
   for (int i = 0; i < game::SLOT_N; ++i) drawSlot(s, i);
 
