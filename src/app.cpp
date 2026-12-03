@@ -89,6 +89,8 @@ void playEvents(uint32_t ev) {
   const uint8_t idleKind = s.sfxIdleKind % 3;
 
   if (ev & game::EV_DIED)        sfx::play(sfx::kDied);
+  // Through the portal or the room's pad: the shop's own chime.
+  if (ev & game::EV_PORTAL)      sfx::play(sfx::kCraft);
   if (ev & game::EV_EXPLODE)     sfx::play(sfx::kExplode);
   if (ev & game::EV_HURT)        sfx::play(sfx::kHurt);
   if (ev & game::EV_MOB_DIED)    sfx::play(sfx::kMobDied[diedKind]);
@@ -125,7 +127,6 @@ void playEvents(uint32_t ev) {
 bool inRun() {
   switch (g.scr) {
     case SCR_PLAY: case SCR_PAUSE: case SCR_CRAFT: case SCR_RECIPES:
-    case SCR_SHOP:
       return true;
     case SCR_CONTROLS:
       return g.ctrlFrom != SCR_TITLE;
@@ -458,50 +459,18 @@ void screenPlay(bool cancel) {
   render::stepParticles();
 
   playEvents(ev);
+  // A stand in the shop room bought from (or refused): the old screen's sounds.
+  if (g.game.buyFx) {
+    sfx::play(g.game.buyFx == 1 ? sfx::kBuy : sfx::kCraftFail);
+    g.game.buyFx = 0;
+  }
   scene::draw(g.game);
   ui::crosshair(g.game);
   ui::hud(g.game);
 
   if (g.game.dead) { endRun(); return; }
-  // Walked into the portal: the shop opens on its first item.
-  if (ev & game::EV_PORTAL) {
-    g.shopSel = 0;
-    go(SCR_SHOP);
-    return;
-  }
   // The world ender: a moment to see the empty grid, then the sign.
   if (g.game.worldGone && ++g.goneFrames >= GONE_FRAMES) go(SCR_GONE);
-}
-
-// The shop: rows of five, left and right walk a row, up and down change row.
-void screenShop(bool confirm, bool cancel) {
-  const hal::Buttons& b = hal::buttons();
-  ui::shopRoom();
-  ui::shopCard(g.game, g.shopSel, nullptr);
-  if (g.lockout) return;
-  const int top = ui::SHOP_TOP, n = game::SHOP_N, low = n - top;
-  const bool upper = g.shopSel < top;
-  const int col = upper ? g.shopSel : g.shopSel - top;
-  if (b.navLeft || b.navRight) {
-    const int across = upper ? top : low;
-    const int c = (col + (b.navLeft ? across - 1 : 1)) % across;
-    g.shopSel = upper ? c : top + c;
-    sfx::play(sfx::kMenuMove);
-  }
-  if (b.navUp || b.navDown) {
-    // The same place on the other row, or its last item if it is shorter.
-    if (upper) g.shopSel = top + (col < low ? col : low - 1);
-    else       g.shopSel = col;
-    sfx::play(sfx::kMenuMove);
-  }
-  if (cancel) {
-    game::leaveShop(g.game);
-    resume();
-  } else if (confirm) {
-    const game::BuyResult r = game::buy(g.game, game::shopKind(g.shopSel));
-    sfx::play(r == game::BUY_OK || r == game::BUY_TAKEN ? sfx::kBuy
-                                                        : sfx::kCraftFail);
-  }
 }
 
 // The sign on the empty grid: a new run on the same seed, through loading.
@@ -883,7 +852,7 @@ void frame() {
     case SCR_RECIPES:  screenRecipes(confirm, cancel);  break;
     case SCR_PAUSE:    screenPause(confirm, cancel);    break;
     case SCR_DEAD:     screenDead(confirm);             break;
-    case SCR_SHOP:     screenShop(confirm, cancel);     break;
+    case SCR_UNUSED7:  break;
     case SCR_GONE:     screenGone(confirm);             break;
     case SCR_COUNT:    break;
   }

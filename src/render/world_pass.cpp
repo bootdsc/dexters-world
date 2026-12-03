@@ -53,11 +53,13 @@ int pictureCount() { return s_picN; }
 // pal * (1 - night) + tint * night, times K, into the fog by T.
 static void drawFrameSpan(const raycast::Span& s, uint16_t* p, int K, int T) {
   const int fi = s.mat - raycast::MAT_FRAME;
+  // The secret shop's glyph (version 4): the shop spawner's own picture on a
+  // dark slate, hung on a shop's wall over the room's stair.
+  const bool glyph = world::frame(fi).seq == world::GLYPH_SEQ;
 #if DW_PICTURE_SLOTS > 0
-  const uint8_t* pic = s_picN ? s_pic[world::frame(fi).seq % s_picN] : nullptr;
+  const uint8_t* pic = (s_picN && !glyph) ? s_pic[world::frame(fi).seq % s_picN] : nullptr;
 #else
   const uint8_t* pic = nullptr;
-  (void)fi;
 #endif
   const int nk = ((int)s_night256 * K) >> 8;
   const int A  = ((256 - (int)s_night256) * K) >> 8;
@@ -75,7 +77,19 @@ static void drawFrameSpan(const raycast::Span& s, uint16_t* p, int K, int T) {
   for (int y = ys; y < s.y1; y += RSTEP, p += FB_W, v += vStep) {
     const int row = (int)(((v & 0xFFFFu) * (uint32_t)PIC_N) >> 16);
     int r, g, b;
-    if (!pic) {
+    if (glyph) {
+      // A two-texel slate rim, then the spawner's art at 16 of 64.
+      const bool rim = col < 2 || col >= PIC_N - 2 || row < 2 || row >= PIC_N - 2;
+      const int k = rim ? 0 : special_art::texel(game::SI_SHOP, row >> 2, col >> 2);
+      if (k) {
+        const uint8_t* c = special_art::kPal[game::SI_SHOP][k];
+        r = c[0]; g = c[1]; b = c[2];
+      } else if (rim) {
+        r = 24; g = 22; b = 28;
+      } else {
+        r = 46; g = 44; b = 54;
+      }
+    } else if (!pic) {
       // No pictures held: the frame icon, blown up.
       const int k = special_art::texel(game::SI_FRAME, row >> 2, col >> 2);
       const uint8_t* c = special_art::kPal[game::SI_FRAME][k ? k : 1];

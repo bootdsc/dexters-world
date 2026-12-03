@@ -819,6 +819,21 @@ struct State {
   int16_t  portalX = 0, portalY = 0;
   uint8_t  portalZ = 0;
 
+  // The secret shop room (game_shop.inl). inShop: standing in it now.
+  // back*: where the pad sends him, the place he came in from, and the way he
+  // was facing then. lastOut*: his last spot outside the room's footprint,
+  // which is the way back for someone who dug in. padArmed works like
+  // portalArmed: the pad fires only after he has stepped off it.
+  bool     inShop = false, padArmed = false;
+  float    backX = 0.0f, backY = 0.0f, backAngle = 0.0f;
+  uint8_t  backZ = 0;
+  float    lastOutX = 0.0f, lastOutY = 0.0f, lastOutAngle = 0.0f;
+  uint8_t  lastOutZ = 0;
+  int8_t   standAim = -1;   // the stand under the crosshair, -1 for none
+  // A press at a stand: 1 bought (or taken back), 2 refused. The app plays
+  // the sound and clears it; every Event bit is already spoken for.
+  uint8_t  buyFx = 0;
+
   // The rod pickaxe's hook, between the first tap and the second.
   bool     hooked = false;
   int16_t  hookX = 0, hookY = 0, hookZ = 0;
@@ -991,8 +1006,6 @@ BuyResult buyCheck(const State& s, uint8_t kind);
 // floor to make room, then a plain tool, then swaps out a shop item (still
 // owned, the shop gives it back free): a full bar never stops a purchase.
 BuyResult buy(State& s, uint8_t kind);
-// Back from the shop: the portal stays disarmed until the player steps off it.
-void leaveShop(State& s);
 // True when a shop item is on the bar.
 bool onBar(const State& s, uint8_t kind);
 // The picture frame onto the bar, if it is not there already. The page calls

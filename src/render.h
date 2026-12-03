@@ -239,6 +239,9 @@ void drawMobs(const game::State& s, const raycast::Camera& cam);
 void drawDrops(const game::State& s, const raycast::Camera& cam);
 // The shop portal, standing where the spawner put it, while it is open.
 void drawPortal(const game::State& s, const raycast::Camera& cam);
+// The secret shop room's goods on their stands and its pad, while the camera
+// is inside it (version 4). The keeper is drawn with the mobs.
+void drawShopRoom(const game::State& s, const raycast::Camera& cam);
 // After the world ender the bedrock floor is drawn as a grid; a new run puts
 // the stone back. Cheap to call every frame: it only works on a change.
 void setWorldGone(bool gone);

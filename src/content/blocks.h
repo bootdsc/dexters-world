@@ -63,6 +63,13 @@ static const BlockInfo kInfo[B_COUNT] = {
   // gap between iron's 179 and sand's 208 -- fog flattens hue long before it
   // flattens brightness, so the gap is what keeps it readable at range.
   { "diamond",110, 232, 228,  3000,   1 },   // pale cyan, unmistakable in stone
+  // The secret shop's walls. Ten times diamond's toughness and no yield: a
+  // player can cut through one, slowly, for nothing, so the way in stays the
+  // glyph or the portal. Not zero like bedrock: every flattening loop (tests,
+  // tools) that mines a cell down to the ground would spin forever on a room
+  // under it. Full bright at any hour (shade.cpp), but it emits nothing, so it
+  // spreads no light and does not stop building next to it.
+  { "glow",   176, 150, 232, 30000,   0 },   // lilac tiles, luminance ~162
 };
 
 }  // namespace world

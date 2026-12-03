@@ -50,8 +50,12 @@ enum Block : uint8_t {
   // Appended rather than filed next to the other ores, so that adding it
   // renumbers nothing. It is the SIXTEENTH material, and sixteen is the whole
   // of what the four-bit surface-material field in g_cell can hold -- see
-  // SMAT_MASK in world.cpp. A seventeenth means repacking that byte first.
+  // SMAT_MASK in world.cpp. A seventeenth means repacking that byte first --
+  // for a material that can be a column's natural surface. B_GLOW below is the
+  // seventeenth and never is: setTerrain and the generator never give it to a
+  // surface, so the four-bit field never has to hold it.
   B_DIAMOND,    // rare, and only in the deepest layers
+  B_GLOW,       // the secret shop's walls: lit, unbreakable, never an item
   B_COUNT
 };
 
@@ -436,6 +440,45 @@ int  frameAt(int x, int y, int z, int side);
 bool addFrame(int x, int y, int z, int side, uint16_t seq);
 void removeFrame(int i);
 void clearFrames();
+
+// ---- the secret shop (version 4, world_shoproom.inl) ---------------------------
+//
+// A 7x7 room cut below the ground and walled in B_GLOW. Rows run along (nx,ny),
+// from the glyph wall into the room; columns along (tx,ty). Cell (0,0) is the
+// floor cell in front of the glyph, where digging two blocks opens the stair
+// down column 0. generate() cuts it after every structure; a world whose
+// village could carry no glyph gets a room on its own, reached by portal only.
+constexpr int SHOP_ROOM_N = 7;
+constexpr int SHOP_STANDS = 9;
+// The goods' stands, in shop order: down the far side, then along the back.
+constexpr int8_t kShopStand[SHOP_STANDS][2] = {
+  {1, 6}, {2, 6}, {3, 6}, {4, 6}, {5, 6}, {6, 5}, {6, 4}, {6, 3}, {6, 2},
+};
+constexpr int SHOP_KEEPER_R = 6, SHOP_KEEPER_C = 6;
+constexpr int SHOP_PAD_R = 3, SHOP_PAD_C = 3;
+// The frame seq that draws the shop glyph instead of a picture.
+constexpr uint16_t GLYPH_SEQ = 0xFFFF;
+
+struct ShopRoom {
+  bool    on;
+  int16_t x, y;            // cell (0,0)
+  int8_t  nx, ny, tx, ty;  // row and column directions
+  uint8_t floorZ;          // the room's floor: feet height inside
+  uint8_t topZ;            // the ground height at cell (0,0)
+};
+const ShopRoom& shopRoom();
+// The world cell at room row, column; false when there is no room.
+bool shopCell(int row, int col, int& x, int& y);
+// The room row and column of a world cell (any cell; outside is out of 0..6).
+bool shopLocal(int x, int y, int& row, int& col);
+// Inside the 7x7.
+bool inShopRoom(int x, int y);
+// The stand on that cell, 0..SHOP_STANDS-1, or -1.
+int  shopStandAt(int x, int y);
+// Asks for the glyph on wall cell (wx, wy), its room running in (nx, ny), a unit
+// step along one axis. Kept until generate() cuts the room; the city builder
+// calls it on whichever shop wall it likes.
+void shopGlyph(int wx, int wy, int nx, int ny);
 
 // Live play on the PC (tools/live): the whole world as bytes, so a rebuilt page
 // reloads with the world it had. liveLoad refuses bytes of another size or

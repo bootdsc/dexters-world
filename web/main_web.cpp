@@ -298,7 +298,12 @@ extern "C" EMSCRIPTEN_KEEPALIVE int dw_test_get(int what) {
       return us;
     }
     case 9:  return render::pictureCount();
-    case 10: return world::frameCount();  // frames hung in the world
+    case 10: {                            // frames he hung (not the shop glyph)
+      int n = 0;
+      for (int i = 0; i < world::frameCount(); ++i)
+        if (world::frame(i).seq != world::GLYPH_SEQ) ++n;
+      return n;
+    }
     case 11:                              // the bar slot holding the frame, or -1
       for (int i = 0; i < game::SLOT_N; ++i)
         if (app::g.game.slot[i] == game::specialId(game::SI_FRAME)) return i;
@@ -307,8 +312,40 @@ extern "C" EMSCRIPTEN_KEEPALIVE int dw_test_get(int what) {
     case 13: return hal::musicCount();
     case 14: return console::isOpen() ? 1 : 0;
     case 15: return app::g.runOn ? 1 : 0;   // run toggled on
+    case 16: return app::g.game.inShop ? 1 : 0; // in the secret shop room
+    case 17: return app::g.game.standAim;       // the stand aimed at, or -1
     default: return -1;
   }
+}
+// In the shop room: in front of stand n (0..8) facing it at the resting
+// tilt, or with -1 onto the pad, which takes him out once he has been off it.
+extern "C" EMSCRIPTEN_KEEPALIVE void dw_test_stand(int n) {
+  game::State& s = app::g.game;
+  const world::ShopRoom& r = world::shopRoom();
+  if (!r.on) return;
+  int x, y;
+  float a = s.angle;
+  if (n < 0) {
+    world::shopCell(world::SHOP_PAD_R, world::SHOP_PAD_C, x, y);
+  } else {
+    const int row = world::kShopStand[n][0], col = world::kShopStand[n][1];
+    // Stands on the far side (column 6) are faced along the columns; the
+    // ones along the back (row 6) along the rows.
+    const bool side = col == world::SHOP_ROOM_N - 1;
+    world::shopCell(side ? row : row - 1, side ? col - 1 : col, x, y);
+    a = side ? atan2f((float)r.ty, (float)r.tx) : atan2f((float)r.ny, (float)r.nx);
+  }
+  s.cam.px = (float)x + 0.5f;
+  s.cam.py = (float)y + 0.5f;
+  s.feetZ = r.floorZ;
+  s.footZ = (float)r.floorZ;
+  s.eyeZ = (float)r.floorZ + raycast::EYE;
+  s.cam.z = s.eyeZ;
+  s.airborne = false;
+  s.angle = a;
+  raycast::setAngle(s.cam, a);
+  s.pitch = (float)raycast::HORIZON;
+  raycast::setPitch(s.cam, raycast::HORIZON);
 }
 extern "C" EMSCRIPTEN_KEEPALIVE void dw_test_points(int n) {
   app::g.game.points = (uint32_t)n;

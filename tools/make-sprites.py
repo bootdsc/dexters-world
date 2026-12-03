@@ -342,6 +342,26 @@ PALETTES = {
         ("q", ( 96,  76,  60)),   # trousers, lit
         ("r", (192,  94,  80)),   # cheeks and smile
     ],
+    # The secret shop's keeper: a tall cap where the villager has a brim, a
+    # white moustache, a waistcoat and an apron, hands folded. Silhouette and
+    # value set him apart from the villagers, not hue.
+    "keeper": [
+        ("a", (122,  74,  52)),   # skin, shadow
+        ("b", (172, 112,  80)),   # skin, dark
+        ("c", (212, 152, 112)),   # skin, mid
+        ("d", (238, 192, 150)),   # skin, lit
+        ("x", ( 32,  26,  30)),   # eyes, boots
+        ("h", ( 40,  42,  92)),   # cap, shadow
+        ("i", ( 66,  72, 142)),   # cap, mid
+        ("j", (104, 114, 190)),   # cap, lit
+        ("g", (236, 196,  84)),   # tassel, buttons
+        ("k", (236, 232, 222)),   # moustache, brows, shirt
+        ("l", ( 36,  70,  48)),   # waistcoat, shadow
+        ("e", ( 58, 110,  70)),   # waistcoat, mid  <- index 12, KEEPER_BODY
+        ("f", ( 98, 156,  96)),   # waistcoat, lit
+        ("p", (112,  80,  52)),   # apron, shadow
+        ("q", (164, 122,  80)),   # apron, lit
+    ],
     # The heart, as the HUD has always drawn it.
     "heart": [
         ("#", ( 42,  10,  16)),   # outline
@@ -790,6 +810,70 @@ VILLAGER_SIDE = [villager("side", 0), villager("side", 1)]
 VILLAGER_BACK = [villager("back", 0), villager("back", 1)]
 VILLAGER = VILLAGER_FRONT + VILLAGER_SIDE + VILLAGER_BACK
 
+# ---- the shopkeeper -------------------------------------------------------------
+#
+# Front only: he stands in his corner and turns to whoever is in the room, so
+# the renderer always draws this view. Two frames, a slow breath.
+
+
+def keeper(step):
+    cv = Canvas(MW, MH)
+    bob = 1 if step else 0
+    tube(cv, [(13.4, 37), (13.2, 41), (13.0, 44.4)], 4.4, "xp", "legl", 1)
+    tube(cv, [(18.6, 37), (18.8, 41), (19.0, 44.4)], 4.4, "xp", "legr", 1)
+    blob(cv, 12.8, 45.8, 3.0, 1.9, "xp", "bootl", 1.2)
+    blob(cv, 19.2, 45.8, 3.0, 1.9, "xp", "bootr", 1.2)
+    slab(cv, 9.4, 21.5 + bob, 22.6, 38.0 + bob, "lef", "torso", 2, corner=2.4)
+    # The apron, from the chest to the knees, over the waistcoat.
+    slab(cv, 11.2, 27.0 + bob, 20.8, 41.5, "pq", "apron", 2.6, corner=1.2)
+    # Arms bent in, the hands folded over the apron.
+    tube(cv, [(10.0, 23 + bob), (8.8, 27 + bob), (12.0, 31 + bob), (14.6, 31.6 + bob)],
+         4.0, "lef", "arml", 3)
+    tube(cv, [(22.0, 23 + bob), (23.2, 27 + bob), (20.0, 31 + bob), (17.4, 31.6 + bob)],
+         4.0, "lef", "armr", 3.1)
+    blob(cv, 14.8, 31.8 + bob, 2.3, 2.0, "abcd", "handl", 4)
+    blob(cv, 17.2, 31.6 + bob, 2.3, 2.0, "abcd", "handr", 4.1)
+    blob(cv, 16, 17.0 + bob, 6.0, 6.0, "abcd", "head", 5)
+    blob(cv, 9.9, 17.6 + bob, 1.4, 1.8, "abcd", "earl", 4.9)
+    blob(cv, 22.1, 17.6 + bob, 1.4, 1.8, "abcd", "earr", 4.9)
+    # The tall cap, narrower at the top.
+    slab(cv, 11.0, 3.0 + bob, 21.0, 12.4 + bob, "hij", "cap", 7, corner=1.4,
+         clip=lambda x, y: abs(x + 0.5 - 16) <= 4.0 + (y - 3 - bob) * 0.12)
+    cv.casts["cap"] = 1
+    cv.finish()
+    # The band at the cap's foot, and the tassel hanging off its right side.
+    for x in range(11, 21):
+        cv.feat(x, 11 + bob, "h")
+    for (tx, ty) in ((19, 3), (20, 4), (21, 5), (21, 6), (21, 7), (22, 8)):
+        cv.feat(tx, ty + bob, "g")
+    cv.feat(21, 8 + bob, "g")
+    # The shirt at the collar and the waistcoat's buttons.
+    for y in range(22, 27):
+        cv.feat(15, y + bob, "k"); cv.feat(16, y + bob, "k")
+    cv.feat(14, 22 + bob, "k"); cv.feat(17, 22 + bob, "k")
+    cv.feat(13, 25 + bob, "g"); cv.feat(18, 25 + bob, "g")
+    # The apron's strings and pocket.
+    cv.feat(12, 27 + bob, "q"); cv.feat(19, 27 + bob, "q")
+    for x in range(14, 18):
+        cv.feat(x, 36 + bob, "p")
+    # The face: white brows and side hair, eyes, a broad moustache, a smile.
+    for y in (14, 15, 16, 17):
+        cv.feat(10, y + bob, "k"); cv.feat(21, y + bob, "k")
+    cv.feat(12, 14 + bob, "k"); cv.feat(13, 14 + bob, "k")
+    cv.feat(18, 14 + bob, "k"); cv.feat(19, 14 + bob, "k")
+    for ex in (13, 18):
+        cv.feat(ex, 16 + bob, "x"); cv.feat(ex, 17 + bob, "x")
+    cv.feat(16, 18 + bob, "b")
+    for x in range(12, 20):
+        cv.feat(x, 19 + bob, "k")
+    cv.feat(11, 20 + bob, "k"); cv.feat(12, 20 + bob, "k")
+    cv.feat(19, 20 + bob, "k"); cv.feat(20, 20 + bob, "k")
+    cv.feat(15, 21 + bob, "b"); cv.feat(16, 21 + bob, "b")
+    return cv.art()
+
+
+KEEPER = [keeper(0), keeper(1)]
+
 # ---- the tools: 32 x 32, head up-right, haft down-left ---------------------------------
 #
 # The haft runs along x + y = 31 so the grip texel hand.cpp aims at, (7, 24),
@@ -949,7 +1033,7 @@ HEART = ["""
 
 BLOCK_ORDER = ["grass", "dirt", "stone", "wood", "leaves", "coal", "iron", "sand",
                "snow", "brick", "plank", "masonry", "torch", "lava", "bedrock",
-               "diamond"]
+               "diamond", "glow"]
 
 BLOCK_PALETTES = {
     "grass": [
@@ -1035,6 +1119,13 @@ BLOCK_PALETTES = {
     "diamond": [
         ("a", ( 14,  70,  80)), ("b", ( 28, 116, 126)), ("c", ( 58, 172, 176)),
         ("d", (110, 232, 228)), ("e", (170, 248, 244)), ("f", (238, 255, 255)),
+    ],
+    # The shop wall. Never carried (giveItem refuses it); drawn only so the
+    # table indexed by material has a row for it.
+    "glow": [
+        ("a", ( 52,  38,  88)), ("b", (106,  84, 164)), ("c", (156, 130, 214)),
+        ("d", (186, 162, 238)), ("e", (226, 212, 255)),             # tile
+        ("m", ( 64,  46, 104)), ("h", (248, 244, 255)),             # grout, core
     ],
 }
 
@@ -1387,9 +1478,19 @@ def bi_diamond():
     return cv.art()
 
 
+def bi_glow():
+    cv = Canvas(BI, BI)
+    box(cv, 1.0, 5.0, 10.6, 10.6, 3.8, 3.6, "abcde", "block", 1, tones=(2, 3, 0))
+    cv.finish()
+    feats(cv, [(x, 5) for x in range(1, 11)] + [(1, y) for y in range(5, 15)], "e")
+    feats(cv, [(x, 10) for x in range(2, 11)] + [(6, y) for y in range(6, 15)], "m")
+    feats(cv, [(3, 7), (4, 7), (8, 7), (9, 7), (3, 12), (4, 12), (8, 12), (9, 12)], "h")
+    return cv.art()
+
+
 BLOCK_ITEMS = [bi_grass(), bi_dirt(), bi_stone(), bi_wood(), bi_leaves(), bi_coal(),
                bi_iron(), bi_sand(), bi_snow(), bi_brick(), bi_plank(), bi_masonry(),
-               bi_torch(), bi_lava(), bi_bedrock(), bi_diamond()]
+               bi_torch(), bi_lava(), bi_bedrock(), bi_diamond(), bi_glow()]
 
 
 def check_block_order(root):
@@ -1411,6 +1512,7 @@ SPRITES = {
     "creeper": CREEPER,
     "skeleton": SKELETON,
     "villager": VILLAGER,
+    "keeper": KEEPER,
     "pick": PICK,
     "sword": SWORD,
     "hand": HAND,
@@ -1570,7 +1672,7 @@ def emit(path):
     # Order is the emit order, and it is fixed here rather than taken from
     # SPRITES so that adding a family is a deliberate edit in two places.
     for fam in ["zombie", "creeper", "skeleton", "pick", "sword", "hand", "heart",
-                "villager"]:
+                "villager", "keeper"]:
         pal = PALETTES[fam]
         legend = {ch: i + 1 for i, (ch, _) in enumerate(pal)}
         frames = SPRITES[fam]
@@ -1670,6 +1772,11 @@ def emit(path):
         "// The villagers, laid out like a mob so the same blit draws them.\n"
         "static const MobArt kVillagerArt = { &kVillager[0][0][0], kVillagerPal, "
         "VILLAGER_W, VILLAGER_H, VILLAGER_FRAMES, VILLAGER_COLOURS, 3, 2, 1.80f };\n\n")
+    # The secret shop's keeper: one view, two breathing frames.
+    parts.append(
+        "// The shopkeeper, front view only; drawMobs never turns him.\n"
+        "static const MobArt kKeeperArt = { &kKeeper[0][0][0], kKeeperPal, "
+        "KEEPER_W, KEEPER_H, KEEPER_FRAMES, KEEPER_COLOURS, 1, 2, 1.80f };\n\n")
     parts.append(emit_block_items())
     parts.append("}  // namespace sprites\n")
 
@@ -1872,7 +1979,8 @@ def preview_title(outdir):
 def preview(outdir):
     """Every frame of every family, 4x, on a sky strip and a grass strip."""
     from PIL import Image
-    fams = ["zombie", "creeper", "skeleton", "villager", "hand", "pick", "sword", "heart"]
+    fams = ["zombie", "creeper", "skeleton", "villager", "keeper", "hand", "pick", "sword",
+            "heart"]
     sheets = []
     for fam in fams:
         pal = PALETTES[fam]

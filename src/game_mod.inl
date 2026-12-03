@@ -124,15 +124,6 @@ static void sweepFrames() {
   }
 }
 
-void leaveShop(State& s) {
-  s.portalArmed = false;
-  // He walks out of the portal facing away from it: in front of him is the
-  // world, and the portal is one turn behind him to go back in.
-  s.angle += 3.14159265f;
-  raycast::setAngle(s.cam, s.angle);
-  s.actHeld = s.buildHeld = true;   // the key that left the shop does nothing
-}
-
 // ---- blasts -------------------------------------------------------------------
 
 static void queueBlast(State& s, int x, int y, int r, int delay) {

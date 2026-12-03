@@ -92,6 +92,11 @@ PALETTES = {
     # cyan blocks.h names, kept off the face: it is the far colour.
     "diamond": [(110,232,228),(112,116,122),(136,140,146),(86,206,204),
                 (156,248,244),(52,140,144),(226,255,253),(76,80,86)],
+    # The secret shop's wall: glowing tiles. Body, body dark, lit edge, shade,
+    # highlight, the hot core, the grout, the deep corner. Read by the tile
+    # pattern and its brightness, not by its hue.
+    "glow":    [(176,150,232),(156,130,214),(204,184,248),(122,98,182),
+                (226,212,255),(244,238,255),(64,46,104),(40,28,70)],
 }
 
 # ---- the faces -----------------------------------------------------------
@@ -730,11 +735,33 @@ def tex_diamond():
     return g
 
 
+def tex_glow():
+    """The shop wall: four bevelled tiles eight texels square, dark grout
+    between them, and in each tile a hot diamond core ringed by body."""
+    g = _grid()
+    for y in range(N):
+        for x in range(N):
+            bx, by = x % 8, y % 8
+            if bx == 7 or by == 7:
+                g[y][x] = 6
+            elif bx == 6 and by == 6:
+                g[y][x] = 7
+            elif by == 0 or bx == 0:
+                g[y][x] = 4 if (by == 0 and bx == 0) else 2
+            elif bx == 6 or by == 6:
+                g[y][x] = 3
+            else:
+                d = abs(bx - 3) + abs(by - 3)
+                g[y][x] = 5 if d <= 1 else (4 if d == 2 else (0 if d == 3 else 1))
+    return g
+
+
 MAKERS = {
     "grass": tex_grass, "dirt": tex_dirt, "stone": tex_stone, "wood": tex_wood,
     "leaves": tex_leaves, "coal": tex_coal, "iron": tex_iron, "sand": tex_sand,
     "snow": tex_snow, "brick": tex_brick, "plank": tex_plank, "masonry": tex_masonry,
     "torch": tex_torch, "lava": tex_lava, "bedrock": tex_bedrock, "diamond": tex_diamond,
+    "glow": tex_glow,
 }
 
 TEXTURES = {name: _rows(f()) for name, f in MAKERS.items()}
@@ -744,7 +771,7 @@ TOP_TEXTURES = {"grass": _rows(tex_grass_top()), "wood": _rows(tex_wood_top())}
 # The order they are emitted in, which must match world::Block.
 ORDER = ["grass", "dirt", "stone", "wood", "leaves", "coal", "iron", "sand",
          "snow", "brick", "plank", "masonry", "torch", "lava", "bedrock",
-         "diamond"]
+         "diamond", "glow"]
 
 
 def parse(name, art):

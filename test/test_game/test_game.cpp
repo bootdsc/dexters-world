@@ -2148,8 +2148,10 @@ static void test_a_swing_at_nothing_still_swings(void) {
       if (world::isBedrock(x, y)) continue;
       while (world::height(x, y) > world::GROUND)
         world::mineTop(x, y, 100000, dm, db);
-      while (world::height(x, y) < world::GROUND)
-        world::place(x, y, world::B_DIRT);
+      // A fill can be refused: the shop room's stair, where it reaches this
+      // far, is open to the sky under its ceiling and has no headroom to fill.
+      while (world::height(x, y) < world::GROUND &&
+             world::place(x, y, world::B_DIRT)) {}
     }
   s.pitch = (float)(raycast::HORIZON + raycast::PITCH_UP);
 
@@ -2708,37 +2710,6 @@ static void test_buying_with_a_full_bar_spills_a_stack(void) {
   TEST_ASSERT_TRUE(dropsAlive(s) > 0);
   // Nine on the bar and nine bought: one was swapped out, still owned.
   for (int k = SI_XL_PICK; k < SI_SOLD_END; ++k) TEST_ASSERT_TRUE(s.owned[k]);
-}
-
-// Placing the spawner puts a portal down; walking into it opens the shop
-// once, and not again until he steps out and back in.
-static void test_the_portal_opens_the_shop(void) {
-  State s = fresh();
-  lookDown(s);
-  selectSlot(s, SLOT_N - 1);
-  TEST_ASSERT_EQUAL_UINT8(specialId(SI_SHOP), heldItem(s));
-  Input none, act; act.act = true;
-  run(s, none, 2);
-  TEST_ASSERT_TRUE(s.aimValid);
-  TEST_ASSERT_TRUE(run(s, act, 3) & EV_PLACE);
-  TEST_ASSERT_TRUE(s.portalOn);
-  TEST_ASSERT_TRUE(s.portalArmed);
-  TEST_ASSERT_EQUAL_UINT8(specialId(SI_SHOP), s.slot[SLOT_N - 1]);   // kept
-
-  s.cam.px = (float)s.portalX + 0.5f;
-  s.cam.py = (float)s.portalY + 0.5f;
-  TEST_ASSERT_TRUE(run(s, none, 2) & EV_PORTAL);
-  TEST_ASSERT_FALSE(run(s, none, 30) & EV_PORTAL);   // standing in it
-  // He walks out facing away from the portal, so it does not fill his view.
-  const float dx = s.cam.dx, dy = s.cam.dy;
-  leaveShop(s);
-  TEST_ASSERT_FLOAT_WITHIN(0.01f, -dx, s.cam.dx);
-  TEST_ASSERT_FLOAT_WITHIN(0.01f, -dy, s.cam.dy);
-  TEST_ASSERT_FALSE(run(s, none, 30) & EV_PORTAL);   // still in it, turned
-  s.cam.px += 2.0f;
-  run(s, none, 2);
-  s.cam.px -= 2.0f;
-  TEST_ASSERT_TRUE(run(s, none, 2) & EV_PORTAL);
 }
 
 // His rule over the whole shop: nothing he owns hurts or pushes him. Every
@@ -3532,6 +3503,164 @@ static void test_meteors_near_the_edge_still_fall(void) {
   TEST_ASSERT_EQUAL_INT(METEOR_N, fired);
 }
 
+// ---- the secret shop room (version 4, WORKLIST 20) ----------------------------
+
+// Puts him on a cell's floor at a height, facing an angle, still.
+static void standAt(State& s, int x, int y, int z, float angle) {
+  s.cam.px = (float)x + 0.5f;
+  s.cam.py = (float)y + 0.5f;
+  s.feetZ = (uint8_t)z;
+  s.footZ = (float)z;
+  s.eyeZ = (float)z + raycast::EYE;
+  s.cam.z = s.eyeZ;
+  s.airborne = false;
+  s.jumpVel = 0.0f;
+  s.angle = angle;
+  raycast::setAngle(s.cam, angle);
+}
+
+static void walkIntoTheShopPortal(State& s) {
+  lookDown(s);
+  selectSlot(s, SLOT_N - 1);
+  TEST_ASSERT_EQUAL_UINT8(specialId(SI_SHOP), heldItem(s));
+  Input none, act; act.act = true;
+  run(s, none, 2);
+  TEST_ASSERT_TRUE(run(s, act, 3) & EV_PLACE);
+  TEST_ASSERT_TRUE(s.portalOn);
+  run(s, none, 2);
+  s.cam.px = (float)s.portalX + 0.5f;
+  s.cam.py = (float)s.portalY + 0.5f;
+  TEST_ASSERT_TRUE(run(s, none, 2) & EV_PORTAL);
+}
+
+// The spawner's portal lands him on the room's pad, on its floor.
+static void test_the_portal_lands_in_the_shop_room(void) {
+  State s = fresh();
+  const world::ShopRoom& r = world::shopRoom();
+  TEST_ASSERT_TRUE(r.on);
+  walkIntoTheShopPortal(s);
+  TEST_ASSERT_TRUE(s.inShop);
+  int x, y;
+  world::shopCell(world::SHOP_PAD_R, world::SHOP_PAD_C, x, y);
+  TEST_ASSERT_EQUAL_INT(x, (int)s.cam.px);
+  TEST_ASSERT_EQUAL_INT(y, (int)s.cam.py);
+  TEST_ASSERT_EQUAL_INT(r.floorZ, s.feetZ);
+  TEST_ASSERT_TRUE(world::inShopRoom((int)s.cam.px, (int)s.cam.py));
+  // Standing on the pad he came in on does not send him straight back.
+  Input none;
+  TEST_ASSERT_FALSE(run(s, none, 30) & EV_PORTAL);
+  TEST_ASSERT_TRUE(s.inShop);
+}
+
+// The pad, once he has stepped off it and back on, puts him on the portal's
+// cell facing away from it, and the portal waits for him to step off.
+static void test_the_exit_pad_returns_him(void) {
+  State s = fresh();
+  walkIntoTheShopPortal(s);
+  const int px = s.portalX, py = s.portalY;
+  const uint8_t pz = s.portalZ;
+  const world::ShopRoom& r = world::shopRoom();
+  int x, y, ox, oy;
+  world::shopCell(world::SHOP_PAD_R, world::SHOP_PAD_C, x, y);
+  world::shopCell(world::SHOP_PAD_R, world::SHOP_PAD_C + 1, ox, oy);
+  Input none;
+  standAt(s, ox, oy, r.floorZ, s.angle);
+  TEST_ASSERT_FALSE(run(s, none, 2) & EV_PORTAL);
+  TEST_ASSERT_TRUE(s.inShop);
+  standAt(s, x, y, r.floorZ, s.angle);
+  TEST_ASSERT_TRUE(run(s, none, 2) & EV_PORTAL);
+  TEST_ASSERT_FALSE(s.inShop);
+  TEST_ASSERT_EQUAL_INT(px, (int)s.cam.px);
+  TEST_ASSERT_EQUAL_INT(py, (int)s.cam.py);
+  TEST_ASSERT_EQUAL_INT(pz, s.feetZ);
+  TEST_ASSERT_FALSE(world::inShopRoom((int)s.cam.px, (int)s.cam.py));
+  TEST_ASSERT_FALSE(run(s, none, 30) & EV_PORTAL);   // standing in it
+}
+
+// The village's shop wears the glyph; two blocks dug under it open the stair,
+// and walking down it puts him in the room. The pad then takes him back to
+// where he last stood outside.
+static void test_digging_the_glyph_shaft_reaches_the_shop(void) {
+  State s = fresh();
+  survivable(s);
+  const world::ShopRoom& r = world::shopRoom();
+  TEST_ASSERT_TRUE(r.on);
+  int dx, dy;
+  world::shopCell(0, 0, dx, dy);
+  const int wx = world::wrapX(dx - r.nx), wy = world::wrapY(dy - r.ny);
+  bool glyph = false;
+  for (int i = 0; i < world::frameCount(); ++i) {
+    const world::Frame& f = world::frame(i);
+    if (f.seq == world::GLYPH_SEQ && f.x == wx && f.y == wy) glyph = true;
+  }
+  TEST_ASSERT_TRUE(glyph);
+  // From above, the cell is ground: nothing but the stair under it.
+  TEST_ASSERT_EQUAL_INT(r.topZ, world::height(dx, dy));
+  TEST_ASSERT_FALSE(s.inShop);
+
+  Input none;
+  run(s, none, 1);                       // where he last stood outside
+  const float bx = s.cam.px, by = s.cam.py;
+  uint8_t m, n;
+  for (int z = r.topZ - 1; z >= r.topZ - 2; --z) {
+    int k = 0;
+    while (world::mine(dx, dy, z, 100000, m, n) == world::MINE_PROGRESS && k < 50) ++k;
+    TEST_ASSERT_FALSE(world::solidAt(dx, dy, z));
+  }
+  TEST_ASSERT_TRUE(world::solidAt(dx, dy, r.topZ - 3));   // the stair's top
+  standAt(s, dx, dy, r.topZ - 2, atan2f((float)r.ny, (float)r.nx));
+  Input fwd; fwd.fwd = true;
+  bool in = false;
+  for (int t = 0; t < 4 * TICK_HZ && !in; ++t) { tick(s, fwd); in = s.inShop; }
+  TEST_ASSERT_TRUE(in);
+  TEST_ASSERT_TRUE(s.feetZ <= r.topZ - 3);
+  // Off the stair, onto the pad, and back up top where he came from.
+  int x, y;
+  world::shopCell(world::SHOP_PAD_R, world::SHOP_PAD_C, x, y);
+  standAt(s, x, y, r.floorZ, s.angle);
+  TEST_ASSERT_TRUE(run(s, none, 2) & EV_PORTAL);
+  TEST_ASSERT_FALSE(s.inShop);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, bx, s.cam.px);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, by, s.cam.py);
+}
+
+// Aimed at a stand, a press of use buys its item at the old price and puts it
+// on the bar; nothing is mined. Too few points buys nothing.
+static void test_a_stand_sells_for_points(void) {
+  State s = fresh();
+  walkIntoTheShopPortal(s);
+  const world::ShopRoom& r = world::shopRoom();
+  const int stand = 2;                                   // row 3, column 6
+  const uint8_t kind = shopKind(stand);
+  const uint32_t price = specialInfo(kind).price;
+  int x, y;
+  world::shopCell(world::kShopStand[stand][0], world::kShopStand[stand][1] - 1, x, y);
+  standAt(s, x, y, r.floorZ, atan2f((float)r.ty, (float)r.tx));
+  s.pitch = (float)raycast::HORIZON;
+  lookDown(s);
+  Input none, act; act.act = true;
+  run(s, none, 2);
+  TEST_ASSERT_EQUAL_INT8(stand, s.standAim);
+
+  s.points = price - 1;                                  // one short
+  run(s, act, 1); run(s, none, 2);
+  TEST_ASSERT_FALSE(s.owned[kind]);
+  TEST_ASSERT_EQUAL_UINT32(price - 1, s.points);
+  TEST_ASSERT_EQUAL_UINT8(2, s.buyFx);
+
+  s.buyFx = 0;
+  s.points = price + 3;
+  run(s, act, 20);                                       // held: one buy
+  run(s, none, 2);
+  TEST_ASSERT_TRUE(s.owned[kind]);
+  TEST_ASSERT_TRUE(onBar(s, kind));
+  TEST_ASSERT_EQUAL_UINT32(3, s.points);
+  TEST_ASSERT_EQUAL_UINT8(1, s.buyFx);
+  int sx, sy;
+  world::shopCell(world::kShopStand[stand][0], world::kShopStand[stand][1], sx, sy);
+  TEST_ASSERT_TRUE(world::solidAt(sx, sy, r.floorZ));   // the plank stands
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_day_turns_to_night_on_schedule);
@@ -3651,8 +3780,11 @@ int main(int, char**) {
   RUN_TEST(test_each_block_broken_is_one_point);
   RUN_TEST(test_the_seed_is_kept);
   RUN_TEST(test_the_shop_sells_for_points);
+  RUN_TEST(test_the_portal_lands_in_the_shop_room);
+  RUN_TEST(test_the_exit_pad_returns_him);
+  RUN_TEST(test_digging_the_glyph_shaft_reaches_the_shop);
+  RUN_TEST(test_a_stand_sells_for_points);
   RUN_TEST(test_buying_with_a_full_bar_spills_a_stack);
-  RUN_TEST(test_the_portal_opens_the_shop);
   RUN_TEST(test_nothing_he_owns_hurts_him);
   RUN_TEST(test_a_blast_scores_every_block);
   RUN_TEST(test_the_xl_pickaxe_breaks_four_more);

@@ -134,18 +134,6 @@ void craftCard(const game::State& s, const char* footer);
 void recipeBook(const game::State& s, int sel, const char* footer);
 constexpr int BOOK_ROWS = 6;
 
-// The shop: a room of its own, items five to a row, a detail card under them.
-constexpr int SHOP_TOP = 5;                       // items per row
-constexpr int SHOP_Y = 34;                        // top of the first row
-constexpr int SHOP_CELL_W = 80, SHOP_CELL_H = 76; // a cell; rows are 84 apart
-void shopRoom();
-void shopCard(const game::State& s, int sel, const char* footer);
-// Where shop item i is drawn (the cell's top-left), for the cursor and a touch
-// screen alike.
-void shopCell(int i, int& x, int& y);
-// What the shop says about one item: "Enter to buy", "Need 40 more points"...
-const char* shopStatus(const game::State& s, uint8_t kind, char* buf, int n);
-
 // The sign over the empty grid after the world ender, with its one button.
 void goneCard();
 

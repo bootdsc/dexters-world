@@ -172,6 +172,10 @@ static void soak(uint32_t seed, int ticks, bool gifts, SoakStats& st) {
       prevPoints = 0;
       continue;
     }
+    // A stand in the shop room sold something: the one other way points go
+    // down. The app clears the flag every frame after playing its sound.
+    if (s.buyFx == 1) prevPoints = s.points;
+    s.buyFx = 0;
     checkState(s, prevPoints);
     prevPoints = s.points;
     // The bar every so often: the shop's own path, a purchase, now and then.

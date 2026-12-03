@@ -37,6 +37,7 @@ void draw(const game::State& s, bool hand, bool live) {
   render::drawMobs(s, cam);
   render::drawDrops(s, cam);
   render::drawPortal(s, cam);
+  render::drawShopRoom(s, cam);
   render::drawParticles(cam);
   if (hand) {
     render::drawBeam(s, cam);
