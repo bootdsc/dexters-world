@@ -61,51 +61,56 @@
 // 720 stars and the day sky 22 block clouds. Every scene with the world in
 // it changed; each was checked by eye first (DW_DUMP).
 
+// Re-recorded 2026-12-03 for Neo Tokyo (v4 job B): the town is a block of
+// dark glass towers with neon bands and signs round a paved yard, and the
+// villagers are company men. Every scene with the world in it changed; each
+// was checked by eye first (DW_DUMP).
+
 static const uint64_t kGolden[] = {
-  0xDD3F0FE22DE1FC03ull,  // spawn
-  0x9AFEF3F5CD059697ull,  // walk
-  0x7C7F2BDDBC02615Full,  // mine
-  0xA831AC69A3260C33ull,  // sky
-  0x2F55C5FA00E05573ull,  // night
-  0x1B244FC5940DDDBBull,  // dusk
-  0x05C461C3790FAF0Bull,  // bridge
-  0x7022E37929A45FEFull,  // sword
-  0xD0BFE786977A8607ull,  // hurt
-  0x00ABACA4E5C37257ull,  // drops
+  0xC39C9C6105FD109Full,  // spawn
+  0xAF717D63AE79D2A7ull,  // walk
+  0xF213D7AED44D032Full,  // mine
+  0x29E9755A2655A637ull,  // sky
+  0x5ACCF013B86E0B5Bull,  // night
+  0xB2A60086A1E15F73ull,  // dusk
+  0x8E7143927B77F3F3ull,  // bridge
+  0x54982C64E1B1C583ull,  // sword
+  0x7F15FFA515C44353ull,  // hurt
+  0xA4C1EE76DD615E0Bull,  // drops
   0xB34873FC5EBDF0CBull,  // title
-  0xC84B29203FCABBEFull,  // craft
-  0x2557F307CC892C9Full,  // recipes
-  0x3FB152A72FA864EBull,  // pause
+  0x6CAF1C7B896F700Bull,  // craft
+  0x5C0E4AC0D2B9D3AFull,  // recipes
+  0x669A111FC33C625Full,  // pause
   0x45B8E1D0DC21B163ull,  // controls
-  0x9EF03F61BB5C2F73ull,  // dead
-  0x40CFC3DB7C4D174Bull,  // goods
-  0x5693E4B8535C3137ull,  // hud-hurt
-  0x7992220FCA1614E7ull,  // hud-chat
-  0x4C539C95ECD68897ull,  // hud-toast
-  0x1CAE3926D8F52053ull,  // hud-diag
-  0xF23D3BDBF494FE13ull,  // hud-quest
-  0x33186ABFC3AB116Full,  // hud-compass
-  0xA138494C24832B93ull,  // hud-console
-  0xC236017AABB1ED4Full,  // console
-  0x15E92E38A8D289CFull,  // console-new
+  0x0ABF88FD01C2C8EBull,  // dead
+  0x1350B64C1E6BA4EFull,  // goods
+  0xACA415E3D94E7CE3ull,  // hud-hurt
+  0x3EEC8495C0BF1F53ull,  // hud-chat
+  0x007BAE329E73760Bull,  // hud-toast
+  0xEB8F1F8AFEFD7253ull,  // hud-diag
+  0x56D40C68BF914D6Bull,  // hud-quest
+  0xE1408D7898D4A1C3ull,  // hud-compass
+  0xF47C1BF26C7CA69Full,  // hud-console
+  0x92506695EC393DB7ull,  // console
+  0x4F2CD04F8B8AFD9Full,  // console-new
   0x4F3FDFA0D738F4AFull,  // boot
   0xDBF3256CEEBE835Bull,  // loading
   0xC86D47B5E82DD8BFull,  // credits
-  0x5A7B7711785734CBull,  // held-pick
-  0x08E6A3F19F5510FFull,  // held-block
-  0x3FA0C06C8F5EA577ull,  // held-torch
-  0x7E8DEC496CD2AA0Bull,  // held-creator
-  0x03171ABF8867B697ull,  // held-eraser
-  0xF592BC6A53D2DE53ull,  // held-bread
-  0x9928DAD1FA141B57ull,  // held-xlpick
-  0xED6601532B73B45Bull,  // settings-sound
-  0x74C30764F968D7C3ull,  // settings-music
-  0x47F307D618AEFBB7ull,  // settings-dist
-  0xBC1D6935ADF47B43ull,  // settings-turn
-  0x1EFA05B846810883ull,  // settings-diag
-  0xE613608333DDC907ull,  // settings-back
-  0x8D7A4CEAE714A2D3ull,  // settings-pictures
-  0x31F6F923F745AF3Bull,  // settings-own-music
+  0xFA41FD4FCDAB6D5Full,  // held-pick
+  0xD5FC1C772B26C9EFull,  // held-block
+  0x5BA5A8C7BB719383ull,  // held-torch
+  0x2790D3358700C8EFull,  // held-creator
+  0x424F89C64D21017Bull,  // held-eraser
+  0x2A4753A15D285C9Bull,  // held-bread
+  0x85EE52E6657FA71Bull,  // held-xlpick
+  0xE7346BD3DD05177Full,  // settings-sound
+  0x7FAC6463B45178B7ull,  // settings-music
+  0x06C983657D7CD2ABull,  // settings-dist
+  0x7F5D8AF2E20475C7ull,  // settings-turn
+  0x1787D3C72164CF17ull,  // settings-diag
+  0xEF2C774B89D471CBull,  // settings-back
+  0x62FDDF3AD9463D63ull,  // settings-pictures
+  0x5B0131D9A3C2272Bull,  // settings-own-music
   0xD5A1E6D449FD96D3ull,  // controls-touch
 };
 constexpr int GOLDEN_N = (int)(sizeof(kGolden) / sizeof(kGolden[0]));

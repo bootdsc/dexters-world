@@ -342,6 +342,31 @@ PALETTES = {
         ("q", ( 96,  76,  60)),   # trousers, lit
         ("r", (192,  94,  80)),   # cheeks and smile
     ],
+    # Neo Tokyo's company men (2026-12-03). Index 11 is the suit, the far
+    # silhouette colour, as the villager's tunic is (VILLAGER_BODY).
+    "salaryman": [
+        ("a", (122,  74,  52)),   # skin, shadow
+        ("b", (172, 112,  80)),   # skin, dark
+        ("c", (212, 152, 112)),   # skin, mid
+        ("d", (238, 192, 150)),   # skin, lit
+        ("x", ( 30,  24,  26)),   # eyes
+        ("k", ( 30,  26,  28)),   # hair, dark
+        ("m", ( 64,  56,  58)),   # hair, lit
+        ("h", (176, 184, 196)),   # shirt, shadow
+        ("i", (236, 240, 246)),   # shirt, lit
+        ("l", ( 34,  40,  56)),   # suit, shadow
+        ("e", ( 58,  68,  94)),   # suit, mid       <- index 11, VILLAGER_BODY
+        ("f", ( 92, 106, 138)),   # suit, lit
+        ("p", ( 22,  24,  32)),   # shoes and trouser shadow
+        ("q", ( 64,  72,  96)),   # trousers, lit
+        ("r", (192,  94,  80)),   # cheeks and smile
+        ("t", (150,  30,  44)),   # tie, dark
+        ("u", (214,  60,  70)),   # tie, lit
+        ("v", ( 84,  52,  30)),   # briefcase, dark
+        ("w", (140,  94,  52)),   # briefcase, lit
+        ("g", (250, 250, 236)),   # ID badge card, lightest thing on him
+        ("n", ( 70, 130, 200)),   # badge photo stripe and lanyard
+    ],
     # The heart, as the HUD has always drawn it.
     "heart": [
         ("#", ( 42,  10,  16)),   # outline
@@ -790,6 +815,164 @@ VILLAGER_SIDE = [villager("side", 0), villager("side", 1)]
 VILLAGER_BACK = [villager("back", 0), villager("back", 1)]
 VILLAGER = VILLAGER_FRONT + VILLAGER_SIDE + VILLAGER_BACK
 
+# ---- the company man (Neo Tokyo, 2026-12-03) ------------------------------------------
+#
+# Same frame, size and walk as the villager: dark suit, white shirt, a tie, an
+# ID badge clipped on the left chest on a blue lanyard, and a briefcase in the
+# right hand that swings with it. Hair instead of the hat. The CEO is the same
+# drawing in CEO_PAL: a black suit, gray hair and a gold tie.
+
+SUIT, SHIRT, CASE, HAIR = "lef", "hi", "vw", "km"
+
+
+def salaryman(view, step):
+    cv = Canvas(MW, MH)
+    bob = 1 if step else 0
+    side = view == "side"
+    back = view == "back"
+    if side:
+        if step == 0:
+            tube(cv, [(14.4, 37), (12.6, 41.5), (11.2, 44.6)], 4.2, "pq", "legb", 1, lift=-0.1)
+            tube(cv, [(17.0, 37), (19.0, 41.5), (20.6, 44.6)], 4.2, "pq", "legf", 1.5)
+            blob(cv, 11.0, 46.0, 3.0, 1.6, "pq", "bootb", 1.2)
+            blob(cv, 21.6, 46.0, 3.1, 1.6, "pq", "bootf", 1.7)
+        else:
+            tube(cv, [(15.0, 37), (15.0, 41.5), (15.0, 44.6)], 4.2, "pq", "legb", 1, lift=-0.1)
+            tube(cv, [(17.0, 37), (18.0, 40.5), (17.6, 43.0)], 4.2, "pq", "legf", 1.5)
+            blob(cv, 15.8, 46.0, 3.1, 1.6, "pq", "bootb", 1.2)
+            blob(cv, 18.6, 44.0, 3.1, 1.6, "pq", "bootf", 1.7)
+        slab(cv, 11.8, 21.5 + bob, 20.4, 38.6 + bob, SUIT, "torso", 2, corner=2.0)
+        blob(cv, 16.5, 16.6 + bob, 5.4, 5.8, "abcd", "head", 4)
+        # hair: a neat cap over the crown and down the back of the head
+        blob(cv, 15.6, 12.6 + bob, 5.8, 3.6, HAIR, "hair", 6, clip=lambda x, y: y <= 14 + bob)
+        tube(cv, [(16, 23 + bob), (16.8 + sw_side(step), 28 + bob), (17.4 + 2 * sw_side(step), 32 + bob)],
+             3.8, SUIT, "arm", 5)
+        hx, hy = 17.6 + 2 * sw_side(step), 33.8 + bob
+        blob(cv, hx, hy, 2.0, 2.0, "abcd", "hand", 6)
+        # the briefcase hangs from the hand, seen end-on: narrow and tall
+        slab(cv, hx - 2.4, hy + 1.2, hx + 2.6, hy + 7.4, CASE, "case", 5.5, corner=0.8)
+        cv.finish()
+        for y in range(13, 18):
+            cv.feat(11, y + bob, "k"); cv.feat(12, y + bob, "k")
+        cv.feat(13, 17 + bob, "b")                     # ear
+        cv.feat(19, 16 + bob, "x"); cv.feat(19, 17 + bob, "x")
+        cv.feat(22, 17 + bob, "c"); cv.feat(22, 18 + bob, "b")   # nose
+        cv.feat(20, 18 + bob, "r")
+        cv.feat(20, 20 + bob, "r"); cv.feat(21, 20 + bob, "r")
+        # shirt collar and tie at the front edge of the jacket
+        cv.feat(19, 22 + bob, "i"); cv.feat(20, 22 + bob, "i")
+        for y in range(23, 29):
+            cv.feat(20, y + bob, "t" if y > 23 else "u")
+        cv.feat(19, 23 + bob, "i")
+        # the badge on the chest, edge-on: a light sliver with its stripe
+        cv.feat(18, 26 + bob, "g"); cv.feat(18, 27 + bob, "n"); cv.feat(18, 28 + bob, "g")
+        # trousers start under the jacket hem
+        for x in range(12, 20):
+            cv.feat(x, 38 + bob, "p")
+        cv.feat(int(hx), int(hy + 1), "p")              # the handle
+        return cv.art()
+
+    lift = (2, 0) if step == 0 else (0, 2)
+    tube(cv, [(13.2, 37 + bob), (13.0, 41), (12.8, 44.4 - lift[0])], 4.4, "pq", "legl", 1)
+    tube(cv, [(18.8, 37 + bob), (19.0, 41), (19.2, 44.4 - lift[1])], 4.4, "pq", "legr", 1)
+    blob(cv, 12.6, 46.0 - lift[0], 3.1, 1.6, "pq", "bootl", 1.2)
+    blob(cv, 19.4, 46.0 - lift[1], 3.1, 1.6, "pq", "bootr", 1.2)
+    slab(cv, 9.8, 21.5 + bob, 22.2, 38.8 + bob, SUIT, "torso", 2, corner=2.2)
+    sl, sr = ((2, -1) if step == 0 else (-1, 2))
+    if back:
+        sl, sr = sr, sl
+    tube(cv, [(10.4, 23 + bob), (8.8, 28 + bob), (8.4, 31 + bob + sl)], 4.0, SUIT, "arml", 3)
+    tube(cv, [(21.6, 23 + bob), (23.2, 28 + bob), (23.6, 31 + bob + sr)], 4.0, SUIT, "armr", 3)
+    blob(cv, 8.4, 33.4 + bob + sl, 2.2, 2.1, "abcd", "handl", 4)
+    blob(cv, 23.6, 33.4 + bob + sr, 2.2, 2.1, "abcd", "handr", 4)
+    # The briefcase in his right hand: the viewer's left from the front, right
+    # from behind. A broad flat case below the hand.
+    if back:
+        cx_, cy_ = 23.6, 33.4 + bob + sr
+    else:
+        cx_, cy_ = 8.4, 33.4 + bob + sl
+    slab(cv, cx_ - 3.6, cy_ + 1.4, cx_ + 3.8, cy_ + 7.0, CASE, "case", 4.5, corner=0.9)
+    blob(cv, 16, 16.6 + bob, 6.0, 6.0, "abcd", "head", 5)
+    blob(cv, 9.9, 17.4 + bob, 1.4, 1.8, "abcd", "earl", 4.9)
+    blob(cv, 22.1, 17.4 + bob, 1.4, 1.8, "abcd", "earr", 4.9)
+    # hair: a short side-parted cut over the crown
+    blob(cv, 16, 12.4 + bob, 6.6, 3.6, HAIR, "hair", 7, clip=lambda x, y: y <= 13 + bob)
+    cv.finish()
+    # trousers begin under the jacket hem
+    for x in range(10, 22):
+        cv.feat(x, 38 + bob, "p")
+    # the briefcase: a handle and a clasp
+    hx = int(cx_)
+    cv.feat(hx - 1, int(cy_ + 1.4), "p"); cv.feat(hx, int(cy_ + 1.4), "p")
+    cv.feat(hx, int(cy_ + 3.4), "g")
+    if back:
+        # the back of the head is hair, a collar of shirt above the jacket
+        for y in range(13, 22):
+            for x in range(10, 22):
+                v = cv.c[y + bob][x] if 0 <= y + bob < MH else None
+                if v is not None and v[2] in ("head",) and y <= 18:
+                    cv.feat(x, y + bob, "m" if (x < 15 and y < 17) else "k")
+        cv.feat(14, 22 + bob, "i"); cv.feat(15, 22 + bob, "i")
+        cv.feat(16, 22 + bob, "i"); cv.feat(17, 22 + bob, "h")
+        # the jacket's back seam
+        for y in range(24, 37):
+            cv.feat(16, y + bob, "l")
+        return cv.art()
+    # the side part and the hairline
+    for y in (13, 14):
+        cv.feat(10, y + bob, "k"); cv.feat(21, y + bob, "k")
+    cv.feat(13, 12 + bob, "m"); cv.feat(14, 12 + bob, "m"); cv.feat(18, 13 + bob, "m")
+    # the face: eyes, brows, cheeks, a smile
+    for ex in (13, 18):
+        cv.feat(ex, 16 + bob, "x"); cv.feat(ex, 17 + bob, "x")
+    cv.feat(12, 15 + bob, "k"); cv.feat(13, 15 + bob, "k")
+    cv.feat(18, 15 + bob, "k"); cv.feat(19, 15 + bob, "k")
+    cv.feat(12, 18 + bob, "r"); cv.feat(19, 18 + bob, "r")
+    cv.feat(16, 18 + bob, "b")
+    cv.feat(14, 19 + bob, "r"); cv.feat(15, 20 + bob, "r"); cv.feat(16, 20 + bob, "r")
+    cv.feat(17, 19 + bob, "r")
+    # the shirt in the jacket's V, the collar points, the tie down the middle
+    for y, (x0, x1) in zip(range(22, 29), [(13, 18), (13, 18), (14, 17), (14, 17), (15, 16), (15, 16), (15, 16)]):
+        for x in range(x0, x1 + 1):
+            cv.feat(x, y + bob, "i" if x not in (x0, x1) or y < 24 else "h")
+    cv.feat(13, 22 + bob, "i"); cv.feat(18, 22 + bob, "i")
+    cv.feat(15, 22 + bob, "u"); cv.feat(16, 22 + bob, "t")        # the knot
+    for y in range(23, 31):
+        cv.feat(15, y + bob, "u" if y < 27 else "t")
+        cv.feat(16, y + bob, "t")
+    cv.feat(15, 31 + bob, "t")
+    # the lapels, lit on the left, dark on the right
+    for y in range(23, 29):
+        cv.feat(13 if y < 25 else 14, y + bob, "f")
+        cv.feat(18 if y < 25 else 17, y + bob, "l")
+    # buttons
+    cv.feat(16, 32 + bob, "p"); cv.feat(16, 35 + bob, "p")
+    # the ID badge on his left chest (the viewer's right), on a blue lanyard
+    cv.feat(19, 23 + bob, "n"); cv.feat(20, 24 + bob, "n")
+    for y in range(25, 29):
+        for x in (19, 20, 21):
+            cv.feat(x, y + bob, "g")
+    cv.feat(19, 26 + bob, "n"); cv.feat(20, 26 + bob, "n")    # the photo stripe
+    cv.feat(20, 27 + bob, "h"); cv.feat(21, 27 + bob, "h")    # the name line
+    return cv.art()
+
+
+SALARYMAN_FRONT = [salaryman("front", 0), salaryman("front", 1)]
+SALARYMAN_SIDE = [salaryman("side", 0), salaryman("side", 1)]
+SALARYMAN_BACK = [salaryman("back", 0), salaryman("back", 1)]
+SALARYMAN = SALARYMAN_FRONT + SALARYMAN_SIDE + SALARYMAN_BACK
+
+# The CEO: the same drawing, a black suit, gray hair, a gold tie. In order of
+# PALETTES["salaryman"], entry for entry.
+CEO_PAL = {
+    "k": (150, 150, 158), "m": (204, 204, 210),          # gray hair
+    "l": ( 16,  16,  20), "e": ( 30,  30,  38), "f": ( 58,  58,  70),   # black suit
+    "p": ( 10,  10,  14), "q": ( 30,  30,  38),
+    "t": (176, 128,  30), "u": (240, 200,  90),          # gold tie
+    "v": ( 46,  28,  20), "w": ( 96,  58,  36),          # oxblood case
+}
+
+
 # ---- the tools: 32 x 32, head up-right, haft down-left ---------------------------------
 #
 # The haft runs along x + y = 31 so the grip texel hand.cpp aims at, (7, 24),
@@ -949,7 +1132,7 @@ HEART = ["""
 
 BLOCK_ORDER = ["grass", "dirt", "stone", "wood", "leaves", "coal", "iron", "sand",
                "snow", "brick", "plank", "masonry", "torch", "lava", "bedrock",
-               "diamond"]
+               "diamond", "glass", "neon", "sign"]
 
 BLOCK_PALETTES = {
     "grass": [
@@ -1035,6 +1218,23 @@ BLOCK_PALETTES = {
     "diamond": [
         ("a", ( 14,  70,  80)), ("b", ( 28, 116, 126)), ("c", ( 58, 172, 176)),
         ("d", (110, 232, 228)), ("e", (170, 248, 244)), ("f", (238, 255, 255)),
+    ],
+    # Neo Tokyo (2026-12-03)
+    "glass": [
+        ("a", ( 18,  22,  30)), ("b", ( 30,  40,  56)), ("c", ( 40,  52,  70)),
+        ("d", ( 58,  76, 100)), ("e", ( 84, 104, 130)),             # pane
+        ("s", (150, 176, 206)),                                     # sky streak
+        ("m", ( 98, 104, 118)),                                     # mullion
+    ],
+    "neon": [
+        ("a", ( 22,  28,  26)), ("b", ( 40,  50,  44)), ("c", ( 60,  72,  64)),
+        ("d", ( 80,  94,  84)),                                     # backing
+        ("g", (120, 200,  70)), ("h", (190, 255, 110)), ("i", (244, 255, 220)),
+    ],
+    "sign": [
+        ("a", ( 32,  14,  30)), ("b", ( 52,  24,  46)), ("c", ( 74,  38,  66)),
+        ("d", ( 98,  56,  88)),                                     # frame
+        ("g", (150,  28, 112)), ("h", (210,  44, 160)), ("i", (252, 170, 226)),
     ],
 }
 
@@ -1387,9 +1587,45 @@ def bi_diamond():
     return cv.art()
 
 
+def bi_glass():
+    cv = Canvas(BI, BI)
+    box(cv, 1.0, 5.0, 10.6, 10.6, 3.8, 3.6, "abcde", "pane", 1, tones=(1, 3, 0))
+    cv.finish()
+    # four panes split by a mullion cross, and a streak of sky on each upper pane
+    feats(cv, [(6, y) for y in range(5, 15)] + [(x, 10) for x in range(1, 11)], "m")
+    feats(cv, [(2, 8), (3, 7), (4, 6), (8, 8), (9, 7), (10, 6), (3, 8), (9, 8)], "s")
+    return cv.art()
+
+
+def bi_neon():
+    cv = Canvas(BI, BI)
+    box(cv, 1.0, 5.0, 10.6, 10.6, 3.8, 3.6, "abcd", "back", 1, tones=(1, 2, 0))
+    cv.finish()
+    # two lit tubes across the face: halo, glow and a white-hot core
+    for ty in (7, 12):
+        feats(cv, [(x, ty - 1) for x in range(2, 10)] + [(x, ty + 1) for x in range(2, 10)], "g")
+        feats(cv, [(x, ty) for x in range(1, 11)], "h")
+        feats(cv, [(x, ty) for x in range(3, 9)], "i")
+    return cv.art()
+
+
+def bi_sign():
+    cv = Canvas(BI, BI)
+    box(cv, 1.0, 5.0, 10.6, 10.6, 3.8, 3.6, "abcd", "frame", 1, tones=(1, 2, 0))
+    cv.finish()
+    # a square block glyph, lit
+    ring = ([(x, 7) for x in range(3, 9)] + [(x, 12) for x in range(3, 9)]
+            + [(3, y) for y in range(7, 13)] + [(8, y) for y in range(7, 13)])
+    feats(cv, ring, "h")
+    feats(cv, [(5, 9), (6, 9), (5, 10), (6, 10)], "i")
+    feats(cv, [(x, 6) for x in range(3, 9)] + [(9, y) for y in range(7, 13)], "g")
+    return cv.art()
+
+
 BLOCK_ITEMS = [bi_grass(), bi_dirt(), bi_stone(), bi_wood(), bi_leaves(), bi_coal(),
                bi_iron(), bi_sand(), bi_snow(), bi_brick(), bi_plank(), bi_masonry(),
-               bi_torch(), bi_lava(), bi_bedrock(), bi_diamond()]
+               bi_torch(), bi_lava(), bi_bedrock(), bi_diamond(),
+               bi_glass(), bi_neon(), bi_sign()]
 
 
 def check_block_order(root):
@@ -1411,6 +1647,7 @@ SPRITES = {
     "creeper": CREEPER,
     "skeleton": SKELETON,
     "villager": VILLAGER,
+    "salaryman": SALARYMAN,
     "pick": PICK,
     "sword": SWORD,
     "hand": HAND,
@@ -1570,7 +1807,7 @@ def emit(path):
     # Order is the emit order, and it is fixed here rather than taken from
     # SPRITES so that adding a family is a deliberate edit in two places.
     for fam in ["zombie", "creeper", "skeleton", "pick", "sword", "hand", "heart",
-                "villager"]:
+                "villager", "salaryman"]:
         pal = PALETTES[fam]
         legend = {ch: i + 1 for i, (ch, _) in enumerate(pal)}
         frames = SPRITES[fam]
@@ -1670,6 +1907,20 @@ def emit(path):
         "// The villagers, laid out like a mob so the same blit draws them.\n"
         "static const MobArt kVillagerArt = { &kVillager[0][0][0], kVillagerPal, "
         "VILLAGER_W, VILLAGER_H, VILLAGER_FRAMES, VILLAGER_COLOURS, 3, 2, 1.80f };\n\n")
+    # Neo Tokyo's company men and their CEO: one drawing, two palettes.
+    sal = PALETTES["salaryman"]
+    parts.append("// The CEO: the company man's drawing in a black suit, gray hair, a gold tie.\n")
+    parts.append(f"static const uint8_t kCeoPal[{len(sal) + 1}][3] = {{\n")
+    parts.append("  {   0,   0,   0 },   // 0 = transparent, never read\n")
+    for ch, rgb in sal:
+        r, g, b = CEO_PAL.get(ch, rgb)
+        parts.append(f"  {{ {r:3d}, {g:3d}, {b:3d} }},   // '{ch}'\n")
+    parts.append("};\n\n")
+    parts.append(
+        "static const MobArt kSalarymanArt = { &kSalaryman[0][0][0], kSalarymanPal, "
+        "SALARYMAN_W, SALARYMAN_H, SALARYMAN_FRAMES, SALARYMAN_COLOURS, 3, 2, 1.80f };\n"
+        "static const MobArt kCeoArt = { &kSalaryman[0][0][0], kCeoPal, "
+        "SALARYMAN_W, SALARYMAN_H, SALARYMAN_FRAMES, SALARYMAN_COLOURS, 3, 2, 1.84f };\n\n")
     parts.append(emit_block_items())
     parts.append("}  // namespace sprites\n")
 
@@ -1872,7 +2123,7 @@ def preview_title(outdir):
 def preview(outdir):
     """Every frame of every family, 4x, on a sky strip and a grass strip."""
     from PIL import Image
-    fams = ["zombie", "creeper", "skeleton", "villager", "hand", "pick", "sword", "heart"]
+    fams = ["zombie", "creeper", "skeleton", "villager", "salaryman", "hand", "pick", "sword", "heart"]
     sheets = []
     for fam in fams:
         pal = PALETTES[fam]

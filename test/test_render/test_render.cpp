@@ -2231,8 +2231,12 @@ static void test_torch_light_fogs_out_at_the_stop(void) {
   render::setMaxDist(raycast::MAX_DIST_CEIL);
   const float fogEnd = render::fogDist() - 1.0f;
   emptyWorld();
-  // Clear of the lava pools in SEED_A that flatten cannot fill.
-  const int x0 = 42, cy = 30;
+  // Clear of the lava pools in SEED_A that flatten cannot fill. Moved from
+  // 42,30 in v4: Neo Tokyo draws the generator's numbers differently from the
+  // village it replaced, a pool landed in the old run, and the next clear
+  // runs filled so much ground that the marker pool ran dry before the torch.
+  // This one leaves about 860 markers after the flattening (2026-12-03).
+  const int x0 = 14, cy = 68;
   TEST_ASSERT_EQUAL_INT_MESSAGE(0, flatten(x0 - 2, x0 + 42, cy - 20, cy + 20),
                                 "columns of the run left unflattened");
   for (int y = cy - 16; y <= cy + 16; ++y)

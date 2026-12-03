@@ -918,9 +918,12 @@ static int columnTop(int x, int y) {
 // ---- lifecycle --------------------------------------------------------------
 
 static void placeVillagers(State& s);   // game_mod.inl
+// The job mode new runs take (game::setRandomJobs, in game_life.inl).
+static bool s_randomJobs = false;
 
 void begin(State& s, uint32_t seed, world::GenProgress progress, void* ctx) {
   s = State{};
+  s.randomJobs = s_randomJobs;
   resetSlots(s);
   s.rng = seed ? seed : 1u;
   s.seed = seed;
@@ -2327,8 +2330,12 @@ uint32_t tick(State& s, const Input& in) {
       // column the crosshair happened to land on. That is the whole difference
       // between building and growing a heightmap: aim at the side of a wall and
       // the block lands beside it, aim at its top and it lands on top.
+      const int px = (int)s.aimX + s.aimNX, py = (int)s.aimY + s.aimNY;
       const uint32_t placed = placeAgainstFace(s, held);
-      if (placed & EV_PLACE) ++s.blocksPlaced;
+      if (placed & EV_PLACE) {
+        ++s.blocksPlaced;
+        notePlaced(s, held, world::wrapX(px), world::wrapY(py));
+      }
       ev |= placed;
     }
   }

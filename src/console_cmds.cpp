@@ -66,6 +66,7 @@ const ItemName kItems[] = {
   {"iron", world::B_IRON}, {"sand", world::B_SAND}, {"snow", world::B_SNOW},
   {"brick", world::B_BRICK}, {"plank", world::B_PLANK}, {"masonry", world::B_MASONRY},
   {"torch", world::B_TORCH}, {"diamond", world::B_DIAMOND},
+  {"glass", world::B_GLASS}, {"neon", world::B_NEON}, {"sign", world::B_SIGN},
   {"apple", game::ITEM_APPLE}, {"bread", game::ITEM_BREAD}, {"bed", game::ITEM_BED},
   {"compass", game::ITEM_COMPASS},
   {"wood_pick", game::toolId(game::TK_PICK, game::TT_WOOD)},
@@ -404,6 +405,15 @@ void cmdQuest(const Args&) {
         (unsigned)s->questNeed, game::questComplete(*s) ? ". Done: go back to them." : ".");
 }
 
+// The world option for jobs: the written missions (off, the default) or the
+// old random chains. It applies from the next new world.
+void cmdJobs(const Args& a) {
+  bool on = game::randomJobsDefault();
+  if (a.n > 0 && !argOnOff(a[0], "randomjobs", &on)) return;
+  game::setRandomJobs(on);
+  reply("Random jobs %s from the next new world.", on ? "on" : "off");
+}
+
 #define CMD(var, name, help, lo, hi, desc, fn, comp) \
   const Command var = {name, help, lo, hi, desc, fn, comp}
 
@@ -424,11 +434,12 @@ CMD(kDist,     "dist",     "<cells>|auto", 1, 1, "Fix the draw distance; auto ha
 CMD(kFps,      "fps",      "", 0, 0, "Show the frame rate.", cmdFps, nullptr);
 CMD(kDiag,     "diag",     "[on|off]", 0, 1, "Show the diagnostics plate.", cmdDiag, completeOnOff);
 CMD(kQuest,    "quest",    "", 0, 0, "Show the current quest.", cmdQuest, nullptr);
+CMD(kJobs,     "randomjobs", "[on|off]", 0, 1, "Random jobs, not the mission list.", cmdJobs, completeOnOff);
 #undef CMD
 
 const Command* const kAll[] = {
   &kGive, &kTime, &kTp, &kSpawn, &kKill, &kHeal, &kGod, &kPoints, &kNewWorld, &kSeed,
-  &kSet, &kGet, &kTunables, &kDist, &kFps, &kDiag, &kQuest,
+  &kSet, &kGet, &kTunables, &kDist, &kFps, &kDiag, &kQuest, &kJobs,
 };
 
 }  // namespace
