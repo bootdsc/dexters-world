@@ -36,6 +36,11 @@ struct Ctx {
   // recentre the pitch.
   bool        enterStale = false;
 
+  // Run is a toggle: each press of the run key flips runOn; runWas is the
+  // key's state last frame, for the edge.
+  bool        runOn = false;
+  bool        runWas = false;
+
   // The book's cursor, the title's, and where the controls card goes back to:
   // it is reachable from two places, and "back" has to mean the one it was
   // opened from.

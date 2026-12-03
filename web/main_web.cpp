@@ -306,6 +306,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE int dw_test_get(int what) {
     case 12: return hal::ownMusicOn() ? 1 : 0;
     case 13: return hal::musicCount();
     case 14: return console::isOpen() ? 1 : 0;
+    case 15: return app::g.runOn ? 1 : 0;   // run toggled on
     default: return -1;
   }
 }

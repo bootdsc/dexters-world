@@ -34,6 +34,7 @@ struct Stats {
   bool     ready = false;    // answered with a known ID
   bool     done = false;     // the probe window is over, ready or not
   bool     answered = false; // something ACKed at 0x38, known ID or not
+  int8_t   bus = -1;         // -1 none; 0 G8/G9; 1..7 EX_PINS (SDA,SCL): 15,6 6,15 15,7 7,15 6,7 7,6, Grove 2,1
   uint8_t  chip = 0, firm = 0, vendor = 0;
   uint32_t hz = 0;           // the bus clock kept for polling
   uint16_t probes = 0;       // probes sent

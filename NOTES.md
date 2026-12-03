@@ -108,8 +108,15 @@ dw_test_wall builds a stone wall three cells ahead. Unverified on iOS Safari:
 the keyboard rising after a lift, the chooser from the frame loop, music
 starting from the input's change event.
 
-Touch on the board (2026-12-02): built in version 3, waits on the CTP lines
-being wired (above).
+Touch on the board (2026-12-02): built in version 3. The owner says the CTP
+lines are wired to the EXT header. tools/touchfind (its own firmware, listen.py
+reads it) scanned every SDA/SCL pair of the free header lines G6, G8, G9, G15
+plus Grove G2/G1, with G6 and G15 pulled up and then pulsed as a reset: only
+0x18, 0x34, 0x69 answer on G8/G9, no 0x38 anywhere. G6 and G15 read floating
+(nothing drives them). Header map (M5Stack Cardputer-Adv PinMap): G3 G4 G6
+G40 G14 G39 G5 left, 5VIN GND 5VOUT G8 G9 G13 G15 right; the panel uses G3 G4
+G5 G13 G14 G39 G40. Next: where the CTP_SDA and CTP_SCL wires land. The ADV
+runs touchfind until the game is flashed back.
 
 ## Work order
 

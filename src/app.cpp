@@ -426,7 +426,9 @@ void screenPlay(bool cancel) {
   // Lockout-gated like the other acting keys, so the press that dismissed a
   // card cannot also launch the player.
   in.jump  = b.jump  && !g.lockout;
-  in.run   = b.run;
+  if (b.run && !g.runWas && !g.lockout) g.runOn = !g.runOn;
+  g.runWas = b.run;
+  in.run   = g.runOn;
   in.fly   = b.fly   && !g.lockout;
   in.down  = b.down;
   dev::steer(in);

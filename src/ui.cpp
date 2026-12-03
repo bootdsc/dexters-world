@@ -508,7 +508,7 @@ void controlsCard(const char* footer, bool overWorld) {
   // The pad's LOOK UP and LOOK DOWN: the short label keeps the right column
   // in place beside the wide CRAFT chip.
   if (c.kLook) rows[n++] = { c.kLook, touch ? "Up, down" : "Look up/down" };
-  if (c.kRun)  rows[n++] = { c.kRun,  "Run" };
+  if (c.kRun)  rows[n++] = { c.kRun,  "Run on/off" };
   if (c.kFly)  rows[n++] = { c.kFly,  "Fly on/off" };
   if (c.kJump) rows[n++] = { c.kJump, c.kFly ? "Jump, fly up" : "Jump" };
   if (c.kDown) rows[n++] = { c.kDown, "Fly down" };

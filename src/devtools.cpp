@@ -43,16 +43,20 @@ uint32_t s_txSum = 0;
 
 // The touch controller: one [touch] line when its probe window closes, then a
 // [tap] line per landing, for setting touch_layout.h's ORIENT from the glass.
+// The [touch] line repeats every 3 s until the first tap, so a reader opened
+// after boot still sees it.
+uint32_t s_touchSaidMs = 0;
 bool     s_touchSaid = false;
 uint32_t s_tapsSaid = 0;
 
 void touchReport() {
   const ft6336::Stats& t = ft6336::stats();
-  if (!s_touchSaid && t.done) {
+  if (t.done && t.taps == 0 && (!s_touchSaid || millis() - s_touchSaidMs >= 3000)) {
     s_touchSaid = true;
+    s_touchSaidMs = millis();
     Serial.printf("[touch] ready=%d answered=%d chip=0x%02x firm=0x%02x vendor=0x%02x "
-                  "hz=%u probes=%u boot_us=%u probe_us=%u%s\n",
-                  (int)t.ready, (int)t.answered, t.chip, t.firm, t.vendor,
+                  "bus=%d hz=%u probes=%u boot_us=%u probe_us=%u%s\n",
+                  (int)t.ready, (int)t.answered, t.chip, t.firm, t.vendor, (int)t.bus,
                   (unsigned)t.hz, (unsigned)t.probes, (unsigned)t.bootUs,
                   (unsigned)t.probeUs,
                   (t.answered && !t.ready) ? " (an ID not in the known list)" : "");
@@ -363,6 +367,7 @@ void steer(game::Input& in) {
 }
 
 void poll() {
+  touchReport();   // every loop, so a still title screen reports too
   if (s_bench) ++s_benchFrames;
   if (!Serial.available()) return;
   const int cmd = Serial.read();
@@ -443,7 +448,6 @@ void musicChanged(bool on, int phase) {
 // Frame period, average CPU and the worst, every 30 frames. The touch fields
 // go last, after maxdist, which tools/read-telemetry.py's pattern ends on.
 void frameDone(uint32_t frameUs, uint32_t cpuUs) {
-  touchReport();
   s_fpsSum += frameUs;
   s_cpuSum += cpuUs;
   s_txSum  += render::g_txRows;
