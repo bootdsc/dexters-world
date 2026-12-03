@@ -74,6 +74,11 @@ enum Biome : uint8_t {
 };
 uint8_t biomeAt(int x, int y);
 
+// Climate kingdoms: round regions of a big world with their own ground. Small
+// has none. The zone holding the spawn is never one.
+enum Kingdom : uint8_t { KD_NONE, KD_LAVA, KD_ICE, KD_CLOUD, KD_WOODS, KD_COUNT };
+uint8_t kingdomAt(int x, int y);
+
 // True for materials that mark a built or grown column rather than natural
 // ground. Their interiors are made of themselves down to ground level, and the
 // soil profile underneath is measured from GROUND rather than from their top.

@@ -115,8 +115,6 @@ static inline float bigBiomeNoise(int wx, int wy) {
   return valueNoiseS(wx, wy, s_pBiome, (uint32_t)g_seed ^ 0xB10E5u);
 }
 
-static uint8_t bigBiome(int wx, int wy) { return biomeOfNoise(bigBiomeNoise(wx, wy)); }
-
 // Squared torus distance from the world's spawn, the middle of the map.
 static inline int spawnD2(int wx, int wy) {
   int dx = wrapS(wx - s_S / 2), dy = wrapS(wy - s_S / 2);
@@ -125,16 +123,65 @@ static inline int spawnD2(int wx, int wy) {
   return dx * dx + dy * dy;
 }
 
+// ---- climate kingdoms --------------------------------------------------------------
+//
+// The world is cut into n by n zones of about KZONE cells. A zone may hold one
+// round kingdom about a jittered middle, its edge wobbled by noise, wholly inside
+// the zone. None comes near the spawn.
+constexpr int KZONE = 128;
+constexpr int KD_KEEP = SPAWN_CLEAR + 40;
+
+static uint8_t bigKingdom(int wx, int wy) {
+  wx = wrapS(wx); wy = wrapS(wy);
+  if (spawnD2(wx, wy) <= KD_KEEP * KD_KEEP) return KD_NONE;
+  int n = (s_S + KZONE / 2) / KZONE;
+  if (n < 2) n = 2;
+  const int zx = (int)((int64_t)wx * n / s_S), zy = (int)((int64_t)wy * n / s_S);
+  const uint32_t h = hash32((uint32_t)zx * 0x9E3779B1u
+                            ^ hash32((uint32_t)zy * 0x85EBCA77u ^ 0x4B1D6u) ^ (uint32_t)g_seed);
+  const uint32_t roll = h % 100u;
+  const uint8_t kind = roll < 20 ? KD_NONE : roll < 40 ? KD_LAVA : roll < 60 ? KD_ICE
+                     : roll < 80 ? KD_CLOUD : KD_WOODS;
+  if (kind == KD_NONE) return KD_NONE;
+  const float z = (float)s_S / (float)n;
+  const float cx = ((float)zx + 0.5f + ((float)((h >> 8) & 255u) / 255.0f - 0.5f) * 0.2f) * z;
+  const float cy = ((float)zy + 0.5f + ((float)((h >> 16) & 255u) / 255.0f - 0.5f) * 0.2f) * z;
+  const float r0 = z * (0.28f + (float)((h >> 24) & 255u) / 255.0f * 0.08f);
+  const float dx = (float)wx + 0.5f - cx, dy = (float)wy + 0.5f - cy;
+  const float d2 = dx * dx + dy * dy;
+  if (d2 >= r0 * r0 * 1.3225f) return KD_NONE;      // past the widest wobble
+  if (d2 < r0 * r0 * 0.7225f) return kind;          // inside the narrowest
+  const float r = r0 * (0.85f + 0.3f * valueNoiseS(wx, wy, s_pGrove, (uint32_t)g_seed ^ 0x4B1Eu));
+  return d2 < r * r ? kind : KD_NONE;
+}
+
+// A kingdom sets the biome inside it: ice is tundra, the woods forest, and lava
+// desert, so nothing green grows there.
+static uint8_t bigBiome(int wx, int wy) {
+  switch (bigKingdom(wx, wy)) {
+    case KD_ICE:   return BIOME_TUNDRA;
+    case KD_WOODS: return BIOME_FOREST;
+    case KD_LAVA:  return BIOME_DESERT;
+    default:       return biomeOfNoise(bigBiomeNoise(wx, wy));
+  }
+}
+
 // The ground height and top material of a world cell before anything is built
 // on it: Small's formula, on the scaled periods, with the landing pad folded in.
 static int bigGround(int wx, int wy, uint8_t& top) {
   wx = wrapS(wx); wy = wrapS(wy);
   const uint32_t seed = (uint32_t)g_seed;
   const float bn = bigBiomeNoise(wx, wy);
-  const uint8_t surface = surfaceOf(biomeOfNoise(bn));
+  const uint8_t kd = bigKingdom(wx, wy);
+  uint8_t surface = surfaceOf(biomeOfNoise(bn));
+  if (kd == KD_LAVA) surface = B_STONE;
+  else if (kd == KD_ICE) surface = B_SNOW;
+  else if (kd == KD_WOODS) surface = surfaceOf(BIOME_FOREST);
   if (spawnD2(wx, wy) <= SPAWN_CLEAR * SPAWN_CLEAR) { top = surface; return GROUND; }
   float amp, rough;
   terrainShape(bn, amp, rough);
+  if (kd == KD_ICE) amp *= 0.5f;          // wide snowfields, low drifts
+  if (kd == KD_WOODS) { top = surface; return GROUND; }   // flat floor: trees root anywhere
   const float n = valueNoiseS(wx, wy, s_pTerrain, seed) * (1.0f - rough)
                 + valueNoiseS(wx, wy, s_pDetail, seed ^ 0x9e3779b9u) * rough;
   int rise = 0;
@@ -145,6 +192,12 @@ static int bigGround(int wx, int wy, uint8_t& top) {
   int h = GROUND + rise;
   if (h > MAX_H) h = MAX_H;
   top = surface;
+  if (kd == KD_ICE) return h;             // snow to the top
+  if (kd == KD_LAVA) {
+    // Pools on the flats; the rest bare stone, peaks included.
+    if (rise == 0 && valueNoiseS(wx, wy, s_pDetail, seed ^ 0x1A7Au) < 0.34f) top = B_LAVA;
+    return h;
+  }
   if (rise >= 16)      top = B_SNOW;
   else if (rise >= 10) top = B_STONE;
   else if (rise >= 4)  top = (latticef(wx, wy, seed ^ 0xD1D7u) < 0.4f) ? B_DIRT : surface;
@@ -341,11 +394,18 @@ static const NaturePlan& naturePlan(int gx, int gy) {
   const int keep = SPAWN_CLEAR + 2;
   if (spawnD2(wx, wy) <= keep * keep) return p;
   const uint8_t biome = bigBiome(wx, wy);
+  const uint8_t kd = bigKingdom(wx, wy);
   const int roll = next(100);
   const float grove = valueNoiseS(wx, wy, s_pGrove, (uint32_t)g_seed ^ 0x7A3Eu);
   const float gate = (biome == BIOME_FOREST) ? 0.36f : 0.56f;
   uint8_t kind = NK_NONE;
-  switch (biome) {
+  if (kd == KD_LAVA)
+    kind = roll < 12 ? NK_SNAG : roll < 20 ? NK_SPIRE : roll < 26 ? NK_BOULDER : NK_NONE;
+  else if (kd == KD_ICE)
+    kind = roll < 8 ? NK_TREE : roll < 16 ? NK_SPIRE : roll < 20 ? NK_BOULDER : NK_NONE;
+  else if (kd == KD_WOODS)
+    kind = roll < 85 ? NK_TREE : NK_NONE;
+  else switch (biome) {
     case BIOME_DESERT:
       kind = roll < 35 ? NK_CACTUS : roll < 40 ? NK_BOULDER : roll < 41 ? NK_SPIRE : NK_NONE;
       break;
@@ -378,7 +438,7 @@ static const NaturePlan& naturePlan(int gx, int gy) {
     case NK_TREE:
       if (h0 != GROUND) return p;
       p.pine = biome == BIOME_TUNDRA;
-      p.a = (uint8_t)((p.pine ? 6 : 4) + next(2));
+      p.a = (uint8_t)((p.pine ? 6 : 4) + next(2) + (kd == KD_WOODS ? 3 : 0));
       break;
     case NK_CACTUS:
       if (h0 != GROUND) return p;
@@ -581,6 +641,19 @@ static void noteCol(int i, const ColSnap& sn) {
 
 // ---- filling the window ---------------------------------------------------------------
 
+// The cloud kingdom's floating banks: snow slabs well above the tallest tree,
+// thicker in the middle of a bank. Climb a pillar to walk on them.
+constexpr int CLOUD_BASE = GROUND + 11;
+static void cloudCell(int lx, int ly, int wx, int wy, int h) {
+  const float n = valueNoiseS(wx, wy, s_pGrove, (uint32_t)g_seed ^ 0xC10Du);
+  if (n < 0.58f) return;
+  const int lift = (int)(latticef(wx / 8, wy / 8, (uint32_t)g_seed ^ 0xC10Eu) * 4.0f);
+  const int base = CLOUD_BASE + lift - (n > 0.68f ? 1 : 0);
+  const int top = CLOUD_BASE + lift + 1 + (n > 0.74f ? 1 : 0);
+  if (base <= h + HEADROOM) return;
+  setSlab(lx, ly, base, top, B_SNOW);
+}
+
 static void genCell(int lx, int ly) {
   const int wx = lx + s_colDX[lx], wy = ly + s_rowDY[ly];
   if (s_destroyed) { setTerrain(lx, ly, 1, B_BEDROCK); return; }
@@ -594,6 +667,7 @@ static void genCell(int lx, int ly) {
     const NaturePlan& np = naturePlan(wx / NAT, wy / NAT);
     if (np.kind != NK_NONE)
       natureCell(np, wx % NAT - np.ax, wy % NAT - np.ay, lx, ly, h);
+    if (bigKingdom(wx, wy) == KD_CLOUD) cloudCell(lx, ly, wx, wy, h);
   }
   editReplay(idx(lx, ly), wx, wy);
 }

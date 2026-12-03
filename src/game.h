@@ -948,6 +948,7 @@ struct State {
   // The bed in world cells, so it survives the window moving away from it.
   float    bedWX = 0.0f, bedWY = 0.0f;
   bool     editsWarned = false;   // the "too many edits" toast was shown
+  uint8_t  kingdom = 0;           // the climate kingdom he stands in (world::Kingdom)
 
   // ---- keepwalk: the console's "keepwalk" walks him on by itself ----
   bool     keepWalk = false;

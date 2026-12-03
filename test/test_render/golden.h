@@ -107,5 +107,9 @@ static const uint64_t kGolden[] = {
   0x1A45381715510747ull,  // settings-pictures
   0xD431D14F4B10F89Full,  // settings-own-music
   0xD5A1E6D449FD96D3ull,  // controls-touch
+  0x19807A59DC4CE67Full,  // kingdom-lava
+  0x293A78E374549207ull,  // kingdom-ice
+  0xD0F277A21AA57533ull,  // kingdom-cloud
+  0x2016B67616B64EB7ull,  // kingdom-woods
 };
 constexpr int GOLDEN_N = (int)(sizeof(kGolden) / sizeof(kGolden[0]));

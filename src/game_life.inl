@@ -80,6 +80,8 @@ enum ChatId : uint8_t {
   CL_M_DEFEAT3, CL_M_ROOF, CL_M_FAR, CL_M_PARTY,
   CL_SEE0, CL_SEE1, CL_SEE2, CL_SEE3,
   CL_SEE_CITY0, CL_SEE_CITY1, CL_SEE_CITY2, CL_SEE_CITY3,
+  // v4: entering a climate kingdom, in world::Kingdom order from KD_LAVA
+  CL_K_LAVA, CL_K_ICE, CL_K_CLOUD, CL_K_WOODS,
   CL_COUNT
 };
 
@@ -145,6 +147,10 @@ static const char* const kChat[CL_COUNT] = {
   "See Yumi for a job.",
   "See Taro for a job.",
   "The CEO has a job.",
+  "The Lava Kingdom!",         // crossing into a climate kingdom
+  "The Ice Kingdom!",
+  "The Cloud Kingdom!",
+  "The Giant Woods!",
 };
 
 static const char* const kVillagerNames[VILLAGERS] = { "Bram", "Ola", "Pip", "Wren" };

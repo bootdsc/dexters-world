@@ -207,10 +207,80 @@ static void test_a_big_world_follows_the_player(void) {
   world::generate(7);
 }
 
+// Climate kingdoms (WORKLIST 24): over a few Medium seeds each kind turns up;
+// lava has pools and no leaves, ice is snow, clouds float high; the spawn is
+// never in one, and Small has none.
+static void test_climate_kingdoms(void) {
+  int seen[world::KD_COUNT] = {0};
+  int lavaPools = 0, lavaLeaves = 0, iceCells = 0, iceSnow = 0, cloudSlabs = 0;
+  for (uint32_t seed = 1; seed <= 12; ++seed) {
+    world::setNextSize(world::WS_MEDIUM);
+    State s = freshRun(seed);
+    TEST_ASSERT_EQUAL_UINT8(world::KD_NONE,
+                            world::kingdomAt((int)s.cam.px, (int)s.cam.py));
+    static const float kAt[4][2] = { {64, 64}, {192, 64}, {64, 192}, {192, 192} };
+    for (const auto& at : kAt) {
+      TEST_ASSERT_TRUE(teleportWorld(s, at[0] + 0.5f, at[1] + 0.5f));
+      for (int y = 8; y < world::H - 8; ++y)
+        for (int x = 8; x < world::W - 8; ++x) {
+          const uint8_t k = world::kingdomAt(x, y);
+          ++seen[k];
+          const uint8_t m = world::topMat(x, y);
+          if (k == world::KD_LAVA) {
+            if (m == world::B_LAVA) ++lavaPools;
+            if (m == world::B_LEAVES) ++lavaLeaves;
+          } else if (k == world::KD_ICE && !world::isStructure(m)) {
+            ++iceCells;
+            if (m == world::B_SNOW || m == world::B_STONE || m == world::B_WOOD
+                || m == world::B_LEAVES) ++iceSnow;
+          } else if (k == world::KD_CLOUD && world::slabTop(x, y) > world::GROUND + 10) {
+            ++cloudSlabs;
+          }
+        }
+    }
+  }
+  world::setNextSize(world::WS_SMALL);
+  world::generate(7);
+  for (int k = world::KD_LAVA; k < world::KD_COUNT; ++k) TEST_ASSERT_TRUE(seen[k] > 0);
+  TEST_ASSERT_TRUE(lavaPools > 20);
+  TEST_ASSERT_EQUAL_INT(0, lavaLeaves);
+  TEST_ASSERT_TRUE(iceCells > 0);
+  TEST_ASSERT_TRUE(iceSnow * 10 >= iceCells * 9);
+  TEST_ASSERT_TRUE(cloudSlabs > 20);
+  for (int y = 0; y < world::H; ++y)
+    for (int x = 0; x < world::W; ++x)
+      TEST_ASSERT_EQUAL_UINT8(world::KD_NONE, world::kingdomAt(x, y));
+}
+
+// Walking into one says which.
+static void test_entering_a_kingdom_says_so(void) {
+  for (uint32_t seed = 1; seed <= 12; ++seed) {
+    world::setNextSize(world::WS_MEDIUM);
+    State s = freshRun(seed);
+    static const float kAt[4][2] = { {64, 64}, {192, 64}, {64, 192}, {192, 192} };
+    for (const auto& at : kAt) {
+      TEST_ASSERT_TRUE(teleportWorld(s, at[0] + 0.5f, at[1] + 0.5f));
+      const uint8_t k = world::kingdomAt((int)s.cam.px, (int)s.cam.py);
+      if (k == world::KD_NONE) continue;
+      s.kingdom = world::KD_NONE;
+      tick(s, Input());
+      TEST_ASSERT_EQUAL_UINT8(k, s.kingdom);
+      world::setNextSize(world::WS_SMALL);
+      world::generate(7);
+      return;
+    }
+  }
+  world::setNextSize(world::WS_SMALL);
+  world::generate(7);
+  TEST_FAIL_MESSAGE("no kingdom middle on 12 Medium seeds");
+}
+
 void runKeepWalkTests() {
   RUN_TEST(test_keepwalk_turns_at_a_wall_and_back);
   RUN_TEST(test_keepwalk_climbs_a_single_block);
   RUN_TEST(test_keepwalk_stops_on_any_movement_key);
   RUN_TEST(test_keepwalk_line_and_the_lap);
   RUN_TEST(test_a_big_world_follows_the_player);
+  RUN_TEST(test_climate_kingdoms);
+  RUN_TEST(test_entering_a_kingdom_says_so);
 }

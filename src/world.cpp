@@ -103,6 +103,7 @@ static void noteCol(int i, const ColSnap& sn);
 static void windowReset();
 static bool generateBig(uint32_t seed);
 static uint8_t bigBiome(int wx, int wy);
+static uint8_t bigKingdom(int wx, int wy);
 static void windowDestroyed();
 
 // ---- material markers -------------------------------------------------------
@@ -1724,6 +1725,11 @@ static uint8_t biomeOfNoise(float n) {
 
 // Local coordinates in, as everywhere else; a big world answers for the world
 // cell the window holds there.
+uint8_t kingdomAt(int x, int y) {
+  if (!s_windowed) return KD_NONE;
+  return bigKingdom(worldX(wrapX(x)), worldY(wrapY(y)));
+}
+
 uint8_t biomeAt(int x, int y) {
   if (s_windowed) return bigBiome(worldX(wrapX(x)), worldY(wrapY(y)));
   const float n = biomeNoise(x, y);

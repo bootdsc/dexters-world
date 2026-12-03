@@ -760,6 +760,32 @@ static void sceneGoods() {
   fields([] { playFrame(s_g); });
 }
 
+// A Medium world's climate kingdom (WORKLIST 24): the first seed with one of
+// the wanted kind at a zone middle, stood there at noon. The next run is Small.
+static void kingdomView(uint8_t want, bool lookUp) {
+  static const float kAt[4][2] = { {64, 64}, {192, 64}, {64, 192}, {192, 192} };
+  for (uint32_t seed = 1; seed <= 64; ++seed) {
+    world::setNextSize(world::WS_MEDIUM);
+    fresh(seed);
+    world::setNextSize(world::WS_SMALL);
+    for (const auto& at : kAt) {
+      if (!game::teleportWorld(s_g, at[0] + 0.5f, at[1] + 0.5f)) continue;
+      if (world::kingdomAt((int)s_g.cam.px, (int)s_g.cam.py) != want) continue;
+      noon(s_g);
+      s_g.angle = 0.0f; raycast::setAngle(s_g.cam, s_g.angle);
+      game::Input in; in.lookUp = lookUp;
+      run(s_g, lookUp ? 12 : 1, in);
+      fields([] { playFrame(s_g); });
+      return;
+    }
+  }
+  TEST_FAIL_MESSAGE("no seed has that kingdom");
+}
+static void sceneKingdomLava()  { kingdomView(world::KD_LAVA, false); }
+static void sceneKingdomIce()   { kingdomView(world::KD_ICE, false); }
+static void sceneKingdomCloud() { kingdomView(world::KD_CLOUD, true); }
+static void sceneKingdomWoods() { kingdomView(world::KD_WOODS, false); }
+
 static const Scene kScenes[] = {
   { "spawn",    sceneSpawn },
   { "walk",     sceneWalk },
@@ -806,6 +832,10 @@ static const Scene kScenes[] = {
   { "settings-pictures", sceneSettingsPictures },
   { "settings-own-music", sceneSettingsOwnMusic },
   { "controls-touch",    sceneControlsTouch },
+  { "kingdom-lava",  sceneKingdomLava },
+  { "kingdom-ice",   sceneKingdomIce },
+  { "kingdom-cloud", sceneKingdomCloud },
+  { "kingdom-woods", sceneKingdomWoods },
 };
 constexpr int SCENE_N = (int)(sizeof(kScenes) / sizeof(kScenes[0]));
 

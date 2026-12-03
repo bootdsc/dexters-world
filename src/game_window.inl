@@ -64,6 +64,12 @@ static void windowStep(State& s) {
     s.editsWarned = true;
     sayLine(s, WHO_GAME, CL_EDITS_FULL);
   }
+  // Crossing into a climate kingdom says which.
+  const uint8_t k = world::kingdomAt((int)s.cam.px, (int)s.cam.py);
+  if (k != s.kingdom) {
+    if (k != world::KD_NONE) sayLine(s, WHO_GAME, (uint8_t)(CL_K_LAVA + k - world::KD_LAVA));
+    s.kingdom = k;
+  }
 }
 
 bool teleportWorld(State& s, float wx, float wy) {
