@@ -629,7 +629,8 @@ int spawnMob(State& s, uint8_t kind, int n) {
     if (slot < 0) break;
     const float a = frand(s) * 6.2831853f;
     const float d = 6.0f + frand(s) * 6.0f;
-    const int x = (int)(s.cam.px + cosf(a) * d), y = (int)(s.cam.py + sinf(a) * d);
+    const int x = world::wrapX((int)floorf(s.cam.px + cosf(a) * d));
+    const int y = world::wrapY((int)floorf(s.cam.py + sinf(a) * d));
     if (world::isBedrock(x, y) || !world::standable(x, y)) continue;
     const float fx = (float)x + 0.5f, fy = (float)y + 0.5f;
     const uint8_t z = world::groundAt(fx, fy);

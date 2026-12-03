@@ -3500,8 +3500,8 @@ static void test_a_black_hole_aimed_off_the_map_lands_on_it(void) {
   Input act; act.act = true;
   tick(s, act);
   TEST_ASSERT_TRUE(s.holeTicks > 0);
-  TEST_ASSERT_TRUE(s.holeX >= 2 && s.holeX <= world::W - 3);
-  TEST_ASSERT_TRUE(s.holeY >= 2 && s.holeY <= world::H - 3);
+  TEST_ASSERT_TRUE(s.holeX >= 0 && s.holeX < world::W);   // folded onto the round map
+  TEST_ASSERT_TRUE(s.holeY >= 0 && s.holeY < world::H);
 }
 
 static void test_meteors_near_the_edge_still_fall(void) {
@@ -3524,8 +3524,8 @@ static void test_meteors_near_the_edge_still_fall(void) {
       const Shot& sh = s.shots[i];
       if (!sh.alive || sh.kind != SH_METEOR || sh.z < (float)world::MAX_H) continue;
       justFired = true;
-      TEST_ASSERT_TRUE(sh.x >= 2.0f && sh.x < (float)(world::W - 2));
-      TEST_ASSERT_TRUE(sh.y >= 2.0f && sh.y < (float)(world::H - 2));
+      TEST_ASSERT_TRUE(sh.x >= 0.0f && sh.x < (float)world::W);   // folded onto the round map
+      TEST_ASSERT_TRUE(sh.y >= 0.0f && sh.y < (float)world::H);
     }
     TEST_ASSERT_TRUE(justFired);
   }

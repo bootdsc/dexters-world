@@ -175,7 +175,7 @@ static uint32_t modBlast(State& s, int cx, int cy, int r) {
     const float a = (float)k * 1.5708f + 0.785f;
     const float x = (float)cx + 0.5f + cosf(a) * rr;
     const float y = (float)cy + 0.5f + sinf(a) * rr;
-    spark(s, SP_BLAST, x, y, (float)world::height((int)x, (int)y) + 0.6f, 0,
+    spark(s, SP_BLAST, x, y, (float)world::height((int)floorf(x), (int)floorf(y)) + 0.6f, 0,
           180);
   }
   kick(s, (uint8_t)(r >= 20 ? 14 : 8));
@@ -188,7 +188,7 @@ static void fireShot(State& s, uint8_t kind, uint8_t r, float x, float y,
   for (int i = 0; i < MAX_SHOTS; ++i) {
     Shot& sh = s.shots[i];
     if (sh.alive) continue;
-    sh.x = x; sh.y = y; sh.z = z;
+    sh.x = world::wrapPX(x); sh.y = world::wrapPY(y); sh.z = z;
     sh.vx = vx; sh.vy = vy; sh.vz = vz;
     sh.kind = kind; sh.r = r; sh.life = life;
     sh.alive = true;
@@ -341,15 +341,10 @@ static uint32_t modUse(State& s, uint8_t kind) {
       if (s.useCool) return 0;
       s.useCool = (uint16_t)TAP_COOL;
       // Where he is pointing, or twelve ahead when that is sky.
-      int x = (int)(s.cam.px + s.cam.dx * 12.0f);
-      int y = (int)(s.cam.py + s.cam.dy * 12.0f);
+      // The map wraps, so twelve ahead across the seam lands on its far side.
+      int x = world::wrapX((int)floorf(s.cam.px + s.cam.dx * 12.0f));
+      int y = world::wrapY((int)floorf(s.cam.py + s.cam.dy * 12.0f));
       if (s.aimValid) { x = s.aimX; y = s.aimY; }
-      // On the map, inside the border ring: the bites and the swirl height
-      // both read this cell, and twelve ahead from near an edge is off it.
-      if (x < 2) x = 2;
-      if (y < 2) y = 2;
-      if (x > world::W - 3) x = world::W - 3;
-      if (y > world::H - 3) y = world::H - 3;
       s.holeX = (int16_t)x; s.holeY = (int16_t)y;
       s.holeTicks = (uint16_t)HOLE_TICKS;
       return EV_SWING;
@@ -421,15 +416,8 @@ static uint32_t modStep(State& s) {
     if (s.stormTicks % METEOR_EVERY == 0) {
       float x = s.cam.px + (frand(s) * 2.0f - 1.0f) * METEOR_SPREAD;
       float y = s.cam.py + (frand(s) * 2.0f - 1.0f) * METEOR_SPREAD;
-      // The landing point stays inside the border ring, and far enough in that
-      // the start, three cells back along the drift, is on the map too. A start
-      // off the map was a hit on its first step: the blast went off at once on
-      // the edge column, at sky height.
-      const float lo = 2.0f + 3.0f, hiX = (float)(world::W - 3), hiY = (float)(world::H - 3);
-      if (x < lo) x = lo;
-      if (y < lo) y = lo;
-      if (x > hiX) x = hiX;
-      if (y > hiY) y = hiY;
+      // The map wraps: fireShot folds the start, three cells back along the
+      // drift, onto the map wherever the landing point is.
       fireShot(s, SH_METEOR, METEOR_BLAST, x - 3.0f, y - 3.0f,
                (float)world::MAX_H + 6.0f, 0.06f, 0.06f, -0.55f,
                (uint16_t)(4 * TICK_HZ));
@@ -464,7 +452,6 @@ static uint32_t modStep(State& s) {
       sh.z += sh.vz / (float)steps;
       const int cx = (int)floorf(sh.x), cy = (int)floorf(sh.y);
       const int cz = (int)floorf(sh.z);
-      if (cx < 0 || cy < 0 || cx >= world::W || cy >= world::H) { hit = true; break; }
       if (cz < 0 || (cz < world::MAX_H && world::solidAt(cx, cy, cz))) hit = true;
     }
     if (sh.kind != SH_BEAM) sh.vz -= 0.012f;   // the beam flies straight
@@ -474,11 +461,7 @@ static uint32_t modStep(State& s) {
     if (!hit && sh.life) continue;
 
     sh.alive = false;
-    int bx = (int)floorf(sh.x), by = (int)floorf(sh.y);
-    if (bx < 0) bx = 0;
-    if (by < 0) by = 0;
-    if (bx >= world::W) bx = world::W - 1;
-    if (by >= world::H) by = world::H - 1;
+    const int bx = world::wrapX((int)floorf(sh.x)), by = world::wrapY((int)floorf(sh.y));
     ev |= modBlast(s, bx, by, sh.r);
     if (sh.kind == SH_DYNAMITE) dynamiteChain(s, bx, by, sh.vx, sh.vy);
   }

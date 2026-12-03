@@ -135,8 +135,9 @@ sky.cpp maps sky features by true slope, so they show when looking up:
 720 stars at night (a third low, the rest up to full look-up), 22 block
 clouds by day (half low, half high). Shift run is a toggle (402d72b).
 Goldens re-recorded 2026-12-03 after a DW_DUMP look; native 322 of 322,
-native-render 37 of 37. ADV flash of this build waits: COM31 was absent
-at 02:4x (no USB serial ports on the PC at all). WORKLIST item 25 holds his
+native-render 37 of 37. No ADV flashing for now (the owner, 2026-12-03):
+dev work continues on the PC and in the browser build only; flash only on
+his word. WORKLIST item 25 holds his
 ADV key map complaint (E up, S down, space beside the right arrow).
 
 ## Work order
