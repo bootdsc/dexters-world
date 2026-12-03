@@ -368,10 +368,18 @@ enum QuestKind : uint8_t {
   QK_PLACE,     // place `need` blocks after taking it
   QK_DEFEAT,    // defeat `need` night monsters after taking it
   QK_SURVIVE,   // see `need` dawns alive after taking it
+  // The mission list (content/missions.h, 2026-12-03):
+  QK_GOTO,      // stand at a town place (world::TownPlace); pays on arrival
+  QK_BRING,     // have `need` of item `mat` (any item id) when you come back
+  QK_BUILD,     // place `need` blocks of `mat` (255: any), near a place if one is set
   QK_COUNT
 };
-constexpr int QUESTS_PER = 3;          // each villager's chain
+constexpr int QUESTS_PER = 3;          // each villager's chain (random mode)
 constexpr uint8_t QUEST_NONE = 255;
+// Quest ids from here up are the written missions, in order: MISSION_Q0 + step.
+// Below it, the random chain's ids (villager * QUESTS_PER + step).
+constexpr uint8_t MISSION_Q0 = 100;
+constexpr uint8_t BUILD_ANY = 255;     // QK_BUILD: any block counts
 struct QuestInfo {
   uint8_t     kind;      // QuestKind
   uint8_t     mat;       // QK_GATHER: the block
@@ -636,7 +644,9 @@ struct Villager {
   bool     alive;
   bool     walking;    // this leg moves; otherwise it stands
   uint8_t  topic;      // the next of his own topic lines, said in order
+  uint8_t  look;       // VillagerLook: which art he wears
 };
+enum VillagerLook : uint8_t { LOOK_FARMER = 0, LOOK_COMPANY, LOOK_CEO };
 
 struct ChatLine {
   uint8_t  who;        // a villager's name index, or WHO_GAME
@@ -857,6 +867,12 @@ struct State {
   uint32_t questBase = 0;      // the counter's value when it was taken
   uint8_t  questStep[VILLAGERS] = {0};   // next quest in each villager's chain
   uint16_t questsDone = 0;
+  // The written mission list (the default) or the random chains above.
+  bool     randomJobs = false;
+  uint8_t  missionStep = 0;    // next mission, 0..missionCount()
+  uint16_t missionTally = 0;   // QK_BUILD blocks counted, QK_GOTO 1 once there
+  int16_t  goalX = -1, goalY = -1;   // QK_GOTO and QK_BUILD's place, resolved on offer
+  uint8_t  goalZ = 0;
 
   // ---- counters: what the quests and milestones read ----
   uint32_t blocksMined = 0;    // by hand, pickaxe or shop pickaxe, not blasts
@@ -1024,9 +1040,16 @@ void grantFrame(State& s);
 
 // ---- quests -------------------------------------------------------------------
 
-// q = villager * QUESTS_PER + step. Out of range answers quest 0.
+// q = villager * QUESTS_PER + step, or MISSION_Q0 + mission. Out of range
+// answers quest 0.
 const QuestInfo& questInfo(uint8_t q);
-int questCount();
+int questCount();          // the random chains' quests
+int missionCount();        // the written missions
+uint8_t missionGiver(int m);   // villager index who gives mission m
+// The job mode for runs started from now on: false (the default) plays the
+// written missions in order, true the old random chains. A world option.
+void setRandomJobs(bool on);
+bool randomJobsDefault();
 inline bool questActive(const State& s) { return s.quest != QUEST_NONE; }
 // True when the active quest is ready to hand in to its giver.
 bool questComplete(const State& s);

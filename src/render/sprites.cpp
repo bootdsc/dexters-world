@@ -47,7 +47,9 @@ constexpr uint16_t ATTACK_STRIKE = 6;
 // flash it happens to be showing. Small enough to live on the stack, rebuilt
 // per drawn mob rather than per band — a table indexed by band would be 768
 // bytes rebuilt every frame to save a hundred and ninety lerps.
-struct MobPal { uint16_t c[16]; };
+struct MobPal { uint16_t c[24]; };
+static_assert(sprites::SALARYMAN_COLOURS <= 24 && sprites::VILLAGER_COLOURS <= 24,
+              "a figure has more colours than MobPal holds");
 
 static void buildMobPal(MobPal& out, const sprites::MobArt& art,
                         int band, int lit, float flash) {
@@ -65,7 +67,7 @@ static void buildMobPal(MobPal& out, const sprites::MobArt& art,
 
 // The villagers ride the mob list under a kind no mob has.
 constexpr uint8_t KIND_VILLAGER = 0xFF;
-constexpr int VILLAGER_BODY = 11;    // kVillagerPal's tunic, for the far silhouette
+constexpr int VILLAGER_BODY = 11;    // the tunic, or the company man's suit, for the far silhouette
 
 // A speech bubble over a villager who is talking: a white box with three dots
 // and a tail down to the head. Its shape, not a color, says who is speaking.
@@ -170,6 +172,7 @@ void drawMobs(const game::State& s, const raycast::Camera& cam) {
     uint8_t view;      // 0 front, 1 side, 2 back -- see the facing test below
     uint8_t mirror;    // the side view, flipped for the far side
     uint8_t talk;      // a villager with its bubble up
+    uint8_t look;      // a villager's game::VillagerLook: farmer, company man, CEO
   };
   Draw list[game::MAX_MOBS + game::VILLAGERS];
   int n = 0;
@@ -194,6 +197,7 @@ void drawMobs(const game::State& s, const raycast::Camera& cam) {
     d.hurt   = 0;
     d.flash  = 0.0f;
     d.talk   = v.talk ? 1 : 0;
+    d.look   = v.look;
     bool flip = false;
     d.view   = (uint8_t)facing::pickView(v.hx, v.hy, spx, spy, flip);
     d.mirror = (uint8_t)flip;
@@ -261,7 +265,10 @@ void drawMobs(const game::State& s, const raycast::Camera& cam) {
   for (int i = 0; i < n; ++i) {
     const Draw& d = list[i];
     const bool vil = d.kind == KIND_VILLAGER;
-    const sprites::MobArt& art = vil ? sprites::kVillagerArt : sprites::kMobArt[d.kind];
+    const sprites::MobArt& art = !vil ? sprites::kMobArt[d.kind]
+                               : d.look == game::LOOK_CEO     ? sprites::kCeoArt
+                               : d.look == game::LOOK_COMPANY ? sprites::kSalarymanArt
+                                                              : sprites::kVillagerArt;
     const float invD = (float)raycast::PROJ / d.depth;
 
     int band = distQ8Of(d.depth);   // 8.8 cells, for shadeMob
@@ -669,7 +676,7 @@ void drawDrops(const game::State& s, const raycast::Camera& cam) {
     // light, so it keeps the heart's floor and stays findable after dark.
     if (d.item < world::B_COUNT) {
       const uint8_t mat = d.item;
-      const int bl = (mat == world::B_TORCH || mat == world::B_LAVA) && lit < HEART_GLOW
+      const int bl = (world::emission(mat) > 0) && lit < HEART_GLOW
                          ? HEART_GLOW : lit;
       const uint8_t (*bp)[3] = sprites::blockItemPal(mat);
       const int nc = sprites::blockItemColours(mat);

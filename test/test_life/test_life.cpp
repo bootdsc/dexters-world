@@ -99,6 +99,7 @@ static void test_each_villager_has_his_own_topics_in_order(void) {
   int lines[VILLAGERS][5];
   for (int who = 0; who < VILLAGERS; ++who) {
     State s = fresh();
+    s.randomJobs = true;   // the old random chains, a world option
     pastIntro(s);
     for (int i = 0; i < VILLAGERS; ++i) s.questStep[i] = QUESTS_PER;   // no quests left
     for (int k = 0; k < 5; ++k) {
@@ -120,6 +121,7 @@ static void test_each_villager_has_his_own_topics_in_order(void) {
 // At dusk the villager near him warns that monsters come out at night, once.
 static void test_a_villager_warns_at_dusk(void) {
   State s = fresh();
+  s.randomJobs = true;   // the old random chains, a world option
   pastIntro(s);
   for (int i = 0; i < VILLAGERS; ++i) s.questStep[i] = QUESTS_PER;
   s.phaseTick = dayTicks() - dayTicks() / 4;     // the light starts to go
@@ -138,6 +140,7 @@ static void test_a_villager_warns_at_dusk(void) {
 
 static void test_walking_up_with_no_quest_gets_his_quest(void) {
   State s = fresh();
+  s.randomJobs = true;   // the old random chains, a world option
   pastIntro(s);
   TEST_ASSERT_FALSE(questActive(s));
   TEST_ASSERT_EQUAL_STRING("", questText(s));
@@ -159,6 +162,7 @@ static void test_walking_up_with_no_quest_gets_his_quest(void) {
 
 static void test_a_done_quest_pays_and_the_next_is_offered(void) {
   State s = fresh();
+  s.randomJobs = true;   // the old random chains, a world option
   pastIntro(s);
   int line;
   talkTo(s, 0, line);
@@ -197,6 +201,7 @@ static void test_counted_quests_measure_from_the_taking(void) {
     const QuestInfo& qi = questInfo((uint8_t)q);
     if (qi.kind == QK_GATHER) continue;
     State s = fresh();
+    s.randomJobs = true;   // the old random chains, a world option
     pastIntro(s);
     s.blocksMined = 50; s.blocksPlaced = 50; s.mobsDefeated = 50; s.nightsSurvived = 50;
     const int who = q / QUESTS_PER;

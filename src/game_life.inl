@@ -74,6 +74,12 @@ enum ChatId : uint8_t {
   CL_THANKS, CL_NOT_YET,
   CL_BED_DAY, CL_BED_MOBS, CL_BED_OK, CL_FULL,
   CL_EDITS_FULL,
+  // v4: the city's intro, the mission offers, and who to see for the next one
+  CL_INTRO2_CITY,
+  CL_M_WOOD8, CL_M_DESK, CL_M_LIGHT, CL_M_STONE6, CL_M_GLYPH, CL_M_RAIL,
+  CL_M_DEFEAT3, CL_M_ROOF, CL_M_FAR, CL_M_PARTY,
+  CL_SEE0, CL_SEE1, CL_SEE2, CL_SEE3,
+  CL_SEE_CITY0, CL_SEE_CITY1, CL_SEE_CITY2, CL_SEE_CITY3,
   CL_COUNT
 };
 
@@ -120,15 +126,43 @@ static const char* const kChat[CL_COUNT] = {
   "You slept till dawn.",
   "Health is full.",
   "Far edits forgotten.",      // a big world's edit store ran out of room
+  "This is Neo Tokyo.",        // the city's second intro line
+  "Bring me 8 wood.",          // mission offers
+  "Place 4 planks.",
+  "Put 4 torches here.",
+  "Bring me 6 stone.",
+  "Dig under the stall.",
+  "Mend the rail gap.",
+  "Defeat 3 monsters.",
+  "Climb my tower roof.",
+  "Go to the far tower.",
+  "Bring 4 party apples",
+  "See Bram for a job.",       // the next mission is someone else's
+  "See Ola for a job.",
+  "See Pip for a job.",
+  "See Wren for a job.",
+  "See Ken for a job.",
+  "See Yumi for a job.",
+  "See Taro for a job.",
+  "The CEO has a job.",
 };
 
 static const char* const kVillagerNames[VILLAGERS] = { "Bram", "Ola", "Pip", "Wren" };
+// Neo Tokyo's company men, in the same slots. The fourth is the boss.
+static const char* const kCityNames[VILLAGERS] = { "Ken", "Yumi", "Taro", "CEO" };
+
+static bool inCity() { return world::townKind() == world::TOWN_CITY; }
 
 const char* villagerName(uint8_t who) {
   if (who == WHO_GAME) return "Game";
-  return kVillagerNames[who < VILLAGERS ? who : 0];
+  return (inCity() ? kCityNames : kVillagerNames)[who < VILLAGERS ? who : 0];
 }
-const char* chatText(uint8_t line) { return kChat[line < CL_COUNT ? line : 0]; }
+// The intro's second line names the place: the same line id in a city, so
+// the intro is three lines in order wherever it is said.
+const char* chatText(uint8_t line) {
+  if (line == CL_INTRO2 && inCity()) line = CL_INTRO2_CITY;
+  return kChat[line < CL_COUNT ? line : 0];
+}
 int chatLineCount() { return CL_COUNT; }
 
 static const uint8_t kIntro[INTRO_LINES] = { CL_WELCOME, CL_INTRO2, CL_INTRO3 };
@@ -160,8 +194,20 @@ static const QuestInfo kQuest[VILLAGERS * QUESTS_PER] = {
 };
 constexpr int QUEST_N = (int)(sizeof(kQuest) / sizeof(kQuest[0]));
 
-const QuestInfo& questInfo(uint8_t q) { return kQuest[q < QUEST_N ? q : 0]; }
+#include "content/missions.h"
+
+static bool isMission(uint8_t q) { return q >= MISSION_Q0 && q < MISSION_Q0 + MISSION_N; }
+
+const QuestInfo& questInfo(uint8_t q) {
+  if (isMission(q)) return kMission[q - MISSION_Q0].q;
+  return kQuest[q < QUEST_N ? q : 0];
+}
 int questCount() { return QUEST_N; }
+int missionCount() { return MISSION_N; }
+uint8_t missionGiver(int m) { return kMission[(m >= 0 && m < MISSION_N) ? m : 0].giver; }
+
+void setRandomJobs(bool on) { s_randomJobs = on; }
+bool randomJobsDefault() { return s_randomJobs; }
 
 static uint32_t questCounter(const State& s, uint8_t kind) {
   switch (kind) {
@@ -178,6 +224,8 @@ static uint32_t questProgress(const State& s) {
   if (s.quest == QUEST_NONE) return 0;
   const QuestInfo& q = questInfo(s.quest);
   if (q.kind == QK_GATHER) return q.mat < world::B_COUNT ? s.inv[q.mat] : 0;
+  if (q.kind == QK_BRING) return itemCount(s, q.mat);
+  if (q.kind == QK_BUILD || q.kind == QK_GOTO) return s.missionTally;
   const uint32_t c = questCounter(s, q.kind);
   return c >= s.questBase ? c - s.questBase : 0;
 }
@@ -321,6 +369,11 @@ static uint32_t useGood(State& s, uint8_t kind) {
 // ---- home -----------------------------------------------------------------------------
 
 static void homePoint(const State& s, float& hx, float& hy) {
+  // A mission that sends him somewhere: the compass points there instead.
+  if (isMission(s.quest) && questInfo(s.quest).kind == QK_GOTO && s.goalX >= 0) {
+    hx = (float)s.goalX + 0.5f; hy = (float)s.goalY + 0.5f;
+    return;
+  }
   if (world::windowed()) {
     // The world's middle, as the shortest way round from where he stands: the
     // window does not hold it once he is more than 48 cells out.
@@ -396,6 +449,7 @@ static void placeVillagers(State& s) {
     v = Villager{};
     v.x = v.tx = x; v.y = v.ty = y; v.z = z;
     v.name = (uint8_t)n;
+    v.look = !inCity() ? (uint8_t)LOOK_FARMER : (n == 3 ? (uint8_t)LOOK_CEO : (uint8_t)LOOK_COMPANY);
     v.alive = true;
     // Facing the player, so the first look at them is a face.
     const float fx = world::deltaX(x, s.cam.px), fy = world::deltaY(y, s.cam.py);
@@ -427,15 +481,75 @@ static uint32_t offerQuest(State& s, int who) {
   return EV_QUEST;
 }
 
+// The next written mission, from its giver. A place it names is looked up
+// now, once, so the goal holds still while he works on it.
+static uint32_t offerMission(State& s, int who) {
+  const Mission& m = kMission[s.missionStep];
+  s.quest = (uint8_t)(MISSION_Q0 + s.missionStep);
+  s.questGiver = (uint8_t)who;
+  s.questBase = questCounter(s, m.q.kind);
+  s.missionTally = 0;
+  s.goalX = s.goalY = -1;
+  s.goalZ = 0;
+  int gx, gy, gz;
+  if (m.place != world::PL_NONE && world::townPlace(m.place, gx, gy, gz)) {
+    s.goalX = (int16_t)gx; s.goalY = (int16_t)gy; s.goalZ = (uint8_t)gz;
+  }
+  updateQuest(s);
+  sayLine(s, (uint8_t)who, m.q.offerLine);
+  return EV_QUEST;
+}
+
+// Inside the mission's square round its place, wrapped.
+static bool nearGoal(const State& s, float x, float y, int reach) {
+  if (s.goalX < 0) return true;
+  const float dx = world::deltaX((float)s.goalX + 0.5f, x);
+  const float dy = world::deltaY((float)s.goalY + 0.5f, y);
+  const float r = (float)reach + 0.5f;
+  return dx >= -r && dx <= r && dy >= -r && dy <= r;
+}
+
+// A block went down at (x, y): a building mission counts it if it is the
+// right block in the right place.
+static void notePlaced(State& s, uint8_t mat, int x, int y) {
+  if (!isMission(s.quest)) return;
+  const Mission& m = kMission[s.quest - MISSION_Q0];
+  if (m.q.kind != QK_BUILD) return;
+  if (m.q.mat != BUILD_ANY && m.q.mat != mat) return;
+  if (!nearGoal(s, (float)x + 0.5f, (float)y + 0.5f, m.reach)) return;
+  if (s.missionTally < 0xFFFF) ++s.missionTally;
+  updateQuest(s);
+}
+
+// A go-to mission: there yet? Square reach round the place, and the height
+// rule: on a roof, or dug down to it.
+static bool missionArrived(const State& s) {
+  if (!isMission(s.quest)) return false;
+  const Mission& m = kMission[s.quest - MISSION_Q0];
+  if (m.q.kind != QK_GOTO || s.goalX < 0) return false;
+  if (!nearGoal(s, s.cam.px, s.cam.py, m.reach)) return false;
+  if (m.zMode == MZ_ABOVE) return s.feetZ >= s.goalZ;
+  if (m.zMode == MZ_BELOW) return s.feetZ <= s.goalZ + 1;
+  return true;
+}
+
 // He comes back with it done: points, the item, and the chain moves on. The
 // villager may speak again soon, so the next offer follows the thanks.
 static uint32_t payQuest(State& s, int who) {
   const QuestInfo& q = questInfo(s.quest);
+  const bool mission = isMission(s.quest);
   if (q.kind == QK_GATHER) takeItem(s, q.mat, q.need);
+  if (q.kind == QK_BRING) {
+    if (q.mat < world::B_COUNT) takeItem(s, q.mat, q.need);
+    else if (isGood(q.mat)) takeGood(s, goodKind(q.mat), q.need);
+  }
   s.points += q.points;
   if (q.item != ITEM_NONE && q.itemN) giveOrSpill(s, q.item, q.itemN);
   s.quest = QUEST_NONE;
-  if (s.questStep[who] < QUESTS_PER) ++s.questStep[who];
+  s.missionTally = 0;
+  s.goalX = s.goalY = -1;
+  if (mission) { if (s.missionStep < MISSION_N) ++s.missionStep; }
+  else if (s.questStep[who] < QUESTS_PER) ++s.questStep[who];
   if (s.questsDone < 0xFFFF) ++s.questsDone;
   updateQuest(s);
   reachMilestone(s, ML_FIRST_QUEST);
@@ -448,6 +562,12 @@ static uint32_t villagerStep(State& s) {
   for (int i = 0; i < CHAT_LINES; ++i) if (s.chat[i].ticks) --s.chat[i].ticks;
   if (s.chatGap) --s.chatGap;
   if (s.hurtWarnCool) --s.hurtWarnCool;
+  // A go-to mission pays where he stands, the giver's thanks over the chat:
+  // walking back across the map to be told "well done" is no game.
+  if (!s.worldGone && missionArrived(s)) {
+    s.missionTally = 1;
+    return payQuest(s, s.questGiver < VILLAGERS ? s.questGiver : 0);
+  }
   if (s.vilX < 0 || s.worldGone) return 0;
 
   const float cx = (float)s.vilX + 0.5f, cy = (float)s.vilY + 0.5f;
@@ -551,8 +671,18 @@ static uint32_t villagerStep(State& s) {
   if (v.quiet) return 0;
 
   // -- his quest: given when you have none, paid when you bring it back done.
-  if (s.quest == QUEST_NONE && s.questStep[nearest] < QUESTS_PER)
+  // The written missions come from their own giver; anyone else sends him
+  // there. A giver who is gone hands the job to whoever is near.
+  if (!s.randomJobs) {
+    if (s.quest == QUEST_NONE && s.missionStep < MISSION_N) {
+      const int g = kMission[s.missionStep].giver;
+      if (g == nearest || g >= VILLAGERS || !s.villagers[g].alive) return offerMission(s, nearest);
+      sayLine(s, (uint8_t)nearest, (uint8_t)((inCity() ? CL_SEE_CITY0 : CL_SEE0) + g));
+      return 0;
+    }
+  } else if (s.quest == QUEST_NONE && s.questStep[nearest] < QUESTS_PER) {
     return offerQuest(s, nearest);
+  }
   if (s.quest != QUEST_NONE && s.questGiver == nearest) {
     if (questComplete(s)) return payQuest(s, nearest);
     sayLine(s, (uint8_t)nearest, CL_NOT_YET);

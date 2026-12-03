@@ -24,11 +24,11 @@ namespace world {
 // it as a structure would make mining one reveal another torch underneath.
 bool isStructure(uint8_t b) {
   return b == B_WOOD || b == B_LEAVES || b == B_BRICK || b == B_PLANK
-      || b == B_MASONRY;
+      || b == B_MASONRY || b == B_GLASS;
 }
 
 uint8_t emission(uint8_t b) {
-  if (b == B_TORCH) return LIGHT_MAX;
+  if (b == B_TORCH || b == B_NEON || b == B_SIGN) return LIGHT_MAX;
   if (b == B_LAVA)  return LIGHT_MAX - 2;   // a glow, not a lantern
   return 0;
 }
@@ -381,6 +381,8 @@ int32_t g_seed = 1;     // kept for biomeAt, which is queried after generate
 
 // The village yard's centre, once placeStructures has built one; -1 before.
 static int s_vilX = -1, s_vilY = -1;
+// Which kind of town that yard belongs to; see world_city.inl.
+static TownKind s_town = TOWN_NONE;
 
 bool villageAt(int& x, int& y) {
   if (s_vilX < 0) return false;
@@ -489,6 +491,7 @@ void generate(uint32_t seed, GenProgress cb, void* ctx) {
   progress(0);
   g_seed = seed;
   s_vilX = s_vilY = -1;
+  s_town = TOWN_NONE;
   clearFrames();
   marksInit();
   s_mineX = s_mineY = s_mineZ = -1;
@@ -1353,6 +1356,8 @@ static bool placeCave(int cx, int cy, int len, bool alongX, uint32_t& rng) {
   return true;
 }
 
+#include "world_city.inl"
+
 static void placeStructures(uint32_t seed) {
   uint32_t rng = seed ^ 0xB10CC0DEu;
   auto next = [&rng](uint32_t n) {
@@ -1398,7 +1403,11 @@ static void placeStructures(uint32_t seed) {
     const int dx = deltaXi(W / 2, x), dy = deltaYi(H / 2, y);
     if (dx >= -VILLAGE_KEEP && dx <= VILLAGE_KEEP &&
         dy >= -VILLAGE_KEEP && dy <= VILLAGE_KEEP) continue;
-    if (placeVillage(x, y, rng, i < TRIES ? 5 : 9)) { s_vilX = x; s_vilY = y; }
+    // Neo Tokyo stands where the village stood (v4). The plain village stays
+    // buildable through buildVillage for a bigger world to set outside it.
+    if (placeNeoTokyo(x, y, rng, i < TRIES ? 5 : 9)) {
+      s_vilX = x; s_vilY = y; s_town = TOWN_CITY;
+    }
   }
   progress(48);
   // Whatever comes after keeps out of it: the big things out of the whole
@@ -2160,6 +2169,7 @@ int liveParts(LivePart* out) {
   out[k++] = { &g_seed, sizeof g_seed };
   out[k++] = { &s_vilX, sizeof s_vilX };
   out[k++] = { &s_vilY, sizeof s_vilY };
+  out[k++] = { &s_town, sizeof s_town };
   out[k++] = { s_frames, sizeof s_frames };
   out[k++] = { &s_frameN, sizeof s_frameN };
   // A big world's window, its parked frames and its edits.

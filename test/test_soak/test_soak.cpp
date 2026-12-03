@@ -109,7 +109,9 @@ static void checkState(const State& s, uint32_t prevPoints) {
       CHECK(s.chat[i].line < chatLineCount());
       CHECK(s.chat[i].who < VILLAGERS || s.chat[i].who == WHO_GAME);
     }
-  CHECK(s.quest == QUEST_NONE || s.quest < questCount());
+  CHECK(s.quest == QUEST_NONE || s.quest < questCount() ||
+        (s.quest >= MISSION_Q0 && s.quest < MISSION_Q0 + missionCount()));
+  CHECK(s.missionStep <= missionCount());
   CHECK(s.questHave <= s.questNeed);
   for (int i = 0; i < VILLAGERS; ++i) CHECK(s.questStep[i] <= QUESTS_PER);
   CHECK(s.points >= prevPoints);

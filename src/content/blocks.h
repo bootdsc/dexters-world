@@ -63,6 +63,12 @@ static const BlockInfo kInfo[B_COUNT] = {
   // gap between iron's 179 and sand's 208 -- fog flattens hue long before it
   // flattens brightness, so the gap is what keeps it readable at range.
   { "diamond",110, 232, 228,  3000,   1 },   // pale cyan, unmistakable in stone
+  // Neo Tokyo. Glass is darker than anything but bedrock (~50) so a tower reads
+  // as a dark slab against any hillside. The two neons are told apart by
+  // lightness first: neon ~220, sign ~107.
+  { "glass",   40,  52,  70,   300,   1 },   // dark blue-black tower glass
+  { "neon",   190, 255, 110,   250,   1 },   // lit lime tube, the light neon
+  { "sign",   210,  44, 160,   250,   1 },   // lit magenta panel, the dark neon
 };
 
 }  // namespace world

@@ -52,6 +52,12 @@ enum Block : uint8_t {
   // of what the four-bit surface-material field in g_cell can hold -- see
   // SMAT_MASK in world.cpp. A seventeenth means repacking that byte first.
   B_DIAMOND,    // rare, and only in the deepest layers
+  // Neo Tokyo's materials (2026-12-03). Past the sixteenth, so none of them may
+  // ever be a natural surface: the four-bit surface field cannot hold them.
+  // They only ever live in the marker lists, which carry a full byte.
+  B_GLASS,      // dark tower glass, a structure material
+  B_NEON,       // a lit tube, the light neon; emits like a torch
+  B_SIGN,       // a lit sign panel, the dark neon; emits like a torch
   B_COUNT
 };
 
@@ -340,6 +346,37 @@ uint8_t groundAt(float px, float py);
 // False on the rare seed that found nowhere to build one; the player then
 // starts on the pad at the middle of the map, as before the village existed.
 bool villageAt(int& x, int& y);
+
+// ---- towns (src/world_city.inl) ----------------------------------------------
+//
+// What the run's town is: the plain village of houses, or Neo Tokyo, a block of
+// glass towers round a yard with a noodle stall and a station. On today's map
+// the town is always the city; the plain village stays buildable so a bigger
+// world can set villages outside the city.
+enum TownKind : uint8_t { TOWN_NONE = 0, TOWN_VILLAGE, TOWN_CITY };
+TownKind townKind();
+
+// Builders a world-size job can call after generate(). Each levels its own
+// 21x21 footprint round (cx, cy) and refuses ground steeper than `drop` or
+// already built on. asTown makes the result the run's town (villageAt answers
+// it); a plain village set out beside a city passes false. Call rebuildLight()
+// after the last one: the city's neon is light.
+bool buildVillage(int cx, int cy, uint32_t seed, int drop = 9, bool asTown = false);
+bool buildNeoTokyo(int cx, int cy, uint32_t seed, int drop = 9, bool asTown = true);
+
+// Named places in the town that missions send the player to. Resolved from the
+// map itself, so they need no storage and survive a window-cache reload. z is
+// the height the player has to stand at (or dig down to, for the glyph).
+enum TownPlace : uint8_t {
+  PL_NONE = 0,
+  PL_YARD,          // the yard at the town's centre
+  PL_GLYPH,         // the lit glyph buried under the noodle stall
+  PL_STATION,       // the station platform
+  PL_TOWER_ROOF,    // the roof of the nearest city tower
+  PL_FAR_TOWER,     // the stone keep farthest from the town
+  PL_COUNT
+};
+bool townPlace(uint8_t place, int& x, int& y, int& z);
 
 // ---- mining -----------------------------------------------------------------
 

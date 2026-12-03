@@ -92,6 +92,18 @@ PALETTES = {
     # cyan blocks.h names, kept off the face: it is the far colour.
     "diamond": [(110,232,228),(112,116,122),(136,140,146),(86,206,204),
                 (156,248,244),(52,140,144),(226,255,253),(76,80,86)],
+    # Neo Tokyo (2026-12-03). Dark tower glass: 1..3 the pane dark to lit, 4 the
+    # sky streak, 5 the mullion, 6 its lit edge, 7 the deep joint.
+    "glass":   [(40,52,70),(30,40,56),(48,62,84),(58,76,100),
+                (104,128,156),(70,76,88),(98,104,118),(18,22,30)],
+    # A lit neon tube, the light one (luminance ~220, between sand and snow):
+    # acid lime on a dark backing. 1 the backing, 2 its rim, 3..6 glow to core.
+    "neon":    [(190,255,110),(26,34,30),(48,60,52),(120,200,70),
+                (160,236,94),(214,255,150),(244,255,220),(90,150,56)],
+    # A lit sign panel, the dark one (luminance ~107): deep magenta. Lightness,
+    # not hue, is what separates it from neon. 1 frame, 2 frame lit, 3..6 glow.
+    "sign":    [(210,44,160),(40,18,36),(70,36,62),(150,28,112),
+                (236,92,190),(252,170,226),(180,36,136),(112,20,84)],
 }
 
 # ---- the faces -----------------------------------------------------------
@@ -730,11 +742,82 @@ def tex_diamond():
     return g
 
 
+def tex_glass():
+    """Curtain-wall glass: four panes in a dark frame, a sky streak running
+    down-left across each pane, darker toward the bottom of the pane."""
+    g = _grid()
+    for y in range(N):
+        for x in range(N):
+            px, py = x % 8, y % 8
+            if px == 7 or py == 7:
+                g[y][x] = 7
+            elif px == 0 or py == 0:
+                g[y][x] = 6 if (px == 0 and py == 0) else 5
+            else:
+                streak = (px + py) in (5, 6) or (px + py) == 10
+                if streak:
+                    g[y][x] = 4 if (px + py) != 10 else 3
+                else:
+                    g[y][x] = 2 if py < 3 else (0 if py < 5 else 1)
+    return g
+
+
+def tex_neon():
+    """Two lit tubes across a dark backing: core, glow and halo, with the
+    brackets that hold them."""
+    g = _grid()
+    for y in range(N):
+        for x in range(N):
+            d = min(abs(y - 4), abs(y - 11))
+            if d == 0:
+                g[y][x] = 6
+            elif d == 1:
+                g[y][x] = 5 if (x % 8) else 4
+            elif d == 2:
+                g[y][x] = 3
+            else:
+                g[y][x] = 2 if x in (0, 15) or y in (0, 15) else (7 if d == 3 else 1)
+    return g
+
+
+def tex_sign():
+    """A lit sign panel: a frame, and a block glyph drawn in hot magenta."""
+    g = _grid()
+    glyph = ["................",
+             "................",
+             "..##########....",
+             "..#........#....",
+             "..#.######.#....",
+             "..#.#....#.#....",
+             "..#.#.##.#.#....",
+             "..#.#.##.#.#....",
+             "..#.#....#.#....",
+             "..#.######.#....",
+             "..#........#....",
+             "..##########.##.",
+             ".............##.",
+             "..........####..",
+             "................",
+             "................"]
+    for y in range(N):
+        for x in range(N):
+            if x in (0, 15) or y in (0, 15):
+                g[y][x] = 2 if (x == 0 or y == 0) else 1
+            elif glyph[y][x] == "#":
+                g[y][x] = 5 if (x + y) % 5 else 4
+            else:
+                near = any(glyph[(y + dy) % N][(x + dx) % N] == "#"
+                           for dx in (-1, 0, 1) for dy in (-1, 0, 1))
+                g[y][x] = 0 if near else (3 if (x + y) % 2 else 6)
+    return g
+
+
 MAKERS = {
     "grass": tex_grass, "dirt": tex_dirt, "stone": tex_stone, "wood": tex_wood,
     "leaves": tex_leaves, "coal": tex_coal, "iron": tex_iron, "sand": tex_sand,
     "snow": tex_snow, "brick": tex_brick, "plank": tex_plank, "masonry": tex_masonry,
     "torch": tex_torch, "lava": tex_lava, "bedrock": tex_bedrock, "diamond": tex_diamond,
+    "glass": tex_glass, "neon": tex_neon, "sign": tex_sign,
 }
 
 TEXTURES = {name: _rows(f()) for name, f in MAKERS.items()}
@@ -744,7 +827,7 @@ TOP_TEXTURES = {"grass": _rows(tex_grass_top()), "wood": _rows(tex_wood_top())}
 # The order they are emitted in, which must match world::Block.
 ORDER = ["grass", "dirt", "stone", "wood", "leaves", "coal", "iron", "sand",
          "snow", "brick", "plank", "masonry", "torch", "lava", "bedrock",
-         "diamond"]
+         "diamond", "glass", "neon", "sign"]
 
 
 def parse(name, art):
