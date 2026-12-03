@@ -130,7 +130,7 @@ void probeSprites(const game::State& s, const raycast::Camera& cam) {
   float depth[game::VILLAGERS + game::MAX_MOBS + game::MAX_DROPS + 1];
   int n = 0;
   auto add = [&](float x, float y, float nearest) {
-    const float spx = x - cam.px, spy = y - cam.py;
+    const float spx = world::deltaX(cam.px, x), spy = world::deltaY(cam.py, y);
     const float tx = invDet * (cam.dy * spx - cam.dx * spy);
     const float ty = invDet * (-cam.planeY * spx + cam.planeX * spy);
     if (ty < nearest || ty > raycast::g_maxDist) return;
@@ -179,7 +179,7 @@ void drawMobs(const game::State& s, const raycast::Camera& cam) {
   for (int i = 0; i < game::VILLAGERS; ++i) {
     const game::Villager& v = s.villagers[i];
     if (!v.alive) continue;
-    const float spx = v.x - cam.px, spy = v.y - cam.py;
+    const float spx = world::deltaX(cam.px, v.x), spy = world::deltaY(cam.py, v.y);
     const float tx = invDet * (cam.dy * spx - cam.dx * spy);
     const float ty = invDet * (-cam.planeY * spx + cam.planeX * spy);
     if (ty < 0.15f || ty > raycast::g_maxDist) continue;
@@ -202,7 +202,7 @@ void drawMobs(const game::State& s, const raycast::Camera& cam) {
   for (int i = 0; i < game::MAX_MOBS; ++i) {
     const game::Mob& m = s.mobs[i];
     if (!m.alive) continue;
-    const float spx = m.x - cam.px, spy = m.y - cam.py;
+    const float spx = world::deltaX(cam.px, m.x), spy = world::deltaY(cam.py, m.y);
     const float tx = invDet * (cam.dy * spx - cam.dx * spy);
     const float ty = invDet * (-cam.planeY * spx + cam.planeX * spy);
     if (ty < 0.15f) continue;                       // behind, or on the lens
@@ -462,8 +462,8 @@ void drawPortal(const game::State& s, const raycast::Camera& cam) {
   const float invDet = 1.0f / det;
   uint16_t* base = raw();
 
-  const float spx = (float)s.portalX + 0.5f - cam.px;
-  const float spy = (float)s.portalY + 0.5f - cam.py;
+  const float spx = world::deltaX(cam.px, (float)s.portalX + 0.5f);
+  const float spy = world::deltaY(cam.py, (float)s.portalY + 0.5f);
   const float tx = invDet * (cam.dy * spx - cam.dx * spy);
   const float ty = invDet * (-cam.planeY * spx + cam.planeX * spy);
   if (ty < 0.20f) return;
@@ -523,7 +523,7 @@ void drawDrops(const game::State& s, const raycast::Camera& cam) {
         ? 0.055f * sinf((float)d.life * 0.06f + (float)i)
         : 0.0f;
 
-    const float spx = d.x - cam.px, spy = d.y - cam.py;
+    const float spx = world::deltaX(cam.px, d.x), spy = world::deltaY(cam.py, d.y);
     const float tx = invDet * (cam.dy * spx - cam.dx * spy);
     const float ty = invDet * (-cam.planeY * spx + cam.planeX * spy);
     // Past the stop no terrain is drawn, so a fully fogged drop would be a

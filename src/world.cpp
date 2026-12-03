@@ -37,11 +37,9 @@ bool isHazard(uint8_t b) { return b == B_LAVA; }
 
 const BlockInfo& info(uint8_t b) { return kInfo[b < B_COUNT ? b : 0]; }
 
-static inline int idx(int x, int y) { return y * W + x; }
+// Every cell index wraps: the world is a torus. See wrapX in world.h.
+static inline int idx(int x, int y) { return wrapY(y) * W + wrapX(x); }
 
-static inline bool outside(int x, int y) {
-  return (unsigned)x >= (unsigned)W || (unsigned)y >= (unsigned)H;
-}
 
 // ---- storage ----------------------------------------------------------------
 //
@@ -351,7 +349,6 @@ static inline void solidClear(int i, int a, int b) {
 // platform, placeTree grows a trunk -- and they are not the same edit: only
 // this one is allowed to move g_surf.
 static void setTerrain(int x, int y, int h, uint8_t mat) {
-  if (outside(x, y)) return;
   if (h < 1) h = 1;              // the bedrock course; see solidClear
   if (h > MAX_H) h = MAX_H;
   const int i = idx(x, y);
@@ -400,15 +397,26 @@ static inline uint32_t latticeu(int x, int y, uint32_t seed) {
   return hash32((uint32_t)x * 374761393u ^ (uint32_t)y * 668265263u ^ seed);
 }
 
-static float valueNoise(float x, float y, uint32_t seed) {
-  const int xi = (int)floorf(x), yi = (int)floorf(y);
+// Value noise that tiles the world: `period` lattice steps span exactly W
+// cells (and H), and the lattice index wraps at the period, so the cell at
+// x = W - 1 blends into the lattice point the cell at x = 0 starts from. That
+// is what makes the torus seamless -- there is no edge for the noise to meet.
+// Cell coordinates in, so every caller samples on the same grid.
+static float valueNoise(int cx, int cy, int period, uint32_t seed) {
+  const float x = (float)cx * ((float)period / (float)W);
+  const float y = (float)cy * ((float)period / (float)H);
+  int xi = (int)floorf(x), yi = (int)floorf(y);
   const float xf = x - (float)xi, yf = y - (float)yi;
   const float u = xf * xf * (3.0f - 2.0f * xf);   // smoothstep, so hills have
   const float v = yf * yf * (3.0f - 2.0f * yf);   // rounded shoulders not facets
-  const float a = latticef(xi,     yi,     seed);
-  const float b = latticef(xi + 1, yi,     seed);
-  const float c = latticef(xi,     yi + 1, seed);
-  const float d = latticef(xi + 1, yi + 1, seed);
+  xi %= period; if (xi < 0) xi += period;
+  yi %= period; if (yi < 0) yi += period;
+  const int xn = (xi + 1 == period) ? 0 : xi + 1;
+  const int yn = (yi + 1 == period) ? 0 : yi + 1;
+  const float a = latticef(xi, yi, seed);
+  const float b = latticef(xn, yi, seed);
+  const float c = latticef(xi, yn, seed);
+  const float d = latticef(xn, yn, seed);
   const float top = a + (b - a) * u;
   const float bot = c + (d - c) * u;
   return top + (bot - top) * v;
@@ -416,8 +424,14 @@ static float valueNoise(float x, float y, uint32_t seed) {
 
 // ---- generation -------------------------------------------------------------
 
-constexpr int   BORDER      = 2;       // full-height bedrock ring, so no ray escapes
-constexpr float NOISE_SCALE = 0.075f;  // ~13 cells per lattice step
+// Lattice steps across the whole world, per noise field. Whole numbers so the
+// noise tiles the torus; each is the nearest whole count to the scale it
+// replaced (0.075, x2.9 of that, 0.028 and 0.10 a cell), so the hills, the
+// biome patches and the groves keep their size.
+constexpr int   TERRAIN_PERIOD = 7;    // ~14 cells a step
+constexpr int   DETAIL_PERIOD  = 20;   // the second octave
+constexpr int   BIOME_PERIOD   = 3;
+constexpr int   GROVE_PERIOD   = 10;
 constexpr float FLAT_BELOW  = 0.40f;   // noise under this stays at ground level
 constexpr int   SPAWN_CLEAR = 7;
 
@@ -464,14 +478,6 @@ void generate(uint32_t seed, GenProgress cb, void* ctx) {
     if ((y & 15) == 15) progress(2 + 38 * (y + 1) / H);   // terrain: 2..40
     for (int x = 0; x < W; ++x) {
       const int i = idx(x, y);
-      if (x < BORDER || y < BORDER || x >= W - BORDER || y >= H - BORDER) {
-        g_solid[i] = ~0u;
-        g_surf[i] = MAX_H;
-        setSmat(i, B_BEDROCK);
-        continue;
-      }
-
-      const float fx = (float)x * NOISE_SCALE, fy = (float)y * NOISE_SCALE;
       // The second octave breaks up the smooth blobs the first alone produces,
       // which otherwise look like a lava lamp rather than rock. How much of it
       // goes in is the biome's business: a dune is the first octave nearly
@@ -479,8 +485,8 @@ void generate(uint32_t seed, GenProgress cb, void* ctx) {
       const uint8_t biome = biomeAt(x, y);
       float amp, rough;
       terrainShape(biomeNoise(x, y), amp, rough);
-      const float n = valueNoise(fx, fy, seed) * (1.0f - rough)
-                    + valueNoise(fx * 2.9f, fy * 2.9f, seed ^ 0x9e3779b9u) * rough;
+      const float n = valueNoise(x, y, TERRAIN_PERIOD, seed) * (1.0f - rough)
+                    + valueNoise(x, y, DETAIL_PERIOD, seed ^ 0x9e3779b9u) * rough;
 
       int rise = 0;
       if (n > FLAT_BELOW) {
@@ -524,7 +530,7 @@ void generate(uint32_t seed, GenProgress cb, void* ctx) {
   for (int y = cy - SPAWN_CLEAR; y <= cy + SPAWN_CLEAR; ++y) {
     for (int x = cx - SPAWN_CLEAR; x <= cx + SPAWN_CLEAR; ++x) {
       if ((x - cx) * (x - cx) + (y - cy) * (y - cy) > SPAWN_CLEAR * SPAWN_CLEAR) continue;
-      if (isBorder(x, y)) continue;
+      if (isBedrock(x, y)) continue;
       // Everything in the column, not just the ground: clearing the column and
       // leaving what floated over it behind is how you get a roof, an eave or a
       // tree crown hanging over the landing pad with nothing under it. One mask
@@ -564,7 +570,7 @@ void generate(uint32_t seed, GenProgress cb, void* ctx) {
 // tree grows through a bridge deck and a house is built under an arch, because
 // a slab leaves the column beneath it looking exactly like open field.
 static inline bool flatAt(int x, int y) {
-  if (isBorder(x, y)) return false;
+  if (isBedrock(x, y)) return false;
   const int i = idx(x, y);
   return ghAt(i) == GROUND && !isStructure(gtopAt(i)) && !hasFloating(i);
 }
@@ -583,7 +589,7 @@ static bool clearArea(int x0, int y0, int w, int d, int drop) {
   int lo = MAX_H, hi = 0;
   for (int y = y0; y < y0 + d; ++y)
     for (int x = x0; x < x0 + w; ++x) {
-      if (isBorder(x, y)) return false;
+      if (isBedrock(x, y)) return false;
       const int i = idx(x, y);
       if (isStructure(gtopAt(i)) || hasFloating(i)) return false;
       if (ghAt(i) < lo) lo = ghAt(i);
@@ -608,7 +614,6 @@ static int levelArea(int x0, int y0, int w, int d) {
   int sum = 0, n = 0;
   for (int y = y0; y < y0 + d; ++y)
     for (int x = x0; x < x0 + w; ++x) {
-      if (outside(x, y)) continue;
       sum += ghAt(idx(x, y));
       ++n;
     }
@@ -616,7 +621,7 @@ static int levelArea(int x0, int y0, int w, int d) {
   const int h = (sum + n / 2) / n;
   for (int y = y0; y < y0 + d; ++y)
     for (int x = x0; x < x0 + w; ++x) {
-      if (outside(x, y) || isBorder(x, y)) continue;
+      if (isBedrock(x, y)) continue;
       const int i = idx(x, y);
       const int cur = ghAt(i);
       if (cur == h) continue;
@@ -636,7 +641,7 @@ static int levelArea(int x0, int y0, int w, int d) {
 // hillside still has that hillside's soil profile under it rather than becoming
 // wood all the way down. The marker says so; matAt needs no special case.
 static void setCol(int x, int y, int h, uint8_t top) {
-  if (outside(x, y) || isBorder(x, y)) return;
+  if (isBedrock(x, y)) return;
   if (h < 1) h = 1;              // the bedrock course; see solidClear
   if (h > MAX_H) h = MAX_H;
   const int i = idx(x, y);
@@ -659,7 +664,7 @@ static void setCol(int x, int y, int h, uint8_t top) {
 }
 
 static inline int groundOf(int x, int y) {
-  return outside(x, y) ? GROUND : ghAt(idx(x, y));
+  return ghAt(idx(x, y));
 }
 
 // ---- trees ------------------------------------------------------------------
@@ -721,7 +726,7 @@ static bool placeTree(int x, int y, uint32_t& rng) {
   // of slope lost half its crown; this wants only the clearance that makes a
   // canopy shade rather than a wall.
   auto leaves = [](int nx, int ny, int base, int top) {
-    if (outside(nx, ny) || isBorder(nx, ny)) return;
+    if (isBedrock(nx, ny)) return;
     // Somewhere a body could already stand, and still somewhere a body can
     // stand once the leaves are over it. The second test alone is not enough:
     // the cell may already be roofed by a neighbouring crown lower than this
@@ -784,7 +789,6 @@ static bool placeTree(int x, int y, uint32_t& rng) {
 static void dropOrphanCanopy(int cx, int cy) {
   for (int y = cy - 2; y <= cy + 2; ++y)
     for (int x = cx - 2; x <= cx + 2; ++x) {
-      if (outside(x, y)) continue;
       const int i = idx(x, y);
       // Every floating run of this cell, not just the first: a cell can carry
       // any number of them now, and a crown left hanging is exactly what this
@@ -808,7 +812,6 @@ static void dropOrphanCanopy(int cx, int cy) {
         bool held = false;
         for (int ty = y - 2; ty <= y + 2 && !held; ++ty)
           for (int tx = x - 2; tx <= x + 2 && !held; ++tx) {
-            if (outside(tx, ty)) continue;
             const int j = idx(tx, ty);
             held = gtopAt(j) == B_LEAVES && ghAt(j) >= base;
           }
@@ -879,7 +882,7 @@ static bool placeSpire(int x, int y, uint32_t& rng) {
     rng = rng * 1664525u + 1013904223u;
     if ((rng >> 16) % 100u >= 50u) continue;
     const int nx = x + kD[i][0], ny = y + kD[i][1];
-    if (!outside(nx, ny) && !isBorder(nx, ny)
+    if (!isBedrock(nx, ny)
         && !hasFloating(idx(nx, ny)))
       setCol(nx, ny, base + 2 + (int)((rng >> 8) % (uint32_t)(h / 2)), B_STONE);
   }
@@ -978,7 +981,7 @@ static bool placeHouse(int x0, int y0, int w, int d, uint32_t& rng) {
   // is an arch deck if a footprint ever overlaps one.
   for (int y = y0 - 1; y <= y0 + d; ++y)
     for (int x = x0 - 1; x <= x0 + w; ++x) {
-      if (outside(x, y) || isBorder(x, y) || hasFloating(idx(x, y))) continue;
+      if (isBedrock(x, y) || hasFloating(idx(x, y))) continue;
       setSlab(x, y, wallTop, wallTop + 1, B_BRICK);
     }
 
@@ -1204,7 +1207,7 @@ static bool placeQuarry(int cx, int cy, int r, uint32_t& rng) {
   int exits = 0;
   for (int y = cy - r - 1; y <= cy + r + 1; ++y)
     for (int x = cx - r - 1; x <= cx + r + 1; ++x) {
-      if (outside(x, y) || isBorder(x, y)) return false;
+      if (isBedrock(x, y)) return false;
       const int i = idx(x, y);
       if (x < cx - r || x > cx + r || y < cy - r || y > cy + r) {
         // Not being cut, so it may be any material and any height. It counts
@@ -1225,7 +1228,7 @@ static bool placeQuarry(int cx, int cy, int r, uint32_t& rng) {
       // Not onto ground that has already been cut. A quarry reads the material
       // it exposes out of the column it is about to shorten, so a second one
       // laid over the floor of the first asks for a layer that is no longer
-      // there — matAt answers B_BEDROCK, isBorder() reports that as the edge of
+      // there — matAt answers B_BEDROCK, isBedrock() reports that as the edge of
       // the map, and the result is a patch of unmineable "border" in the middle
       // of the world that the spawn pad then skips over.
       if (isStructure(gtopAt(i)) || hasFloating(i)) return false;
@@ -1272,7 +1275,7 @@ static bool placeArch(int cx, int cy, int len, bool alongX, uint32_t& rng) {
   const int hx = alongX ? len / 2 : 1, hy = alongX ? 1 : len / 2;
   for (int y = cy - hy; y <= cy + hy; ++y)
     for (int x = cx - hx; x <= cx + hx; ++x) {
-      if (outside(x, y) || isBorder(x, y)) return false;
+      if (isBedrock(x, y)) return false;
       if (isStructure(gtopAt(idx(x, y))) || hasFloating(idx(x, y))) return false;
       if (ghAt(idx(x, y)) > GROUND + 2) return false;
     }
@@ -1299,7 +1302,7 @@ static bool placeCave(int cx, int cy, int len, bool alongX, uint32_t& rng) {
   for (int i = 0; i < len; ++i) {
     const int x = alongX ? cx + i : cx;
     const int y = alongX ? cy : cy + i;
-    if (outside(x, y) || isBorder(x, y)) return false;
+    if (isBedrock(x, y)) return false;
     if (isStructure(gtopAt(idx(x, y))) || hasFloating(idx(x, y))) return false;
     // It has to run into a hill, or there is nothing to be inside of — and
     // tall enough at EVERY cell, the mouth included. Allow a lower mouth and
@@ -1327,9 +1330,12 @@ static void placeStructures(uint32_t seed) {
     rng = rng * 1664525u + 1013904223u;
     return (int)((rng >> 16) % n);
   };
-  // Somewhere inside the border, with `pad` cells to spare on both sides.
+  // Anywhere at all: the world is a torus, so a structure that runs over the
+  // seam just carries on at the other side -- every cell write wraps. `pad`
+  // was the margin from the old wall and has nothing left to keep clear of.
   auto spot = [&next](int pad) {
-    return BORDER + pad + next(W - 2 * BORDER - 2 * pad);
+    (void)pad;
+    return next(W);
   };
 
   // Each structure gets many attempts rather than one. A single random throw
@@ -1360,7 +1366,7 @@ static void placeStructures(uint32_t seed) {
   // a village dug into a hillside beats a run that starts with none.
   for (int i = 0; i < 2 * TRIES && s_vilX < 0; ++i) {
     const int x = spot(15), y = spot(15);
-    const int dx = x - W / 2, dy = y - H / 2;
+    const int dx = deltaXi(W / 2, x), dy = deltaYi(H / 2, y);
     if (dx >= -VILLAGE_KEEP && dx <= VILLAGE_KEEP &&
         dy >= -VILLAGE_KEEP && dy <= VILLAGE_KEEP) continue;
     if (placeVillage(x, y, rng, i < TRIES ? 5 : 9)) { s_vilX = x; s_vilY = y; }
@@ -1371,7 +1377,7 @@ static void placeStructures(uint32_t seed) {
   // `pad` is how far from the yard centre a placement's own centre must stay.
   auto inVillage = [](int x, int y, int pad) {
     if (s_vilX < 0) return false;
-    const int dx = x - s_vilX, dy = y - s_vilY;
+    const int dx = deltaXi(s_vilX, x), dy = deltaYi(s_vilY, y);
     return dx >= -pad && dx <= pad && dy >= -pad && dy <= pad;
   };
   constexpr int VILLAGE_SPAN = 10, YARD = 3;
@@ -1480,7 +1486,7 @@ static void placeStructures(uint32_t seed) {
   for (int i = 0; i < 900; ++i) {
     if (i % 150 == 149) progress(80 + (i + 1) / 90);   // trees: 81..90
     const int x = spot(3), y = spot(3);
-    const float grove = valueNoise((float)x * 0.10f, (float)y * 0.10f, seed ^ 0x7A3Eu);
+    const float grove = valueNoise(x, y, GROVE_PERIOD, seed ^ 0x7A3Eu);
     const float gate = (biomeAt(x, y) == BIOME_FOREST) ? 0.36f : 0.56f;
     if (grove < gate) continue;
     if (inVillage(x, y, YARD + 2)) continue;   // a crown spreads two cells
@@ -1491,12 +1497,10 @@ static void placeStructures(uint32_t seed) {
 // ---- access -----------------------------------------------------------------
 
 uint8_t height(int x, int y) {
-  if (outside(x, y)) return MAX_H;            // the world is walled, not open
   return (uint8_t)ghAt(idx(x, y));
 }
 
-bool isBorder(int x, int y) {
-  if (outside(x, y)) return true;
+bool isBedrock(int x, int y) {
   return smatOf(idx(x, y)) == B_BEDROCK;
 }
 
@@ -1550,12 +1554,6 @@ static uint8_t matAtIdx(int i, int z) {
 
 Cell cellAt(int x, int y) {
   Cell c;
-  if (outside(x, y)) {
-    // Out of bounds reads report the wall that rings the map, so the walker
-    // needs no bounds check of its own.
-    c.solid = ~0u; c.h = MAX_H; c.top = B_BEDROCK; c.light = 0; c.surf = MAX_H;
-    return c;
-  }
   const int i = idx(x, y);
   // The whole column in one 32-bit load. This call exists because five separate
   // cross-module questions per grid step is the largest line item in a frame;
@@ -1582,17 +1580,14 @@ static inline void lowestFloat(int i, int& base, int& top) {
 }
 
 uint8_t slabBase(int x, int y) {
-  if (outside(x, y)) return 0;
   int b, t; lowestFloat(idx(x, y), b, t);
   return (uint8_t)b;
 }
 uint8_t slabTop(int x, int y) {
-  if (outside(x, y)) return 0;
   int b, t; lowestFloat(idx(x, y), b, t);
   return (uint8_t)t;
 }
 uint8_t slabMat(int x, int y) {
-  if (outside(x, y)) return B_STONE;
   const int i = idx(x, y);
   int b, t; lowestFloat(i, b, t);
   return t == 0 ? B_STONE : matAtIdx(i, t - 1);
@@ -1602,7 +1597,7 @@ bool hasSlab(int x, int y) { return slabTop(x, y) != 0; }
 // Every floating run of a cell, ascending. `cap` is the caller's array size: a
 // column's run count is unbounded, so the caller says how many it can take.
 int runsAt(int x, int y, RunView* out, int cap) {
-  if (outside(x, y) || cap <= 0) return 0;
+  if (cap <= 0) return 0;
   const int i = idx(x, y);
   int k = 0;
   for (int z = ghAt(i); z < MAX_H && k < cap; ) {
@@ -1618,7 +1613,6 @@ int runsAt(int x, int y, RunView* out, int cap) {
 // True if the block at (x, y, z) is solid. One bit test -- the whole reason the
 // refusals could go.
 bool solidAt(int x, int y, int z) {
-  if (outside(x, y)) return true;          // the border is solid all the way up
   if (z < 0) return true;                  // the base plane
   if (z >= MAX_H) return false;
   return ((g_solid[idx(x, y)] >> z) & 1u) != 0u;
@@ -1627,7 +1621,6 @@ bool solidAt(int x, int y, int z) {
 // Material of whatever occupies (x, y, z). B_BEDROCK for air, matching matAt's
 // convention for "nothing here".
 uint8_t blockAt(int x, int y, int z) {
-  if (outside(x, y)) return B_BEDROCK;
   if (z < 0 || z >= MAX_H) return B_BEDROCK;
   const int i = idx(x, y);
   if (!((g_solid[i] >> z) & 1u)) return B_BEDROCK;
@@ -1635,7 +1628,7 @@ uint8_t blockAt(int x, int y, int z) {
 }
 
 static void setSlab(int x, int y, int base, int top, uint8_t mat) {
-  if (outside(x, y) || isBorder(x, y)) return;
+  if (isBedrock(x, y)) return;
   if (top > MAX_H) top = MAX_H;
   if (base < 0) base = 0;
   if (top <= base) return;
@@ -1660,7 +1653,6 @@ void devSlab(int x, int y, int base, int top, uint8_t mat) {
 }
 
 uint8_t topMat(int x, int y) {
-  if (outside(x, y)) return B_BEDROCK;
   return gtopAt(idx(x, y));
 }
 
@@ -1676,7 +1668,7 @@ uint8_t matAt(int x, int y, int z) {
 // One extra octave of noise at a much longer wavelength than the terrain, so a
 // biome is a region you walk across rather than a speckle.
 static float biomeNoise(int x, int y) {
-  return valueNoise((float)x * 0.028f, (float)y * 0.028f, g_seed ^ 0xB10E5u);
+  return valueNoise(wrapX(x), wrapY(y), BIOME_PERIOD, g_seed ^ 0xB10E5u);
 }
 
 uint8_t biomeAt(int x, int y) {
@@ -1729,7 +1721,6 @@ static void terrainShape(float bn, float& amp, float& rough) {
 // ---- light ------------------------------------------------------------------
 
 uint8_t light(int x, int y) {
-  if (outside(x, y)) return 0;
   return lightOf(idx(x, y));
 }
 
@@ -1768,7 +1759,6 @@ void rebuildLight() {
           const int d = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
           if (d > (int)e) continue;
           const int nx = x + dx, ny = y + dy;
-          if (outside(nx, ny)) continue;
           const uint8_t v = (uint8_t)((int)e - d);
           const int j = idx(nx, ny);
           if (v > lightOf(j)) setLight(j, v);
@@ -1781,7 +1771,6 @@ void rebuildLight() {
 // ---- movement ---------------------------------------------------------------
 
 uint8_t surfaceUnder(int x, int y, int fromZ) {
-  if (outside(x, y)) return NO_SURFACE;
   const int i = idx(x, y);
 
   // A body may step up by STEP_UP and down by any amount, so every solid top
@@ -1852,7 +1841,8 @@ uint8_t groundAt(float px, float py) {
 
 MineResult mine(int x, int y, int z, int effort,
                 uint8_t& dropMat, uint8_t& dropBlocks) {
-  if (outside(x, y) || isBorder(x, y)) return MINE_NOTHING;
+  x = wrapX(x); y = wrapY(y);   // the block in progress is kept by its cell
+  if (isBedrock(x, y)) return MINE_NOTHING;
   const int i = idx(x, y);
   if (!solidAt(x, y, z)) return MINE_NOTHING;
 
@@ -1893,13 +1883,13 @@ MineResult mine(int x, int y, int z, int effort,
 // column" and should not have to work out which z that is.
 bool mineTop(int x, int y, int effort,
              uint8_t& dropMat, uint8_t& dropBlocks) {
-  if (outside(x, y)) return false;
   const int h = ghAt(idx(x, y));
   if (h == 0) return false;
   return mine(x, y, h - 1, effort, dropMat, dropBlocks) == MINE_BROKE;
 }
 
 void resetDamage(int x, int y, int z) {
+  x = wrapX(x); y = wrapY(y);
   if (x == s_mineX && y == s_mineY && (z < 0 || z == s_mineZ)) {
     s_mineX = s_mineY = s_mineZ = -1;
     s_effort = 0;
@@ -1908,9 +1898,10 @@ void resetDamage(int x, int y, int z) {
 void resetDamage(int x, int y) { resetDamage(x, y, -1); }
 
 uint8_t damage(int x, int y, int z) {
+  x = wrapX(x); y = wrapY(y);
   if (x != s_mineX || y != s_mineY) return 0;
   if (z >= 0 && z != s_mineZ) return 0;
-  if (outside(x, y) || !solidAt(x, y, s_mineZ)) return 0;
+  if (!solidAt(x, y, s_mineZ)) return 0;
   const uint16_t t = kInfo[blockAt(x, y, s_mineZ)].toughness;
   if (t == 0) return 0;
   const uint32_t d = (uint32_t)s_effort * 255u / t;
@@ -1919,13 +1910,12 @@ uint8_t damage(int x, int y, int z) {
 uint8_t damage(int x, int y) { return damage(x, y, -1); }
 
 bool standable(int x, int y) {
-  if (outside(x, y)) return false;
   const int i = idx(x, y);
   return ceilingAbove(i, ghAt(i)) - ghAt(i) >= HEADROOM;
 }
 
 PlaceResult place(int x, int y, int z, uint8_t mat) {
-  if (outside(x, y) || isBorder(x, y)) return PLACE_REFUSED;
+  if (isBedrock(x, y)) return PLACE_REFUSED;
   if (z < 0 || z >= MAX_H) return PLACE_OCCUPIED;
   if (solidAt(x, y, z)) return PLACE_OCCUPIED;
   const int i = idx(x, y);
@@ -1956,7 +1946,6 @@ PlaceResult place(int x, int y, int z, uint8_t mat) {
 
 // The old shape: put one block on top of this column.
 bool place(int x, int y, uint8_t mat) {
-  if (outside(x, y)) return false;
   const int i = idx(x, y);
   if (ghAt(i) >= MAX_H) return false;
   // Never build a floor up so close to something overhead that nothing can
@@ -1973,7 +1962,7 @@ int explode(int cx, int cy, int radius) {
     for (int x = cx - radius; x <= cx + radius; ++x) {
       const int dx = x - cx, dy = y - cy;
       const int d2 = dx * dx + dy * dy;
-      if (d2 > r2 || outside(x, y) || isBorder(x, y)) continue;
+      if (d2 > r2 || isBedrock(x, y)) continue;
       const int i = idx(x, y);
       if (ghAt(i) == 0) continue;
       // Deepest at the centre, one block at the rim: a blast should leave a
@@ -2004,7 +1993,7 @@ int quenchLava(int cx, int cy, int radius) {
   for (int y = cy - radius; y <= cy + radius; ++y) {
     for (int x = cx - radius; x <= cx + radius; ++x) {
       const int dx = x - cx, dy = y - cy;
-      if (dx * dx + dy * dy > r2 || outside(x, y) || isBorder(x, y)) continue;
+      if (dx * dx + dy * dy > r2 || isBedrock(x, y)) continue;
       const int i = idx(x, y);
       const int h = ghAt(i);
       if (h < 1 || gtopAt(i) != B_LAVA) continue;
@@ -2038,6 +2027,7 @@ int frameCount() { return s_frameN; }
 const Frame& frame(int i) { return s_frames[i < 0 ? 0 : (i >= FRAMES_MAX ? FRAMES_MAX - 1 : i)]; }
 
 int frameAt(int x, int y, int z, int side) {
+  x = wrapX(x); y = wrapY(y);   // frames are kept by wrapped cell
   for (int i = 0; i < s_frameN; ++i) {
     const Frame& f = s_frames[i];
     if (f.x == x && f.y == y && f.z == z && f.side == side) return i;
@@ -2046,7 +2036,8 @@ int frameAt(int x, int y, int z, int side) {
 }
 
 bool addFrame(int x, int y, int z, int side, uint16_t seq) {
-  if (outside(x, y) || z < 0 || z >= MAX_H || side < 0 || side > 3) return false;
+  if (z < 0 || z >= MAX_H || side < 0 || side > 3) return false;
+  x = wrapX(x); y = wrapY(y);
   int i = frameAt(x, y, z, side);
   if (i < 0) {
     if (s_frameN >= FRAMES_MAX) return false;

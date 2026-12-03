@@ -340,6 +340,9 @@ int castColumn(const Camera& cam, int x, int selX, int selY, int selZ,
   else         { stepX =  1; sideX = ((float)mapX + 1.0f - cam.px) * deltaX; }
   if (rdy < 0) { stepY = -1; sideY = (cam.py - (float)mapY) * deltaY; }
   else         { stepY =  1; sideY = ((float)mapY + 1.0f - cam.py) * deltaY; }
+  // Offsets above come from the eye; from here on the cell is a world index.
+  mapX = world::wrapX(mapX);
+  mapY = world::wrapY(mapY);
 
   // Converted once. It is a variable now rather than a compile-time constant,
   // and it appears in nine projections inside the per-cell loop — leaving the
@@ -643,8 +646,11 @@ nextrun:
       }
     }
 
-    if (sideX < sideY) { sideX += deltaX; mapX += stepX; enterFace = F_NS; }
-    else               { sideY += deltaY; mapY += stepY; enterFace = F_EW; }
+    // The world is a torus: the cell index wraps once per step, here, and the
+    // geometry never sees it -- sideX and sideY are distances from the eye, and
+    // the stop is well under half the world, so no cell is met twice.
+    if (sideX < sideY) { sideX += deltaX; mapX = world::stepX(mapX, stepX); enterFace = F_NS; }
+    else               { sideY += deltaY; mapY = world::stepY(mapY, stepY); enterFace = F_EW; }
     dNear = dFar;
     invNear = invFar;
   }
@@ -704,6 +710,9 @@ bool pick(const Camera& cam, float maxDist, Hit& hit) {
   else         { stepX =  1; sideX = ((float)mapX + 1.0f - cam.px) * deltaX; }
   if (rdy < 0) { stepY = -1; sideY = (cam.py - (float)mapY) * deltaY; }
   else         { stepY =  1; sideY = ((float)mapY + 1.0f - cam.py) * deltaY; }
+  // Offsets above come from the eye; from here on the cell is a world index.
+  mapX = world::wrapX(mapX);
+  mapY = world::wrapY(mapY);
 
   // Which way the ray entered the cell being examined, so a side hit knows
   // which face it landed on. The camera's own cell is never a side hit, so the
@@ -800,10 +809,10 @@ bool pick(const Camera& cam, float maxDist, Hit& hit) {
     }
 
     if (sideX < sideY) {
-      sideX += deltaX; mapX += stepX;
+      sideX += deltaX; mapX = world::stepX(mapX, stepX);
       enterFace = F_NS; enterStepX = stepX;
     } else {
-      sideY += deltaY; mapY += stepY;
+      sideY += deltaY; mapY = world::stepY(mapY, stepY);
       enterFace = F_EW; enterStepY = stepY;
     }
     dNear = dFar;

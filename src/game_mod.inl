@@ -159,7 +159,7 @@ static uint32_t modBlast(State& s, int cx, int cy, int r) {
   for (int i = 0; i < MAX_MOBS; ++i) {
     Mob& m = s.mobs[i];
     if (!m.alive) continue;
-    const float dx = m.x - ((float)cx + 0.5f), dy = m.y - ((float)cy + 0.5f);
+    const float dx = world::deltaX(((float)cx + 0.5f), m.x), dy = world::deltaY(((float)cy + 0.5f), m.y);
     if (dx * dx + dy * dy > r2) continue;
     ++s.mobsDefeated;
     m.alive = false;               // gone, not detonated: a creeper's own
@@ -284,7 +284,7 @@ static uint32_t placePortal(State& s) {
   if (s.aimNZ < 0) return EV_CANT_PLACE;
   int x = s.aimX, y = s.aimY, fromZ = s.aimZ + 1;
   if (!s.aimOnTop) { x += s.aimNX; y += s.aimNY; fromZ = s.aimZ; }
-  if (world::isBorder(x, y)) return EV_CANT_PLACE;
+  if (world::isBedrock(x, y)) return EV_CANT_PLACE;
   const uint8_t z = world::surfaceUnder(x, y, fromZ);
   if (z == world::NO_SURFACE) return EV_CANT_PLACE;
   s.portalOn = true;
@@ -459,8 +459,8 @@ static uint32_t modStep(State& s) {
     if (steps > 8) steps = 8;
     bool hit = false;
     for (int k = 0; k < steps && !hit; ++k) {
-      sh.x += sh.vx / (float)steps;
-      sh.y += sh.vy / (float)steps;
+      sh.x = world::wrapPX(sh.x + sh.vx / (float)steps);
+      sh.y = world::wrapPY(sh.y + sh.vy / (float)steps);
       sh.z += sh.vz / (float)steps;
       const int cx = (int)floorf(sh.x), cy = (int)floorf(sh.y);
       const int cz = (int)floorf(sh.z);

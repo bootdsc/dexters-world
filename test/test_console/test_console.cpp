@@ -1246,10 +1246,10 @@ static void test_tp_moves_the_player_onto_the_ground(void) {
   char want[48];
   snprintf(want, sizeof want, "Teleported to %d, %d.", (int)g_run.cam.px, (int)g_run.cam.py);
   TEST_ASSERT_EQUAL_STRING(want, lineBack(0));
-  run("tp 0 5");                         // the bedrock rim
-  TEST_ASSERT_TRUE(strstr(joinBack(2), "x: 0 is out of range (1 to 94).") != nullptr);
-  run("tp 5 95");
-  TEST_ASSERT_TRUE(strstr(joinBack(2), "y: 95 is out of range (1 to 94).") != nullptr);
+  run("tp -1 5");                        // the map wraps, but cells are 0 to 95
+  TEST_ASSERT_TRUE(strstr(joinBack(2), "x: -1 is out of range (0 to 95).") != nullptr);
+  run("tp 5 96");
+  TEST_ASSERT_TRUE(strstr(joinBack(2), "y: 96 is out of range (0 to 95).") != nullptr);
   run("tp a b");
   TEST_ASSERT_TRUE(strstr(joinBack(2), "x: expected a whole number") != nullptr);
   run("tp 5");

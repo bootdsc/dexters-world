@@ -283,7 +283,7 @@ static uint32_t useBed(State& s) {
   for (int i = 0; i < MAX_MOBS; ++i) {
     const Mob& m = s.mobs[i];
     if (!m.alive) continue;
-    const float dx = m.x - s.cam.px, dy = m.y - s.cam.py;
+    const float dx = world::deltaX(s.cam.px, m.x), dy = world::deltaY(s.cam.py, m.y);
     if (dx * dx + dy * dy <= BED_SAFE * BED_SAFE) {
       sayLine(s, WHO_GAME, CL_BED_MOBS);
       return EV_CANT_PLACE;
@@ -386,7 +386,7 @@ static void placeVillagers(State& s) {
     v.name = (uint8_t)n;
     v.alive = true;
     // Facing the player, so the first look at them is a face.
-    const float fx = s.cam.px - x, fy = s.cam.py - y;
+    const float fx = world::deltaX(x, s.cam.px), fy = world::deltaY(y, s.cam.py);
     const float fl = sqrtf(fx * fx + fy * fy);
     if (fl > 1e-4f) { v.hx = (int8_t)(fx / fl * 127.0f); v.hy = (int8_t)(fy / fl * 127.0f); }
     v.leg = (uint16_t)(TICK_HZ + (vRand(s) % (2 * TICK_HZ)));
@@ -454,7 +454,7 @@ static uint32_t villagerStep(State& s) {
       v.z = (sfc == world::NO_SURFACE) ? world::groundAt(v.x, v.y) : sfc;
     }
 
-    const float px = s.cam.px - v.x, py = s.cam.py - v.y;
+    const float px = world::deltaX(v.x, s.cam.px), py = world::deltaY(v.y, s.cam.py);
     const float pd = sqrtf(px * px + py * py);
     if (pd < best) { best = pd; nearest = i; }
 
@@ -466,7 +466,7 @@ static uint32_t villagerStep(State& s) {
       // A new leg: half the time a stroll to a yard cell, half a rest. Too far
       // from home, the stroll goes back to the middle.
       v.walking = (vRand(s) & 1u) != 0;
-      const float hx = v.x - cx, hy = v.y - cy;
+      const float hx = world::deltaX(cx, v.x), hy = world::deltaY(cy, v.y);
       if (hx * hx + hy * hy > VILLAGER_LEASH * VILLAGER_LEASH) {
         v.walking = true;
         v.tx = cx; v.ty = cy;
@@ -478,7 +478,7 @@ static uint32_t villagerStep(State& s) {
     }
     if (!v.walking) continue;
 
-    float dx = v.tx - v.x, dy = v.ty - v.y;
+    float dx = world::deltaX(v.x, v.tx), dy = world::deltaY(v.y, v.ty);
     const float dl = sqrtf(dx * dx + dy * dy);
     if (dl < 0.15f) { v.walking = false; continue; }
     const float step = VILLAGER_SPEED / (float)TICK_HZ;
@@ -496,7 +496,7 @@ static uint32_t villagerStep(State& s) {
 
     const float wasX = v.x, wasY = v.y;
     slide(v.x, v.y, dx, dy, VILLAGER_R, (int)v.z);
-    const float mx = v.x - wasX, my = v.y - wasY;
+    const float mx = world::deltaX(wasX, v.x), my = world::deltaY(wasY, v.y);
     const float moved = sqrtf(mx * mx + my * my);
     v.walk += moved;
     if (moved > 1e-4f) faceToward(v, mx, my);
@@ -594,7 +594,7 @@ bool teleport(State& s, float x, float y) {
       for (int dx = -r; dx <= r; ++dx) {
         if ((dx < 0 ? -dx : dx) != r && (dy < 0 ? -dy : dy) != r) continue;
         const int cx = bx + dx, cy = by + dy;
-        if (world::isBorder(cx, cy) || !world::standable(cx, cy)) continue;
+        if (world::isBedrock(cx, cy) || !world::standable(cx, cy)) continue;
         const float px = r ? (float)cx + 0.5f : x, py = r ? (float)cy + 0.5f : y;
         const uint8_t z = world::groundAt(px, py);
         if (!world::fits(z, px, py, PLAYER_RADIUS)) continue;
@@ -630,7 +630,7 @@ int spawnMob(State& s, uint8_t kind, int n) {
     const float a = frand(s) * 6.2831853f;
     const float d = 6.0f + frand(s) * 6.0f;
     const int x = (int)(s.cam.px + cosf(a) * d), y = (int)(s.cam.py + sinf(a) * d);
-    if (world::isBorder(x, y) || !world::standable(x, y)) continue;
+    if (world::isBedrock(x, y) || !world::standable(x, y)) continue;
     const float fx = (float)x + 0.5f, fy = (float)y + 0.5f;
     const uint8_t z = world::groundAt(fx, fy);
     if (!world::fits(z, fx, fy, MOB_RADIUS)) continue;

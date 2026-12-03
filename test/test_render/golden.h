@@ -56,51 +56,56 @@
 // Then the renderer fixes: a sprite is no longer cut by its own floor cell
 // (feet show), and the strike lifts the hand and tool onto the hotbar's top.
 
+// Re-recorded 2026-12-03 for the round world: the map wraps on both axes with
+// no border wall, the terrain is seamless across the wrap, the night sky has
+// 720 stars and the day sky 22 block clouds. Every scene with the world in
+// it changed; each was checked by eye first (DW_DUMP).
+
 static const uint64_t kGolden[] = {
-  0x5A9591FCD392EC7Bull,  // spawn
-  0xBF0B452403D91D27ull,  // walk
-  0x7D5259F439BF1083ull,  // mine
-  0x32DE4ECCC0294EB3ull,  // sky
-  0xD0708C1EA23D3023ull,  // night
-  0x1EB3BF6369F3039Full,  // dusk
-  0xF49B974AA86DC5E3ull,  // bridge
-  0x21B4A21788DBF3B7ull,  // sword
-  0xBD09F04A0EB1046Bull,  // hurt
-  0x72BC1579573140CFull,  // drops
+  0xDD3F0FE22DE1FC03ull,  // spawn
+  0x9AFEF3F5CD059697ull,  // walk
+  0x7C7F2BDDBC02615Full,  // mine
+  0xA831AC69A3260C33ull,  // sky
+  0x2F55C5FA00E05573ull,  // night
+  0x1B244FC5940DDDBBull,  // dusk
+  0x05C461C3790FAF0Bull,  // bridge
+  0x7022E37929A45FEFull,  // sword
+  0xD0BFE786977A8607ull,  // hurt
+  0x00ABACA4E5C37257ull,  // drops
   0xB34873FC5EBDF0CBull,  // title
-  0x8C22C91A82631BE7ull,  // craft
-  0xBC08FB09FA6A782Full,  // recipes
-  0x585ECADBCD4F6A2Full,  // pause
-  0xF2D0B97BC228A603ull,  // controls
-  0x9B96366D4754DDCFull,  // dead
-  0xDB464B1EEBA0EFA3ull,  // goods
-  0x8D3447A07DBF411Full,  // hud-hurt
-  0x76F01F2D57830483ull,  // hud-chat
-  0x92A7A1FD4197F9F7ull,  // hud-toast
-  0xE0C35167F6EE591Full,  // hud-diag
-  0x0CDDD0BCA437A257ull,  // hud-quest
-  0xB1496A1CF81C7BC7ull,  // hud-compass
-  0x2B4DF8BADE17FD7Bull,  // hud-console
-  0x142ECC90B00D4E1Full,  // console
-  0x6F33D5033E30F817ull,  // console-new
+  0xC84B29203FCABBEFull,  // craft
+  0x2557F307CC892C9Full,  // recipes
+  0x3FB152A72FA864EBull,  // pause
+  0x45B8E1D0DC21B163ull,  // controls
+  0x9EF03F61BB5C2F73ull,  // dead
+  0x40CFC3DB7C4D174Bull,  // goods
+  0x5693E4B8535C3137ull,  // hud-hurt
+  0x7992220FCA1614E7ull,  // hud-chat
+  0x4C539C95ECD68897ull,  // hud-toast
+  0x1CAE3926D8F52053ull,  // hud-diag
+  0xF23D3BDBF494FE13ull,  // hud-quest
+  0x33186ABFC3AB116Full,  // hud-compass
+  0xA138494C24832B93ull,  // hud-console
+  0xC236017AABB1ED4Full,  // console
+  0x15E92E38A8D289CFull,  // console-new
   0x4F3FDFA0D738F4AFull,  // boot
   0xDBF3256CEEBE835Bull,  // loading
   0xC86D47B5E82DD8BFull,  // credits
-  0xD77EA5EA9D8DCCDFull,  // held-pick
-  0xE23F6AEDCC0F55FBull,  // held-block
-  0xB8390D2B7D5926A7ull,  // held-torch
-  0x0489162111C96407ull,  // held-creator
-  0xB1F99728EB46EC57ull,  // held-eraser
-  0x40CE076211E209AFull,  // held-bread
-  0xCE03054DB1C9AE2Bull,  // held-xlpick
-  0xD4CCCEC3EA5C677Full,  // settings-sound
-  0x9A9BD2DC9541C717ull,  // settings-music
-  0x3D898AC53F06CF9Bull,  // settings-dist
-  0x5BA1D17EC7B27107ull,  // settings-turn
-  0x86A949C44DC76537ull,  // settings-diag
-  0xE845FE48DF9491FBull,  // settings-back
-  0x1C30668691F65DAFull,  // settings-pictures
-  0xA4BE65336CA248B7ull,  // settings-own-music
+  0x5A7B7711785734CBull,  // held-pick
+  0x08E6A3F19F5510FFull,  // held-block
+  0x3FA0C06C8F5EA577ull,  // held-torch
+  0x7E8DEC496CD2AA0Bull,  // held-creator
+  0x03171ABF8867B697ull,  // held-eraser
+  0xF592BC6A53D2DE53ull,  // held-bread
+  0x9928DAD1FA141B57ull,  // held-xlpick
+  0xED6601532B73B45Bull,  // settings-sound
+  0x74C30764F968D7C3ull,  // settings-music
+  0x47F307D618AEFBB7ull,  // settings-dist
+  0xBC1D6935ADF47B43ull,  // settings-turn
+  0x1EFA05B846810883ull,  // settings-diag
+  0xE613608333DDC907ull,  // settings-back
+  0x8D7A4CEAE714A2D3ull,  // settings-pictures
+  0x31F6F923F745AF3Bull,  // settings-own-music
   0xD5A1E6D449FD96D3ull,  // controls-touch
 };
 constexpr int GOLDEN_N = (int)(sizeof(kGolden) / sizeof(kGolden[0]));

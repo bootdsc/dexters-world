@@ -244,7 +244,7 @@ void drawBeam(const game::State& s, const raycast::Camera& cam) {
   const float det = cam.planeX * cam.dy - cam.dx * cam.planeY;
   if (fabsf(det) < 1e-6f) return;
   const float invDet = 1.0f / det;
-  const float spx = s.beamX - cam.px, spy = s.beamY - cam.py;
+  const float spx = world::deltaX(cam.px, s.beamX), spy = world::deltaY(cam.py, s.beamY);
   const float tx = invDet * (cam.dy * spx - cam.dx * spy);
   const float ty = invDet * (-cam.planeY * spx + cam.planeX * spy);
   int ex = W / 2, ey = cam.horizon;

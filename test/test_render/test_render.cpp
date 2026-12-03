@@ -233,7 +233,7 @@ static void poseMobs(game::State& s) {
   const int px = (int)s.cam.px, py = (int)s.cam.py;
   for (int y = py - 12; y <= py + 12; ++y)
     for (int x = px - 12; x <= px + 12; ++x) {
-      if (world::isBorder(x, y)) continue;
+      if (world::isBedrock(x, y)) continue;
       uint8_t dm, db;
       while (world::height(x, y) > world::GROUND) world::mineTop(x, y, 100000, dm, db);
       while (world::height(x, y) < world::GROUND) world::place(x, y, world::B_DIRT);
@@ -1992,7 +1992,7 @@ static int flatten(int x0, int x1, int y0, int y1) {
   int stuck = 0;
   for (int y = y0; y <= y1; ++y)
     for (int x = x0; x <= x1; ++x) {
-      if (world::isBorder(x, y)) continue;
+      if (world::isBedrock(x, y)) continue;
       uint8_t m, b;
       for (int t = 0; t < 40 && world::height(x, y) > world::GROUND - 1; ++t)
         world::mineTop(x, y, 100000, m, b);
@@ -2231,8 +2231,8 @@ static void test_torch_light_fogs_out_at_the_stop(void) {
   render::setMaxDist(raycast::MAX_DIST_CEIL);
   const float fogEnd = render::fogDist() - 1.0f;
   emptyWorld();
-  // Clear of the sunken patch near (44, 38) in SEED_A that flatten cannot fill.
-  const int x0 = 6, cy = 64;
+  // Clear of the lava pools in SEED_A that flatten cannot fill.
+  const int x0 = 42, cy = 30;
   TEST_ASSERT_EQUAL_INT_MESSAGE(0, flatten(x0 - 2, x0 + 42, cy - 20, cy + 20),
                                 "columns of the run left unflattened");
   for (int y = cy - 16; y <= cy + 16; ++y)

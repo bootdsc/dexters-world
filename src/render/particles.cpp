@@ -148,7 +148,7 @@ void stepParticles() {
     Particle& p = s_part[i];
     if (!p.life) continue;
     --p.life;
-    p.x += p.vx; p.y += p.vy; p.z += p.vz;
+    p.x = world::wrapPX(p.x + p.vx); p.y = world::wrapPY(p.y + p.vy); p.z += p.vz;
     if (p.gravity) {
       p.vz -= 0.0055f;
       // Settles on whatever it lands on rather than falling through the world.
@@ -171,7 +171,7 @@ void drawParticles(const raycast::Camera& cam) {
     const Particle& p = s_part[i];
     if (!p.life) continue;
 
-    const float spx = p.x - cam.px, spy = p.y - cam.py;
+    const float spx = world::deltaX(cam.px, p.x), spy = world::deltaY(cam.py, p.y);
     const float tx = invDet * (cam.dy * spx - cam.dx * spy);
     const float ty = invDet * (-cam.planeY * spx + cam.planeX * spy);
     if (ty < 0.20f) continue;

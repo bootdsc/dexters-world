@@ -30,18 +30,67 @@ static void test_generate_is_deterministic(void) {
     }
 }
 
-// The border has to be full height as well as bedrock: a ray that escapes the
-// grid must be stopped by something the walker can draw, not by a bounds check.
-static void test_border_is_full_height_bedrock(void) {
+// The world is a torus with no wall: a cell read off one edge is the cell at
+// the other, for every accessor the walker and the game use, and a write off
+// the edge lands on the wrapped cell.
+static void test_the_world_wraps(void) {
   generate(7);
-  TEST_ASSERT_TRUE(isBorder(0, 0));
-  TEST_ASSERT_TRUE(isBorder(W - 1, H - 1));
-  TEST_ASSERT_EQUAL_UINT8(MAX_H, height(0, 0));
-  TEST_ASSERT_EQUAL_UINT8(B_BEDROCK, topMat(0, 0));
-  // Out of bounds reads report the same wall rather than failing.
-  TEST_ASSERT_EQUAL_UINT8(MAX_H, height(-5, 3));
-  TEST_ASSERT_EQUAL_UINT8(MAX_H, height(W + 40, H + 40));
-  TEST_ASSERT_TRUE(isBorder(-1, -1));
+  for (int y = 0; y < H; ++y) {
+    // No bedrock ring any more: the edge columns are ordinary ground.
+    TEST_ASSERT_FALSE(isBedrock(0, y));
+    TEST_ASSERT_FALSE(isBedrock(W - 1, y));
+    TEST_ASSERT_TRUE(height(0, y) < MAX_H);
+    // x = -1 is x = W - 1, and the same down the other axis.
+    const Cell a = cellAt(-1, y), b = cellAt(W - 1, y);
+    TEST_ASSERT_EQUAL_UINT32(b.solid, a.solid);
+    TEST_ASSERT_EQUAL_UINT8(b.top, a.top);
+    TEST_ASSERT_EQUAL_UINT8(b.light, a.light);
+    TEST_ASSERT_EQUAL_UINT8(height(W - 1, y), height(-1, y));
+    TEST_ASSERT_EQUAL_UINT8(topMat(W - 1, y), topMat(-1, y));
+    TEST_ASSERT_EQUAL_UINT8(height(0, y), height(W, y));
+    TEST_ASSERT_EQUAL_UINT8(height(y, H - 1), height(y, -1));
+    TEST_ASSERT_EQUAL_UINT8(height(y, 0), height(y, H));
+    for (int z = 0; z < MAX_H; ++z)
+      TEST_ASSERT_EQUAL_UINT8(matAt(W - 1, y, z), matAt(-1, y, z));
+  }
+  // Far off the map, any number of turns round, is still a cell on it.
+  TEST_ASSERT_EQUAL_UINT8(height(40, 40), height(W + 40, H + 40));
+  TEST_ASSERT_EQUAL_UINT8(height(W - 5, 3), height(-5, 3));
+  TEST_ASSERT_EQUAL_UINT8(height(1, 2), height(1 - 3 * W, 2 + 5 * H));
+  TEST_ASSERT_EQUAL_UINT8(biomeAt(W - 1, 7), biomeAt(-1, 7));
+  // A write across the seam is a write on the other side.
+  const int x = -1, y = 30;
+  const uint8_t before = height(W - 1, y);
+  if (place(x, y, B_PLANK)) {
+    TEST_ASSERT_EQUAL_UINT8(before + 1, height(W - 1, y));
+    TEST_ASSERT_EQUAL_UINT8(B_PLANK, topMat(W - 1, y));
+  }
+}
+
+// The seam is invisible in the ground itself: the noise tiles the world, so
+// the step from the last column to the first is no bigger than a step anywhere
+// else. Measured on the noise terrain only -- structures are not continuous
+// anywhere -- by comparing the mean height step across the seam with the mean
+// step between neighbours inside the map, over a dozen worlds.
+static void test_terrain_is_seamless_across_the_wrap(void) {
+  double seam = 0, inner = 0;
+  int nSeam = 0, nInner = 0;
+  for (uint32_t seed = 1; seed <= 12; ++seed) {
+    generate(seed);
+    for (int k = 0; k < W; ++k) {
+      seam += abs((int)height(W - 1, k) - (int)height(0, k));
+      seam += abs((int)height(k, H - 1) - (int)height(k, 0));
+      nSeam += 2;
+      for (int x = 1; x < W - 1; x += 7) {
+        inner += abs((int)height(x, k) - (int)height(x + 1, k));
+        inner += abs((int)height(k, x) - (int)height(k, x + 1));
+        nInner += 2;
+      }
+    }
+  }
+  seam /= nSeam; inner /= nInner;
+  printf("seam step %.3f, inner step %.3f\n", seam, inner);
+  TEST_ASSERT_TRUE(seam <= inner * 1.5 + 0.1);
 }
 
 // The spawn pad is cleared last, after the structures, so a tree or a ruin
@@ -400,7 +449,7 @@ static void test_diamond_is_deep_and_rarer_than_iron(void) {
 // never a generator SURFACE: it is answered by the depth profile, and setSmat
 // is only ever handed a biome surface or bedrock. If it could reach that field
 // the id would have to survive a round trip through a byte that is exactly
-// full, and isBorder -- which reads the same field -- would start answering
+// full, and isBedrock -- which reads the same field -- would start answering
 // about the wrong cells.
 //
 // Asserted as a depth bound, because that is what makes it structural rather
@@ -421,14 +470,15 @@ static void test_diamond_cannot_reach_the_surface_field(void) {
           TEST_ASSERT_NOT_EQUAL_UINT8(B_DIAMOND, matAt(x, y, z));
   }
 
-  // And the field itself is still intact: the border ring is exactly the cells
-  // isBorder names, which it decides by reading the packed surface material.
+  // And the field itself is still intact: a fresh world has no bedrock
+  // surface anywhere, and the world-ender makes every column one. isBedrock
+  // decides that by reading the packed surface material.
   generate(7);
   for (int y = 0; y < H; ++y)
-    for (int x = 0; x < W; ++x) {
-      const bool edge = (x == 0 || y == 0 || x == W - 1 || y == H - 1);
-      if (edge) TEST_ASSERT_TRUE(isBorder(x, y));
-    }
+    for (int x = 0; x < W; ++x) TEST_ASSERT_FALSE(isBedrock(x, y));
+  destroyAll();
+  for (int y = 0; y < H; ++y)
+    for (int x = 0; x < W; ++x) TEST_ASSERT_TRUE(isBedrock(x, y));
 }
 
 // Layers at or above the column height are the base plane, not a stale read of
@@ -514,13 +564,19 @@ static void test_can_dig_below_ground_level(void) {
   TEST_ASSERT_FALSE(mineTop(x, y, 100000, m, b));
 }
 
-static void test_border_is_unbreakable(void) {
+// The flat grid the world-ender leaves is the floor and only the floor:
+// nothing comes off it and nothing goes on it, at the old edge or anywhere.
+static void test_the_ended_world_is_unbreakable(void) {
   generate(11);
+  destroyAll();
   uint8_t m = 0, b = 0;
-  const uint8_t before = height(0, 5);
-  TEST_ASSERT_FALSE(mineTop(0, 5, 1000000, m, b));
-  TEST_ASSERT_EQUAL_UINT8(before, height(0, 5));
-  TEST_ASSERT_FALSE(place(0, 5, B_PLANK));
+  static const int kXs[] = { 0, W / 2, W - 1, -1 };
+  for (int x : kXs) {
+    TEST_ASSERT_EQUAL_UINT8(1, height(x, 5));
+    TEST_ASSERT_FALSE(mineTop(x, 5, 1000000, m, b));
+    TEST_ASSERT_EQUAL_UINT8(1, height(x, 5));
+    TEST_ASSERT_FALSE(place(x, 5, B_PLANK));
+  }
 }
 
 // ---- placing ----------------------------------------------------------------
@@ -576,10 +632,13 @@ static void test_explode_is_deepest_at_the_centre(void) {
   TEST_ASSERT_TRUE(n > 0);
   TEST_ASSERT_TRUE(height(cx, cy) < before);
   TEST_ASSERT_TRUE(height(cx, cy) <= height(cx + 2, cy));
-  // Bedrock survives it.
-  const uint8_t border = height(0, 5);
-  explode(0, 5, 3);
-  TEST_ASSERT_EQUAL_UINT8(border, height(0, 5));
+  // The base plane survives it, and a blast on the seam digs both sides.
+  for (int k = 0; k < 6; ++k) explode(0, 5, 3);
+  TEST_ASSERT_TRUE(height(0, 5) >= 1);
+  TEST_ASSERT_EQUAL_UINT8(B_BEDROCK, matAt(0, 5, 0));
+  const uint8_t east = height(W - 1, 40), west = height(1, 40);
+  explode(0, 40, 2);
+  TEST_ASSERT_TRUE(height(W - 1, 40) < east || height(1, 40) < west);
 }
 
 // ---- biomes and light -------------------------------------------------------
@@ -682,18 +741,20 @@ static void test_standable_reports_headroom(void) {
   TEST_ASSERT_TRUE(standable(x, y));            // exactly enough
   devSlab(x, y, GROUND + 1, GROUND + 3, B_STONE);
   TEST_ASSERT_FALSE(standable(x, y));           // too low to stand under
-  TEST_ASSERT_FALSE(standable(-1, -1));
+  // Off the map is the other side of it.
+  TEST_ASSERT_EQUAL(standable(W - 1, H - 1), standable(-1, -1));
 }
 
 static void test_degenerate_input(void) {
   generate(0);                                  // seed 0 must still produce a map
   TEST_ASSERT_EQUAL_UINT8(GROUND, height(W / 2, H / 2));
+  // Coordinates off the map wrap rather than fail: nothing reads out of range.
   uint8_t m = 0, b = 0;
-  TEST_ASSERT_FALSE(mineTop(-1, -1, 100, m, b));
-  TEST_ASSERT_FALSE(place(-1, -1, B_PLANK));
-  TEST_ASSERT_EQUAL_INT(0, explode(-50, -50, 2));
-  TEST_ASSERT_EQUAL_UINT8(0, damage(-1, -1));
-  TEST_ASSERT_FALSE(fits(GROUND, -3.0f, -3.0f, 0.3f));
+  mineTop(-1, -1, 100, m, b);
+  TEST_ASSERT_EQUAL_UINT8(damage(W - 1, H - 1), damage(-1, -1));
+  TEST_ASSERT_TRUE(explode(-50, -50, 2) >= 0);
+  TEST_ASSERT_EQUAL(fits(GROUND, (float)W - 3.0f, (float)H - 3.0f, 0.3f),
+                    fits(GROUND, -3.0f, -3.0f, 0.3f));
 }
 
 
@@ -711,7 +772,7 @@ static void test_digging_down_reaches_stone_and_ore(void) {
   // function of the position hash.
   for (int y = 20; y < 76 && !(sawStone && oreTotal); ++y) {
     for (int x = 20; x < 76; x += 3) {
-      if (world::isBorder(x, y)) continue;
+      if (world::isBedrock(x, y)) continue;
       for (int i = 0; i < 40 && world::height(x, y) > 1; ++i) {
         uint8_t m = 0, b = 0;
         int guard = 0;
@@ -1103,7 +1164,8 @@ static void test_a_refused_placement_changes_nothing(void) {
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_generate_is_deterministic);
-  RUN_TEST(test_border_is_full_height_bedrock);
+  RUN_TEST(test_the_world_wraps);
+  RUN_TEST(test_terrain_is_seamless_across_the_wrap);
   RUN_TEST(test_spawn_pad_is_clear);
   RUN_TEST(test_the_run_starts_in_a_village_yard);
   RUN_TEST(test_terrain_never_starts_below_ground);
@@ -1125,7 +1187,7 @@ int main(int, char**) {
   RUN_TEST(test_a_built_column_mines_back_as_what_was_built);
   RUN_TEST(test_mining_effort_resets_on_new_target);
   RUN_TEST(test_can_dig_below_ground_level);
-  RUN_TEST(test_border_is_unbreakable);
+  RUN_TEST(test_the_ended_world_is_unbreakable);
   RUN_TEST(test_place_stacks_and_caps);
   RUN_TEST(test_step_up_limit);
   RUN_TEST(test_fits_checks_every_overlapped_cell);

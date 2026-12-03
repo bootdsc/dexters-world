@@ -135,7 +135,7 @@ static void test_a_cell_dug_to_nothing_still_has_a_floor(void) {
   uint8_t m, bl;
   for (int y = py - 6; y <= py + 8; ++y)
     for (int x = px - 6; x <= px + 6; ++x) {
-      if (world::isBorder(x, y)) continue;
+      if (world::isBedrock(x, y)) continue;
       while (world::height(x, y) > 1) world::mineTop(x, y, 100000, m, bl);
     }
   // One course, not none: the floor of the world is a real block of bedrock.
@@ -206,7 +206,7 @@ static void test_the_visible_extent_is_clipped_but_the_geometry_is_not(void) {
   uint8_t m, bl;
   for (int y = py - 4; y <= py + 14; ++y)
     for (int x = px - 8; x <= px + 8; ++x) {
-      if (world::isBorder(x, y)) continue;
+      if (world::isBedrock(x, y)) continue;
       while (world::height(x, y) > world::GROUND) world::mineTop(x, y, 100000, m, bl);
       while (world::height(x, y) < world::GROUND) world::place(x, y, world::B_DIRT);
     }
@@ -249,7 +249,7 @@ static void test_a_run_block_can_be_the_selection(void) {
   uint8_t m, bl;
   for (int y = py - 4; y <= py + 12; ++y)
     for (int x = px - 6; x <= px + 6; ++x) {
-      if (world::isBorder(x, y)) continue;
+      if (world::isBedrock(x, y)) continue;
       while (world::height(x, y) > world::GROUND) world::mineTop(x, y, 100000, m, bl);
       while (world::height(x, y) < world::GROUND) world::place(x, y, world::B_DIRT);
     }
@@ -308,7 +308,7 @@ static void test_the_crosshair_is_always_inside_the_selection(void) {
 
     Hit hit;
     if (!pick(c, 6.0f, hit)) continue;
-    if (world::isBorder(hit.x, hit.y)) continue;
+    if (world::isBedrock(hit.x, hit.y)) continue;
 
     castColumn(c, xc, hit.x, hit.y, hit.z, spans, res);
     ++checked;
@@ -347,7 +347,7 @@ static void test_the_selection_is_one_block_not_a_column(void) {
     setAngle(c, (float)t * 0.31f);
     Hit hit;
     if (!pick(c, 6.0f, hit)) continue;
-    if (world::isBorder(hit.x, hit.y)) continue;
+    if (world::isBedrock(hit.x, hit.y)) continue;
     // A stack worth confusing with a column: without one, "the selection is a
     // single block" is true for free.
     if (world::height(hit.x, hit.y) < 3) continue;
@@ -628,8 +628,8 @@ static void test_slab_shows_an_underside(void) {
     for (int dir = 0; dir < 4 && !sawUnderside; ++dir) {
       const int ox = (dir == 0) ? back : (dir == 1 ? -back : 0);
       const int oy = (dir == 2) ? back : (dir == 3 ? -back : 0);
-      const int px = sx + ox, py = sy + oy;
-      if (px < 2 || py < 2 || px >= world::W - 2 || py >= world::H - 2) continue;
+      // The world wraps, so a viewpoint past the edge is just across the seam.
+      const int px = world::wrapX(sx + ox), py = world::wrapY(sy + oy);
       c.px = (float)px + 0.5f; c.py = (float)py + 0.5f;
       c.z  = (float)world::groundAt(c.px, c.py) + EYE;
       if (c.z >= (float)world::slabBase(sx, sy)) continue;   // must be below it

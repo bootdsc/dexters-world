@@ -134,7 +134,7 @@ void cmdBridge() {
   const int by = cy - 15;
   for (int x = cx - 8; x <= cx + 8; ++x)
     for (int y = by - 1; y <= by + 1; ++y) {
-      if (world::isBorder(x, y)) continue;   // the bedrock ring and off the map
+      if (world::isBedrock(x, y)) continue;   // the bedrock ring and off the map
       // Each loop stops on a refusal, or a block that will not break or a
       // place() over lava would spin here for good.
       uint8_t m, b2;
@@ -144,7 +144,7 @@ void cmdBridge() {
   for (int x = cx - 8; x <= cx + 8; ++x) {
     const bool pier = (x == cx - 8 || x == cx + 8);
     for (int y = by - 1; y <= by + 1; ++y) {
-      if (world::isBorder(x, y)) continue;
+      if (world::isBedrock(x, y)) continue;
       if (pier) { for (int k = 0; k < 4; ++k) world::place(x, y, world::B_STONE); }
       else      { world::devSlab(x, y, world::GROUND + 3, world::GROUND + 4, world::B_STONE); }
     }
@@ -173,7 +173,7 @@ void cmdPoseMobs() {
   const int px = (int)s.cam.px, py = (int)s.cam.py;
   for (int y = py - 12; y <= py + 12; ++y)
     for (int x = px - 12; x <= px + 12; ++x) {
-      if (world::isBorder(x, y)) continue;
+      if (world::isBedrock(x, y)) continue;
       uint8_t dm, db;
       while (world::height(x, y) > world::GROUND && world::mineTop(x, y, 100000, dm, db)) {}
       while (world::height(x, y) < world::GROUND && world::place(x, y, world::B_DIRT)) {}
@@ -186,6 +186,7 @@ void cmdPoseMobs() {
     m.hp    = 20;
     m.x = s.cam.px + s.cam.dx * 7.0f - s.cam.dy * (float)(k - 1) * 2.2f;
     m.y = s.cam.py + s.cam.dy * 7.0f + s.cam.dx * (float)(k - 1) * 2.2f;
+    m.x = world::wrapPX(m.x); m.y = world::wrapPY(m.y);
     m.bestDist = 99.0f;
     // A destination to walk to, so the heading is genuine: toward the eye,
     // across the view, away.
@@ -272,7 +273,7 @@ void cmdGoTo() {
         for (int oy = -6; oy <= 6 && !hill; ++oy)
           for (int ox = -6; ox <= 6 && !hill; ++ox) {
             const int hx = x + ox, hy = y + oy;
-            if (world::isBorder(hx, hy)) continue;
+            if (world::isBedrock(hx, hy)) continue;
             hill = world::topMat(hx, hy) == world::B_GRASS
                    && world::height(hx, hy) >= world::height(x, y) + 2;
           }
@@ -293,15 +294,15 @@ void cmdGoTo() {
       bool clear = true;
       for (int dy = -1; dy <= 1 && clear; ++dy)
         for (int dx = -1; dx <= 1 && clear; ++dx)
-          clear = !world::isBorder(tx + dx, ty + dy)
+          clear = !world::isBedrock(tx + dx, ty + dy)
                   && world::height(tx + dx, ty + dy) <= world::GROUND
                   && !world::hasSlab(tx + dx, ty + dy);
       if (!clear) continue;
       sx = tx; sy = ty;
     }
   if (sx < 0) { sx = bx + 6; sy = by; }
-  s.cam.px = (float)sx + 0.5f;
-  s.cam.py = (float)sy + 0.5f;
+  s.cam.px = world::wrapPX((float)sx + 0.5f);
+  s.cam.py = world::wrapPY((float)sy + 0.5f);
   s.cam.z  = (float)world::groundAt(s.cam.px, s.cam.py) + raycast::EYE;
   s.eyeZ   = s.cam.z;
   s.angle  = atan2f((float)by + 0.5f - s.cam.py, (float)bx + 0.5f - s.cam.px);

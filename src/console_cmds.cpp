@@ -215,8 +215,8 @@ void cmdTime(const Args& a) {
 
 void cmdTp(const Args& a) {
   int32_t x, y;
-  if (!argInt(a[0], "x", 1, world::W - 2, &x)) return;
-  if (!argInt(a[1], "y", 1, world::H - 2, &y)) return;
+  if (!argInt(a[0], "x", 0, world::W - 1, &x)) return;
+  if (!argInt(a[1], "y", 0, world::H - 1, &y)) return;
   game::State* s = run();
   if (!s) return;
   if (!game::teleport(*s, (float)x + 0.5f, (float)y + 0.5f)) {
@@ -409,7 +409,7 @@ void cmdQuest(const Args&) {
 
 CMD(kGive,     "give",     "<item> [count]", 1, 2, "Put items on your bar.", cmdGive, completeItem);
 CMD(kTime,     "time",     "<day|night|dawn|dusk|0-24>", 1, 1, "Set the time of day.", cmdTime, completeTime);
-CMD(kTp,       "tp",       "<x> <y>", 2, 2, "Stand at a map cell, 1 to 94.", cmdTp, nullptr);
+CMD(kTp,       "tp",       "<x> <y>", 2, 2, "Stand at a map cell, 0 to 95.", cmdTp, nullptr);
 CMD(kSpawn,    "spawn",    "<mob> [count]", 1, 2, "Spawn mobs near you.", cmdSpawn, completeMob);
 CMD(kKill,     "kill",     "", 0, 0, "Remove every mob.", cmdKill, nullptr);
 CMD(kHeal,     "heal",     "", 0, 0, "Fill your health.", cmdHeal, nullptr);

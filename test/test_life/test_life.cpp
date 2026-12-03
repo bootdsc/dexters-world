@@ -631,7 +631,7 @@ static void test_time_teleport_and_mobs_take_any_input(void) {
                              { 0.0f, 0.0f }, { 48.5f, 48.5f }, { 95.9f, 3.0f } };
   for (const auto& c : cases) {
     if (teleport(s, c[0], c[1])) {
-      TEST_ASSERT_FALSE(world::isBorder((int)s.cam.px, (int)s.cam.py));
+      TEST_ASSERT_FALSE(world::isBedrock((int)s.cam.px, (int)s.cam.py));
       TEST_ASSERT_TRUE(world::fits(s.feetZ, s.cam.px, s.cam.py, PLAYER_RADIUS));
       TEST_ASSERT_FALSE(world::solidAt((int)s.cam.px, (int)s.cam.py, s.feetZ));
     }
@@ -649,7 +649,7 @@ static void test_time_teleport_and_mobs_take_any_input(void) {
   for (int i = 0; i < MAX_MOBS; ++i)
     if (s.mobs[i].alive) {
       TEST_ASSERT_EQUAL_UINT8(MOB_SKELETON, s.mobs[i].kind);
-      TEST_ASSERT_FALSE(world::isBorder((int)s.mobs[i].x, (int)s.mobs[i].y));
+      TEST_ASSERT_FALSE(world::isBedrock((int)s.mobs[i].x, (int)s.mobs[i].y));
     }
   TEST_ASSERT_EQUAL_INT(made, killMobs(s));
   TEST_ASSERT_EQUAL_INT(0, killMobs(s));

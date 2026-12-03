@@ -86,6 +86,72 @@ bool isHazard(uint8_t b);
 constexpr int W = 96;
 constexpr int H = 96;
 
+// The world is a torus: walk off the east edge and you come in from the west,
+// and the same north to south. There is no wall. Every cell read and write
+// wraps its coordinate, so callers may pass any int; anything that stores a
+// cell (the village, a frame, the block being mined) stores it wrapped.
+//
+// The fast path is one unsigned compare, which is all an in-range cell costs.
+// The divide only runs for a coordinate already off the map.
+inline int wrapX(int x) {
+  if ((unsigned)x < (unsigned)W) return x;
+  x %= W;
+  return x < 0 ? x + W : x;
+}
+inline int wrapY(int y) {
+  if ((unsigned)y < (unsigned)H) return y;
+  y %= H;
+  return y < 0 ? y + H : y;
+}
+// One cell step of a walker, s being -1 or +1: a compare, no divide.
+inline int stepX(int x, int s) {
+  x += s;
+  return x < 0 ? W - 1 : (x >= W ? 0 : x);
+}
+inline int stepY(int y, int s) {
+  y += s;
+  return y < 0 ? H - 1 : (y >= H ? 0 : y);
+}
+// A position in [0, W) and [0, H). Positions move a fraction of a cell a tick,
+// so the loop runs at most once; it is a loop only so a teleport is safe too.
+inline float wrapPX(float x) {
+  while (x < 0.0f) x += (float)W;
+  while (x >= (float)W) x -= (float)W;
+  return x;
+}
+inline float wrapPY(float y) {
+  while (y < 0.0f) y += (float)H;
+  while (y >= (float)H) y -= (float)H;
+  return y;
+}
+// The shortest way from one position to another across the wrap: b - a,
+// brought into [-W/2, W/2]. Every distance or direction between two things
+// goes through these, so a mob one step across the seam is one step away.
+inline float deltaX(float a, float b) {
+  float d = b - a;
+  while (d >  0.5f * (float)W) d -= (float)W;
+  while (d < -0.5f * (float)W) d += (float)W;
+  return d;
+}
+inline float deltaY(float a, float b) {
+  float d = b - a;
+  while (d >  0.5f * (float)H) d -= (float)H;
+  while (d < -0.5f * (float)H) d += (float)H;
+  return d;
+}
+inline int deltaXi(int a, int b) {
+  int d = (b - a) % W;
+  if (d >  W / 2) d -= W;
+  if (d < -W / 2) d += W;
+  return d;
+}
+inline int deltaYi(int a, int b) {
+  int d = (b - a) % H;
+  if (d >  H / 2) d -= H;
+  if (d < -H / 2) d += H;
+  return d;
+}
+
 // Untouched ground sits at GROUND, not at zero, which is what makes digging
 // down possible: a column can lose blocks as well as gain them. Eight layers
 // below and twenty-four above, over a base plane of bedrock that cannot be dug
@@ -149,9 +215,8 @@ const BlockInfo& info(uint8_t b);
 typedef void (*GenProgress)(int percent, void* ctx);
 void generate(uint32_t seed, GenProgress progress = nullptr, void* ctx = nullptr);
 
-// Out-of-bounds reads report a full-height bedrock wall rather than failing, so
-// neither the ray stepper nor the mob pathing needs a bounds check inside its
-// inner loop.
+// Any coordinate is valid: the world wraps (see wrapX), so neither the ray
+// stepper nor the mob pathing needs a bounds check inside its inner loop.
 uint8_t height(int x, int y);
 
 // Material of layer z (0 is the block resting on the base plane). Layers at or
@@ -161,7 +226,9 @@ uint8_t matAt(int x, int y, int z);
 // Material of the topmost block, or of the ground itself where height is 0.
 uint8_t topMat(int x, int y);
 
-bool    isBorder(int x, int y);
+// A column whose surface is bedrock: nothing is mined from it or built on it.
+// No such column exists in a fresh world; after destroyAll every column is one.
+bool    isBedrock(int x, int y);
 
 // Everything the renderer needs about one cell, fetched in a single call.
 // Asking separately — height, slab base, slab top, slab material, light — is
@@ -340,7 +407,7 @@ int explode(int cx, int cy, int radius);
 // nothing he owns may hurt him, even indirectly.
 int quenchLava(int cx, int cy, int radius);
 
-// Every block in the world gone, the border included. What is left is the
+// Every block in the world gone. What is left is the
 // one-high bedrock course, which the renderer draws as a flat grid while the
 // world is gone. Returns how many blocks it removed.
 int destroyAll();

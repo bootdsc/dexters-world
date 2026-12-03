@@ -1597,7 +1597,7 @@ static void test_torches_keep_the_ground_clear(void) {
   const int px = (int)s.cam.px, py = (int)s.cam.py;
   for (int y = py - 14; y <= py + 14; y += 5)
     for (int x = px - 14; x <= px + 14; x += 5)
-      if (!world::isBorder(x, y)) world::place(x, y, world::B_TORCH);
+      if (!world::isBedrock(x, y)) world::place(x, y, world::B_TORCH);
   TEST_ASSERT_TRUE(world::light(px, py) > 0);
 
   run(s, idle, DAY_TICKS + 1);
@@ -2145,7 +2145,7 @@ static void test_a_swing_at_nothing_still_swings(void) {
   uint8_t dm, db;
   for (int y = py - 10; y <= py + 10; ++y)
     for (int x = px - 10; x <= px + 10; ++x) {
-      if (world::isBorder(x, y)) continue;
+      if (world::isBedrock(x, y)) continue;
       while (world::height(x, y) > world::GROUND)
         world::mineTop(x, y, 100000, dm, db);
       while (world::height(x, y) < world::GROUND)

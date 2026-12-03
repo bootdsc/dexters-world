@@ -377,7 +377,7 @@ static uint32_t updateDrops(State& s) {
       // solid. An item that has hit a wall should stop against it, not slide
       // along inside it looking for a way through.
       const float nx = d.x + d.vx, ny = d.y + d.vy;
-      if (!world::solidAt((int)nx, (int)ny, (int)d.z)) { d.x = nx; d.y = ny; }
+      if (!world::solidAt((int)nx, (int)ny, (int)d.z)) { d.x = world::wrapPX(nx); d.y = world::wrapPY(ny); }
       else { d.vx = 0.0f; d.vy = 0.0f; }
 
       d.z += d.vz;
@@ -402,7 +402,7 @@ static uint32_t updateDrops(State& s) {
 
     if (d.arm) continue;
 
-    const float dx = d.x - s.cam.px, dy = d.y - s.cam.py;
+    const float dx = world::deltaX(s.cam.px, d.x), dy = world::deltaY(s.cam.py, d.y);
     const float dz = d.z - (s.cam.z - 0.6f);
     if (dx * dx + dy * dy + dz * dz > DROP_REACH * DROP_REACH) continue;
 
@@ -736,8 +736,8 @@ static void rebuildFlow(int sx, int sy, int sz) {
     static const int kDx[4] = { 1, -1, 0, 0 };
     static const int kDy[4] = { 0, 0, 1, -1 };
     for (int i = 0; i < 4; ++i) {
-      const int nx = x + kDx[i], ny = y + kDy[i];
-      if ((unsigned)nx >= (unsigned)world::W || (unsigned)ny >= (unsigned)world::H) continue;
+      // The world wraps, so the sweep does too.
+      const int nx = world::wrapX(x + kDx[i]), ny = world::wrapY(y + kDy[i]);
       const uint16_t n = (uint16_t)(ny * world::W + nx);
       if (g_flow[n] != FLOW_NONE) continue;
 
@@ -763,7 +763,7 @@ static void rebuildFlow(int sx, int sy, int sz) {
 }
 
 static inline uint8_t flowAt(int x, int y) {
-  if ((unsigned)x >= (unsigned)world::W || (unsigned)y >= (unsigned)world::H) return 0xFF;
+  x = world::wrapX(x); y = world::wrapY(y);
   return flowDist(g_flow[y * world::W + x]);
 }
 
@@ -774,8 +774,7 @@ static inline uint8_t flowAt(int x, int y) {
 static int s_flowAge = 0;
 
 static inline uint8_t flowZAt(int x, int y) {
-  if ((unsigned)x >= (unsigned)world::W || (unsigned)y >= (unsigned)world::H)
-    return world::NO_SURFACE;
+  x = world::wrapX(x); y = world::wrapY(y);
   const uint16_t v = g_flow[y * world::W + x];
   return v == FLOW_NONE ? world::NO_SURFACE : flowSurf(v);
 }
@@ -791,7 +790,7 @@ static inline uint32_t nextRand(State& s) {
 // cannot shoot over a one-block lip it is standing behind, nor through a
 // six-block outcrop it happens to be level with.
 static bool lineOfSight(float x0, float y0, float z0, float x1, float y1, float z1) {
-  const float dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
+  const float dx = world::deltaX(x0, x1), dy = world::deltaY(y0, y1), dz = z1 - z0;
   const int steps = (int)(sqrtf(dx * dx + dy * dy) * 4.0f) + 1;
   for (int i = 1; i < steps; ++i) {
     const float t = (float)i / (float)steps;
@@ -848,8 +847,8 @@ constexpr int UNWEDGE_REACH = 3;
 //
 // Returns false only when the body is wedged and no open space was found
 // within UNWEDGE_REACH; the caller decides what that means for its body.
-static bool slide(float& px, float& py, float vx, float vy, float r, int fromH,
-                  float airZ = -1.0f) {
+static bool slideRaw(float& px, float& py, float vx, float vy, float r, int fromH,
+                     float airZ) {
   // Already overlapping something it should not be. This happens when the
   // ground under a body changes — it walks up a step and the cell beyond is
   // suddenly two higher, or a creeper drops the floor out from under it — and
@@ -885,6 +884,14 @@ static bool slide(float& px, float& py, float vx, float vy, float r, int fromH,
   if (vx != 0.0f && roomFor(fromH, airZ, px + vx, py, r)) px += vx;
   if (vy != 0.0f && roomFor(fromH, airZ, px, py + vy, r)) py += vy;
   return true;
+}
+
+// The world wraps, so every body that slides comes back into [0, W) x [0, H).
+static bool slide(float& px, float& py, float vx, float vy, float r, int fromH,
+                  float airZ = -1.0f) {
+  const bool ok = slideRaw(px, py, vx, vy, r, fromH, airZ);
+  px = world::wrapPX(px); py = world::wrapPY(py);
+  return ok;
 }
 
 // True if any cell the body overlaps is solid at height z. The head tests
@@ -1044,7 +1051,7 @@ static bool spawnNightMob(State& s) {
   for (int tries = 0; tries < 64; ++tries) {
     const int x = (int)(nextRand(s) % (uint32_t)world::W);
     const int y = (int)(nextRand(s) % (uint32_t)world::H);
-    if (world::isBorder(x, y)) continue;
+    if (world::isBedrock(x, y)) continue;
     // Somewhere a body can actually stand. The siege path skips the flow-field
     // check, so without this it can drop a creeper into the gap under a bridge
     // too shallow to stand in.
@@ -1172,7 +1179,7 @@ static uint32_t detonate(State& s, Mob& m) {
   uint32_t ev = EV_EXPLODE;
   spark(s, SP_BLAST, m.x, m.y, (float)m.z + 0.6f, 0, 255);
   kick(s, 22);
-  const float dx = s.cam.px - m.x, dy = s.cam.py - m.y;
+  const float dx = world::deltaX(m.x, s.cam.px), dy = world::deltaY(m.y, s.cam.py);
   // Three-dimensional, so standing on top of a pillar is real cover from a
   // blast at its foot rather than merely looking like it.
   const float dzf = feetDz(s, m);
@@ -1217,7 +1224,7 @@ static uint32_t fireArrow(State& s, const Mob& m) {
   if (slot < 0) return 0;
 
   const float mz = (float)m.z + 1.0f;
-  float dx = s.cam.px - m.x, dy = s.cam.py - m.y, dz = s.cam.z - mz;
+  float dx = world::deltaX(m.x, s.cam.px), dy = world::deltaY(m.y, s.cam.py), dz = s.cam.z - mz;
   const float d = sqrtf(dx * dx + dy * dy + dz * dz);
   if (d < 0.001f) return 0;
   const float k = ARROW_SPEED / (float)TICK_HZ / d;
@@ -1241,9 +1248,9 @@ static uint32_t updateArrows(State& s) {
     if (!a.alive) continue;
     if (--a.life == 0) { a.alive = false; continue; }
 
-    a.x += a.vx; a.y += a.vy; a.z += a.vz;
+    a.x = world::wrapPX(a.x + a.vx); a.y = world::wrapPY(a.y + a.vy); a.z += a.vz;
 
-    const float dx = a.x - s.cam.px, dy = a.y - s.cam.py, dz = a.z - s.cam.z;
+    const float dx = world::deltaX(s.cam.px, a.x), dy = world::deltaY(s.cam.py, a.y), dz = a.z - s.cam.z;
     if (dx * dx + dy * dy + dz * dz < (PLAYER_RADIUS + 0.22f) * (PLAYER_RADIUS + 0.22f)) {
       a.alive = false;
       spark(s, SP_ARROW, a.x, a.y, a.z, 0, 140);
@@ -1285,7 +1292,7 @@ static void pickWander(State& s, Mob& m) {
     const int ty = (int)m.y + (int)(nextRand(s) % (uint32_t)span) - WANDER_RADIUS;
     if ((unsigned)tx >= (unsigned)world::W) continue;
     if ((unsigned)ty >= (unsigned)world::H) continue;
-    if (world::isBorder(tx, ty) || !world::standable(tx, ty)) continue;
+    if (world::isBedrock(tx, ty) || !world::standable(tx, ty)) continue;
     m.memX = (uint8_t)tx; m.memY = (uint8_t)ty;
     return;
   }
@@ -1296,7 +1303,7 @@ static uint32_t updateMob(State& s, int idx) {
   Mob& m = s.mobs[idx];
   uint32_t ev = 0;
   const MobInfo& mi = kMob[m.kind];
-  const float dx = s.cam.px - m.x, dy = s.cam.py - m.y;
+  const float dx = world::deltaX(m.x, s.cam.px), dy = world::deltaY(m.y, s.cam.py);
   const float dist = sqrtf(dx * dx + dy * dy);
   const float invD = (dist > 0.001f) ? 1.0f / dist : 0.0f;
 
@@ -1400,8 +1407,8 @@ static uint32_t updateMob(State& s, int idx) {
           m.memY = (uint8_t)s.cam.py;
         }
       } else if (m.state == MS_ALERT) {
-        const float ax = ((float)m.memX + 0.5f) - m.x;
-        const float ay = ((float)m.memY + 0.5f) - m.y;
+        const float ax = world::deltaX(m.x, ((float)m.memX + 0.5f));
+        const float ay = world::deltaY(m.y, ((float)m.memY + 0.5f));
         // Arrived where it thought you were, and you are not there. From here
         // it has nothing to go on, so it looks around instead of continuing to
         // walk at a player it cannot see -- which is the entire point.
@@ -1503,8 +1510,8 @@ static uint32_t updateMob(State& s, int idx) {
   float speed = mi.speed;
 
   if (m.state == MS_WANDER) {
-    const float tx = ((float)m.memX + 0.5f) - m.x;
-    const float ty = ((float)m.memY + 0.5f) - m.y;
+    const float tx = world::deltaX(m.x, ((float)m.memX + 0.5f));
+    const float ty = world::deltaY(m.y, ((float)m.memY + 0.5f));
     const float tl = sqrtf(tx * tx + ty * ty);
     if (tl > WANDER_ARRIVE) { wantX = tx / tl; wantY = ty / tl; }
     else m.repos = 0;                      // arrived: a fresh leg next tick
@@ -1614,11 +1621,11 @@ static uint32_t updateMob(State& s, int idx) {
   // How far it has actually walked, so its legs match its speed instead of a
   // timer. Kept on the mob rather than in the renderer because slots are
   // recycled, and a respawned mob would otherwise inherit a stale stride.
-  m.walk += sqrtf((m.x - wasX) * (m.x - wasX) + (m.y - wasY) * (m.y - wasY));
+  m.walk += sqrtf((world::deltaX(wasX, m.x)) * (world::deltaX(wasX, m.x)) + (world::deltaY(wasY, m.y)) * (world::deltaY(wasY, m.y)));
 
   // Which way it is facing, for the renderer to pick a view with.
   {
-    float tx = m.x - wasX, ty = m.y - wasY;
+    float tx = world::deltaX(wasX, m.x), ty = world::deltaY(wasY, m.y);
     // A committed blow, or a lit fuse, faces the player outright. Something
     // winding up at you is looking at you, and it is standing still besides, so
     // there is nothing else for the heading to follow.
@@ -1641,7 +1648,7 @@ static uint32_t updateMob(State& s, int idx) {
   }
 
   // Made no real headway: something is in the way that steering cannot see.
-  const float mx = m.x - wasX, my = m.y - wasY;
+  const float mx = world::deltaX(wasX, m.x), my = world::deltaY(wasY, m.y);
   if (mx * mx + my * my < (v * 0.3f) * (v * 0.3f)) m.flowHold = FLOW_HOLD;
 
   // A mob in a pocket the flow field cannot reach out of — behind a ridge it
@@ -1656,8 +1663,8 @@ static uint32_t updateMob(State& s, int idx) {
   //
   // Distance-gated, because a mob working at a wall the player has just sealed
   // themselves behind is doing exactly what it should be doing.
-  const float post = sqrtf((s.cam.px - m.x) * (s.cam.px - m.x)
-                         + (s.cam.py - m.y) * (s.cam.py - m.y));
+  const float post = sqrtf((world::deltaX(m.x, s.cam.px)) * (world::deltaX(m.x, s.cam.px))
+                         + (world::deltaY(m.y, s.cam.py)) * (world::deltaY(m.y, s.cam.py)));
   //
   // Only while it is actually trying to arrive. A wandering mob makes no
   // progress toward the player BY DESIGN, so counting its idleness would
@@ -1685,6 +1692,10 @@ static uint32_t updateMob(State& s, int idx) {
 static bool bodyOccupies(float bx, float by, int bz, float r,
                          int x, int y, int z, int tall = world::HEADROOM) {
   if (z < bz || z >= bz + tall) return false;
+  // The body measured into the cell's own frame, so a body at x 0.1 still
+  // overlaps cell 95 across the seam.
+  bx = (float)x + 0.5f + world::deltaX((float)x + 0.5f, bx);
+  by = (float)y + 0.5f + world::deltaY((float)y + 0.5f, by);
   // Nearest point of the cell to the body's centre, which is the cheap way to
   // ask "does this disc overlap this square" without a per-corner test.
   const float cx = bx < (float)x ? (float)x : (bx > (float)x + 1.0f ? (float)x + 1.0f : bx);
@@ -1726,7 +1737,7 @@ static uint32_t placeAgainstFace(State& s, uint8_t held) {
   const int tz = (int)s.aimZ + s.aimNZ;
 
   if (tz < 0 || tz >= world::MAX_H)      return EV_CANT_PLACE;
-  if (world::isBorder(tx, ty))           return EV_CANT_PLACE;
+  if (world::isBedrock(tx, ty))           return EV_CANT_PLACE;
   // Nothing gets built from mid-air. The body-volume test below is what stops
   // pillaring straight up out of a wave, and it measures from feetZ — which the
   // jump deliberately stops updating while the player is off the ground. At the
@@ -1786,7 +1797,7 @@ void stepHeld(State& s, int delta) {
 
 static uint32_t gunFire(State& s, uint8_t kind) {
   raycast::Hit hit;
-  if (!raycast::pick(s.cam, GUN_REACH, hit) || world::isBorder(hit.x, hit.y))
+  if (!raycast::pick(s.cam, GUN_REACH, hit) || world::isBedrock(hit.x, hit.y))
     return 0;
   // The beam ends on the face it struck.
   s.beamKind  = kind;
@@ -1797,7 +1808,7 @@ static uint32_t gunFire(State& s, uint8_t kind) {
 
   if (kind == SI_CREATOR) {
     const int tx = hit.x + hit.nx, ty = hit.y + hit.ny, tz = hit.z + hit.nz;
-    if (tz < 0 || tz >= world::MAX_H || world::isBorder(tx, ty)) return EV_CANT_PLACE;
+    if (tz < 0 || tz >= world::MAX_H || world::isBedrock(tx, ty)) return EV_CANT_PLACE;
     if (cellTaken(s, tx, ty, tz)) return EV_CANT_PLACE;
     switch (world::place(tx, ty, tz, s.gunMat)) {
       case world::PLACE_OK:      break;
@@ -1856,7 +1867,7 @@ static uint32_t playerAct(State& s) {
     for (int i = 0; i < MAX_MOBS; ++i) {
       Mob& m = s.mobs[i];
       if (!m.alive) continue;
-      const float dx = m.x - s.cam.px, dy = m.y - s.cam.py;
+      const float dx = world::deltaX(s.cam.px, m.x), dy = world::deltaY(s.cam.py, m.y);
       const float flat = sqrtf(dx * dx + dy * dy);
       // Same rule in both directions: if a mob cannot reach up a cliff to hit
       // the player, the player cannot reach down one to hit it either.
@@ -1895,7 +1906,7 @@ static uint32_t playerAct(State& s) {
       // you can see — the mob keeps standing exactly where it was and combat
       // is just two health bars ticking down. Knockback also buys the player a
       // moment, which is what makes backing out of a crowd possible at all.
-      const float kx = m.x - s.cam.px, ky = m.y - s.cam.py;
+      const float kx = world::deltaX(s.cam.px, m.x), ky = world::deltaY(s.cam.py, m.y);
       const float kl = sqrtf(kx * kx + ky * ky);
       if (kl > 0.001f) {
         slide(m.x, m.y, kx / kl * KNOCKBACK, ky / kl * KNOCKBACK,
@@ -2253,7 +2264,7 @@ uint32_t tick(State& s, const Input& in) {
   // -- what the crosshair is on
   raycast::Hit hit;
   const bool got = raycast::pick(s.cam, reach(), hit);
-  if (got && !world::isBorder(hit.x, hit.y)) {
+  if (got && !world::isBedrock(hit.x, hit.y)) {
     if (s.aimValid && (hit.x != s.aimX || hit.y != s.aimY || hit.z != s.aimZ))
       world::resetDamage(s.aimX, s.aimY, s.aimZ);
     s.aimValid = true;
@@ -2488,7 +2499,7 @@ uint32_t tick(State& s, const Input& in) {
     if (m.kind == MOB_CREEPER) continue;
     // Only within earshot. A moan from a mob on the far side of the map is a
     // sound with no information in it.
-    const float dx = m.x - s.cam.px, dy = m.y - s.cam.py;
+    const float dx = world::deltaX(s.cam.px, m.x), dy = world::deltaY(s.cam.py, m.y);
     if (dx * dx + dy * dy > 18.0f * 18.0f) continue;
     s.sfxIdleKind = m.kind;
     ev |= EV_MOB_IDLE;

@@ -118,6 +118,27 @@ G40 G14 G39 G5 left, 5VIN GND 5VOUT G8 G9 G13 G15 right; the panel uses G3 G4
 G5 G13 G14 G39 G40. Next: where the CTP_SDA and CTP_SCL wires land. The ADV
 runs touchfind until the game is flashed back.
 
+## Finish line (the owner, 2026-12-03 02:36)
+
+Two versions only: the ADV build and the browser build, the browser one
+deployed to a GitHub Pages site (he said "git io page") and played live.
+The world stays blocks; objects, people and mobs keep the upgraded art.
+Pushing and going public each need his yes; open before that: keep the
+nephew's wording that names another game on a public page, and confirm
+GitHub Pages over GitLab.
+
+## Round world and sky (2026-12-03, version 3)
+
+The 96x96 map wraps on both axes with no border wall (world.h wrapX/Y,
+stepX/Y, deltaX/Y); terrain is seamless across the wrap; tp takes 0 to 95.
+sky.cpp maps sky features by true slope, so they show when looking up:
+720 stars at night (a third low, the rest up to full look-up), 22 block
+clouds by day (half low, half high). Shift run is a toggle (402d72b).
+Goldens re-recorded 2026-12-03 after a DW_DUMP look; native 322 of 322,
+native-render 37 of 37. ADV flash of this build waits: COM31 was absent
+at 02:4x (no USB serial ports on the PC at all). WORKLIST item 25 holds his
+ADV key map complaint (E up, S down, space beside the right arrow).
+
 ## Work order
 
 docs/WORKLIST.md: speed on the board, the browser version, the nephew's
