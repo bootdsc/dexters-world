@@ -26,7 +26,11 @@ that day began on the title screen. tools/read-telemetry.py sets DTR and RTS
 low before opening and leaves the board running. An RTS pulse resets the ADV,
 and so does opening COM31 with pyserial's default lines (both asserted): on
 2026-12-02 22:xx a boot check did both, and the owner saw his running game
-drop to a flickering blank screen.
+drop to a flickering blank screen. Its reopen loop retried every 50 ms with
+the lines raised while the port came back, which reset the chip over and over:
+the screen boot looped until a power cycle. platformio.ini now holds DTR and
+RTS low for pio device monitor; after a flash the only listener used is
+tools/read-telemetry.py, and the boot is read from the first play telemetry.
 
 Version 3 merged and committed (5876cd4, 2026-12-02 22:xx; local, not
 pushed). Checks at the commit: native 321 of 321, native-render 37 of 37 (45
