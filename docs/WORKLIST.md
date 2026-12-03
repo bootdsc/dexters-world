@@ -270,3 +270,6 @@ Later (asked 2026-12-02 21:50, not in a version yet):
 25. ADV controls (asked 2026-12-03): E looks up and S looks down, which reads wrong, and the
     space key sits next to the right arrow on the ADV, so the layout is hard to use. Rework the
     ADV key map for the keyboard as it lies under the hands.
+    Done in code 2026-12-03, not flashed: R raises the view and D lowers it (R above D under
+    the index finger), S jumps under the left middle finger, SPACE still jumps for the right
+    thumb, E is free. W, A, Q, F, Z and Shift are unchanged.

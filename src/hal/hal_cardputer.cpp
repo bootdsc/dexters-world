@@ -144,11 +144,13 @@ static bool s_prevMinus = false, s_prevPlus = false;
 // all the moving and menu navigation, while the left hand rests on a four-key
 // square and does all the acting.
 //
-//     [W][E]     W mines, A builds. E and S look up and down, one finger
-//     [A][S]     apart, up above down.
+//     [Q][W][E][R]     W mines, A builds, Q drops. S jumps under the middle
+//        [A][S][D]     finger; R raises the view and D drops it, one above
+//                      the other under the index finger. E is free.
 //
-// SPACE jumps, the number row picks a slot, ENTER alone confirms. No key means
-// two things.
+// SPACE jumps too, for the right thumb. The number row picks a slot, ENTER
+// alone confirms. No key means two things. (Reworked 2026-12-03: E over S read
+// wrong, and SPACE sits beside the right arrow, so jumping took the moving hand.)
 static const Caps s_caps = {
   /*kTurn   */ "\x1B\x1A",   // left/right arrows, from the HUD font
   /*kMove   */ "\x18\x19",   // up/down
@@ -160,9 +162,9 @@ static const Caps s_caps = {
   /*kBack   */ "ESC",
   /*kCraft  */ "TAB",
   /*kDrop   */ "Q",
-  /*kLook   */ "E S",
+  /*kLook   */ "R D",
   /*kCentre */ "ENTER",
-  /*kJump   */ "SPACE",
+  /*kJump   */ "S",
   /*kFly    */ "F",
   /*kDown   */ "Z",
   /*kRun    */ "SHIFT",
@@ -386,11 +388,12 @@ void update() {
   b.build = held(kb, 'a');
   // Q throws the selected item on the floor, held.
   b.drop  = held(kb, 'q');
-  // Right column of the square: E over S. ENTER puts the view back at rest.
-  b.lookUp     = held(kb, 'e');
-  b.lookDown   = held(kb, 's');
+  // R raises the view, D lowers it, R above D. ENTER puts the view back at rest.
+  b.lookUp     = held(kb, 'r');
+  b.lookDown   = held(kb, 'd');
   b.lookCentre = st.enter;
-  b.jump  = held(kb, ' ');
+  // S jumps under the left hand; SPACE still does for the right thumb.
+  b.jump  = held(kb, 's') || held(kb, ' ');
   // Shift runs, F toggles flight, Z sinks while flying.
   b.run   = st.shift;
   b.fly   = held(kb, 'f');
