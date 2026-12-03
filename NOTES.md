@@ -22,10 +22,39 @@ relative or configurable, and the publish-repo checks run.
 
 First board numbers (2026-12-02): at the floor distance the world pass
 alone is 22 to 26 ms, so 24 fps holds only at distance 10. Both serial reads
-that day began on the title screen; whether opening COM31 restarts the board
-is not known.
+that day began on the title screen. tools/read-telemetry.py sets DTR and RTS
+low before opening and leaves the board running. An RTS pulse resets the ADV,
+and so does opening COM31 with pyserial's default lines (both asserted): on
+2026-12-02 22:xx a boot check did both, and the owner saw his running game
+drop to a flickering blank screen.
 
-Version 3 in progress (2026-12-02 21:2x, WORKLIST G items 8 to 14): four jobs
+Version 3 merged and committed (5876cd4, 2026-12-02 22:xx; local, not
+pushed). Checks at the commit: native 321 of 321, native-render 37 of 37 (45
+golden scenes re-recorded after each was checked by eye), dexter and
+dexter-dev build, web build, test_web, test_live, tools/press_pause_settings.mjs
+47 checks. dexter-dev flashed on COM31, hashes verified; after an RTS reset it
+printed its [mem] and [board] lines and title telemetry at 31 fps. The
+silence right after a flash is the title: a still screen sends no frames, so
+no telemetry until play starts. The R, U and T job reports were lost to a
+context compaction; what they did is in the code comments (governor.h,
+touch_ft6336.h, touch_layout.h, docs/UI_SPEC.md) and below.
+- Pause card: Resume, Mod menu (opens the console; replaces the CMD button,
+  the owner's version 3 answer), Settings (its own card), Back. In the
+  browser Your pictures and Your music sit above Back.
+- Board touch: FT6336U on Grove, polled, read only; probes for 1.5 s after
+  boot, then stops. Wiring: G2 SDA, G1 SCL, EXT G6 RST, GND; INT unwired.
+  Orientation is one block in touch_layout.h, set from the first taps once
+  wired ([tap] telemetry lines give raw and canvas points).
+- Governor v3: 12-frame mean, holds 48.5 to 51.5 ms, 3 frames over 60 ms
+  drop 2 cells; FLOOR 10, CEIL 40. Its curve on the board is not read yet.
+- Renderer: world pass cost cut, a sprite is no longer cut by its own floor
+  cell, the strike lifts hand and tool onto the hotbar's top, wood has its
+  top texture, 12x12 recipe art.
+- Not done: the browser touch pad still shows outside play and covers the
+  Controls card (it also drives menus on phones, so hiding it needs a menu
+  path first); build_unflags = -Os for the board env (proposed, unmeasured).
+
+Version 3 work log (2026-12-02 21:2x, WORKLIST G items 8 to 14): four jobs
 in per-job copies of this folder under D:\GLM\.dw3 (R renderer, U pause and
 Settings, W browser pictures and music, T board touch; base is the starting
 point for three-way merges). Shared hooks written first in this folder:
@@ -75,8 +104,8 @@ dw_test_wall builds a stone wall three cells ahead. Unverified on iOS Safari:
 the keyboard rising after a lift, the chooser from the frame loop, music
 starting from the input's change event.
 
-Touch on the board does nothing (2026-12-02): board touch is not built, and the
-CTP lines are unwired. Item 1 of the running list, docs/WORKLIST.md section G.
+Touch on the board (2026-12-02): built in version 3, waits on the CTP lines
+being wired (above).
 
 ## Work order
 
