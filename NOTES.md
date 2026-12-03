@@ -140,6 +140,16 @@ dev work continues on the PC and in the browser build only; flash only on
 his word. WORKLIST item 25 holds his
 ADV key map complaint (E up, S down, space beside the right arrow).
 
+## Version 4 progress (2026-12-03, job 3)
+
+Merged: jobs A (16, 17), B (18, 19, 23), D (21). Mine: 22 trees fall
+(game_fell.inl), 25 ADV keys (R up, D down, S jump), HUD text black ring
+(88f71dd), 24 climate kingdoms (c696083: world_window.inl bigKingdom, zones
+of about 128 cells, KD_* in world.h, chat toast on entry, scenes
+kingdom-*). Job C (20, shop room) in worktree agent-a9a7e579f31bc406f on
+v4-jobC-shoproom, merge pending. golden_apply.py now takes any scene count
+and writes LF. All in code only, nothing flashed.
+
 ## Work order
 
 docs/WORKLIST.md: speed on the board, the browser version, the nephew's

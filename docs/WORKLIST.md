@@ -271,6 +271,12 @@ Later (asked 2026-12-02 21:50, not in a version yet):
 23. Outside a city, villages keep the village look; Neo Tokyo is the city.
 24. Climate kingdoms by location on the world: a lava kingdom, an ice kingdom, a cloud kingdom
     and others.
+    Done in code 2026-12-03, not flashed: Medium, Large and Globe worlds are cut into zones of
+    about 128 cells, and a zone may hold one round kingdom with a wobbly edge, never near the
+    spawn. Lava: bare stone, lava pools on the flats, snags and spires, nothing green. Ice: snow
+    to the peaks, low drifts, sparse pines. Cloud: snow banks floating at 11 to 15 above
+    ground. Giant Woods: flat floor, dense trees 3 taller. Crossing in says which kingdom in
+    the chat. Small has none. Four render scenes (kingdom-*) pin the look.
 25. ADV controls (asked 2026-12-03): E looks up and S looks down, which reads wrong, and the
     space key sits next to the right arrow on the ADV, so the layout is hard to use. Rework the
     ADV key map for the keyboard as it lies under the hands.
