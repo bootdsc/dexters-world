@@ -590,21 +590,24 @@ void Menu::draw(const char* footer) const {
   if (!items_) return;
   render::dim(0, 0, W, H, 96);
   const int n = count_;
-  const int body = 28 * n + 4 * (n - 1);
-  const int h = body + 84;
+  // Eight rows (the browser's Settings with the Minimap row) pitch at 29, not
+  // 32, and the card loses 8 rows of margin, or it would run off the panel.
+  const int pitch = n > 7 ? 29 : 32;
+  const int body = 28 * n + (pitch - 28) * (n - 1);
+  const int h = body + (n > 7 ? 76 : 84);
   const int top = even((H - h) / 2);
   // 288 wide (UI_SPEC 4.6): its own footer, "[up/down] move [Enter] choose",
   // is 262 px in font5x14 and ran out of the first draft's 232.
   card(96, top, 288, h, title_);
   for (int i = 0; i < n; ++i)
-    menuRow(108, top + 40 + 32 * i, 264, items_[i].label, i == index_, items_[i].value,
+    menuRow(108, top + (n > 7 ? 36 : 40) + pitch * i, 264, items_[i].label, i == index_, items_[i].value,
             items_[i].enabled);
   if (hints_) {
-    hints(240, top + 52 + body, hints_, hintN_, false);
+    hints(240, top + (n > 7 ? 46 : 52) + body, hints_, hintN_, false);
     return;
   }
   const Hint hh[] = { { hal::caps().kMove, "move" }, { okKey(), "choose" } };
-  hints(240, top + 52 + body, hh, 2, false);
+  hints(240, top + (n > 7 ? 46 : 52) + body, hh, 2, false);
 }
 
 // ---- the pause card and the Settings card ------------------------------------------
@@ -660,6 +663,7 @@ int settingsItems(const SettingsView& v, MenuItem* items, uint8_t* rows) {
   if (v.dist > 0) snprintf(dist, sizeof dist, "%d", v.dist);
   row("Draw distance", SR_DIST, v.dist > 0 ? dist : "Auto");
   row("Turn speed", SR_TURN, kTurn[turnStep(v.turn, 0, false)]);
+  row("Minimap", SR_MINIMAP, v.map ? "On" : "Off");
   if (v.showDiag && !v.files) row("Diagnostics", SR_DIAG, v.diag ? "On" : "Off");
   if (v.files) {
     snprintf(pics, sizeof pics, "%d", v.pictures);
@@ -674,7 +678,7 @@ int settingsItems(const SettingsView& v, MenuItem* items, uint8_t* rows) {
 const Hint* settingsHints(uint8_t row, int* n) {
   static Hint h[2];
   const bool value = row == SR_SOUND || row == SR_MUSIC || row == SR_DIST || row == SR_TURN ||
-                     row == SR_DIAG;
+                     row == SR_DIAG || row == SR_MINIMAP;
   h[0] = Hint{ hal::caps().kMove, "move" };
   h[1] = value ? Hint{ hal::caps().kTurn, "change" } : Hint{ okKey(), "choose" };
   *n = 2;
@@ -705,6 +709,7 @@ SettingAct settingsPress(SettingsView& v, uint8_t row, int step, bool confirm) {
       if (!v.showDiag) return SA_NONE;
       v.diag = !v.diag;
       return SA_CHANGED;
+    case SR_MINIMAP: v.map = !v.map; return SA_CHANGED;
     case SR_PICTURES:
       return confirm ? SA_PICK_PICTURES : SA_NONE;
     case SR_OWN_MUSIC:
@@ -852,6 +857,7 @@ void recipeBook(const game::State& s, int sel, const char* footer) {
 // ---- shop -------------------------------------------------------------------------
 
 void shopCell(int i, int& x, int& y) {
+  i %= SHOP_PAGE;
   const int row = i / SHOP_TOP, col = i % SHOP_TOP;
   x = 24 + 88 * col;
   y = SHOP_Y + 84 * row;
@@ -912,8 +918,16 @@ void shopCard(const game::State& s, int sel, const char* footer) {
   const int pw = render::textWidth(buf);
   rightText(456, 10, buf, TEXT_HI, true);
   coin(456 - pw - 16, 11);
+  // The page, when there is more than one: "Page 1 of 3" by the title.
+  const int pages = (game::SHOP_N + SHOP_PAGE - 1) / SHOP_PAGE;
+  const int page = sel >= 0 && sel < game::SHOP_N ? sel / SHOP_PAGE : 0;
+  if (pages > 1) {
+    snprintf(buf, sizeof buf, "Page %d of %d", page + 1, pages);
+    render::textShadow(24 + render::textWidth("Shop") + 16, 10, buf, GRAY_LT);
+  }
 
-  for (int i = 0; i < game::SHOP_N; ++i) {
+  const int end = (page + 1) * SHOP_PAGE < game::SHOP_N ? (page + 1) * SHOP_PAGE : game::SHOP_N;
+  for (int i = page * SHOP_PAGE; i < end; ++i) {
     const uint8_t kind = game::shopKind(i);
     const game::BuyResult br = game::buyCheck(s, kind);
     const bool owned = br == game::BUY_TAKEN || br == game::BUY_ON_BAR;

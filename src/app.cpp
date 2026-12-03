@@ -200,6 +200,7 @@ ui::SettingsView settingsView() {
   v.turn     = s_turn;
   v.showDiag = DEV_BUILD;
   v.diag     = ui::diagnostics();
+  v.map      = ui::minimap();
   v.files    = hal::canPickFiles();
   v.pictures = hal::pictureCount();
   v.tracks   = hal::musicCount();
@@ -267,6 +268,10 @@ void settingsInput(const hal::Buttons& b, bool confirm, bool cancel) {
         s_turn = v.turn;
         s_prefs.putInt("turn", s_turn);
         applyTurn();
+      }
+      if (v.map != was.map) {
+        ui::setMinimap(v.map);
+        s_prefs.putBool("map", v.map);
       }
       if (v.diag != was.diag) {
         ui::setDiagnostics(v.diag);
@@ -479,19 +484,22 @@ void screenShop(bool confirm, bool cancel) {
   ui::shopRoom();
   ui::shopCard(g.game, g.shopSel, nullptr);
   if (g.lockout) return;
-  const int top = ui::SHOP_TOP, n = game::SHOP_N, low = n - top;
-  const bool upper = g.shopSel < top;
-  const int col = upper ? g.shopSel : g.shopSel - top;
+  // Rows of five, two to a page (ui::SHOP_PAGE). Left and right walk a row
+  // and wrap in it; up and down change row, through the pages and round.
+  const int top = ui::SHOP_TOP, n = game::SHOP_N;
+  const int rows = (n + top - 1) / top;
+  const int row = g.shopSel / top, col = g.shopSel % top;
   if (b.navLeft || b.navRight) {
-    const int across = upper ? top : low;
+    const int across = (row + 1) * top <= n ? top : n - row * top;
     const int c = (col + (b.navLeft ? across - 1 : 1)) % across;
-    g.shopSel = upper ? c : top + c;
+    g.shopSel = row * top + c;
     sfx::play(sfx::kMenuMove);
   }
   if (b.navUp || b.navDown) {
-    // The same place on the other row, or its last item if it is shorter.
-    if (upper) g.shopSel = top + (col < low ? col : low - 1);
-    else       g.shopSel = col;
+    // The same place on the next row, or its last item if it is shorter.
+    const int r = (row + (b.navUp ? rows - 1 : 1)) % rows;
+    const int across = (r + 1) * top <= n ? top : n - r * top;
+    g.shopSel = r * top + (col < across ? col : across - 1);
     sfx::play(sfx::kMenuMove);
   }
   if (cancel) {
@@ -767,6 +775,7 @@ void begin() {
   sfx::setEnabled(s_sound);
   ui::setDiagnostics(DEV_BUILD && s_prefs.getBool("diag", false));
   s_diagSaved = ui::diagnostics();
+  ui::setMinimap(s_prefs.getBool("map", false));
 
   // The rest of Settings: the day tune, a fixed draw distance (0 is Auto, the
   // governor) and the turn speed step, as a factor on the turn tune's default.

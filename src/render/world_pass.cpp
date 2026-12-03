@@ -271,10 +271,14 @@ drawFloorSpan(uint16_t* p, const raycast::Span& s, const SpanShade& sh,
 // AND its strength in cells and rungs: sixteenths of a cell against a
 // threshold of forty is two and a half cells either way. This is the span's
 // fog position; torch light comes off it for the light (spanLight).
+// The Glow juice widens it to seven cells (setPlayerGlow).
+static int s_glowQ = 40;
+void setPlayerGlow(bool on) { s_glowQ = on ? 112 : 40; }
+
 static inline int spanQ(const raycast::Span& s) {
   int q = (int)(((int32_t)s.distQ8 * s_rungMul) >> 16) + Q_LIT;
-  const int glow = (int)(s.distQ8 >> 4) - 40;
-  if (glow < 0) q += glow;                          // -40..0, strongest underfoot
+  const int glow = (int)(s.distQ8 >> 4) - s_glowQ;
+  if (glow < 0) q += glow;                          // -s_glowQ..0, strongest underfoot
   return q < 0 ? 0 : q;
 }
 

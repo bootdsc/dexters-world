@@ -83,8 +83,8 @@ static const uint64_t kGolden[] = {
   0x7992220FCA1614E7ull,  // hud-chat
   0x4C539C95ECD68897ull,  // hud-toast
   0x1CAE3926D8F52053ull,  // hud-diag
-  0xF23D3BDBF494FE13ull,  // hud-quest
-  0x33186ABFC3AB116Full,  // hud-compass
+  0xA46FD1DE29887703ull,  // hud-quest
+  0x93561915C00ADE6Full,  // hud-compass
   0xA138494C24832B93ull,  // hud-console
   0xC236017AABB1ED4Full,  // console
   0x15E92E38A8D289CFull,  // console-new
@@ -98,14 +98,14 @@ static const uint64_t kGolden[] = {
   0x03171ABF8867B697ull,  // held-eraser
   0xF592BC6A53D2DE53ull,  // held-bread
   0x9928DAD1FA141B57ull,  // held-xlpick
-  0xED6601532B73B45Bull,  // settings-sound
-  0x74C30764F968D7C3ull,  // settings-music
-  0x47F307D618AEFBB7ull,  // settings-dist
-  0xBC1D6935ADF47B43ull,  // settings-turn
-  0x1EFA05B846810883ull,  // settings-diag
-  0xE613608333DDC907ull,  // settings-back
-  0x8D7A4CEAE714A2D3ull,  // settings-pictures
-  0x31F6F923F745AF3Bull,  // settings-own-music
+  0xD87B8DA1BD0C67E7ull,  // settings-sound
+  0x7C7FF31EF672900Full,  // settings-music
+  0x25C4086B565E9DF3ull,  // settings-dist
+  0xB5DE69FD475E758Full,  // settings-turn
+  0xFD431FF6F9EA074Full,  // settings-diag
+  0xEE9E3C4B5EA6D543ull,  // settings-back
+  0x30BC1CCEFB1D9C63ull,  // settings-pictures
+  0xC6E90D928A640DABull,  // settings-own-music
   0xD5A1E6D449FD96D3ull,  // controls-touch
 };
 constexpr int GOLDEN_N = (int)(sizeof(kGolden) / sizeof(kGolden[0]));

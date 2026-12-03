@@ -82,7 +82,7 @@ constexpr uint8_t TOOL_BASE  = 100;   // ..107, see toolId below
 // nothing to select -- it is spent the instant it is walked over. That is what
 // lets a health drop exist without the hotbar having to grow a concept, and it
 // is why the band is named rather than the one id being a bare constant.
-constexpr uint8_t PICKUP_BASE = 150;   // ..199
+constexpr uint8_t PICKUP_BASE = 170;   // ..199 (150 until v4 job D grew the specials)
 constexpr uint8_t ITEM_HEART  = PICKUP_BASE + 0;
 // What a creeper leaves if it is cut down before its fuse catches. The same two
 // hearts the PATCH recipe gives, deliberately: patching is a daytime errand
@@ -97,7 +97,7 @@ constexpr bool isPickup(uint8_t it) { return it >= PICKUP_BASE && it < 200; }
 // count, like a material, but never placed: the build key uses one instead.
 // The count lives in State::goods[], and the same rule holds as for inv[]:
 // goods[g] is non-zero exactly when one slot holds the good.
-constexpr uint8_t GOOD_BASE = 140;   // ..149
+constexpr uint8_t GOOD_BASE = 160;   // ..169 (140 until v4 job D grew the specials)
 enum Good : uint8_t {
   GD_APPLE,     // drops from leaves now and then; eaten, it heals APPLE_HEAL
   GD_BREAD,     // a quest reward; heals BREAD_HEAL
@@ -105,10 +105,10 @@ enum Good : uint8_t {
   GD_COMPASS,   // a quest reward: while carried the HUD can point home
   GD_COUNT
 };
-constexpr uint8_t ITEM_APPLE   = GOOD_BASE + GD_APPLE;     // 140
-constexpr uint8_t ITEM_BREAD   = GOOD_BASE + GD_BREAD;     // 141
-constexpr uint8_t ITEM_BED     = GOOD_BASE + GD_BED;       // 142
-constexpr uint8_t ITEM_COMPASS = GOOD_BASE + GD_COMPASS;   // 143
+constexpr uint8_t ITEM_APPLE   = GOOD_BASE + GD_APPLE;     // 160
+constexpr uint8_t ITEM_BREAD   = GOOD_BASE + GD_BREAD;     // 161
+constexpr uint8_t ITEM_BED     = GOOD_BASE + GD_BED;       // 162
+constexpr uint8_t ITEM_COMPASS = GOOD_BASE + GD_COMPASS;   // 163
 constexpr bool isGood(uint8_t it) { return it >= GOOD_BASE && it < GOOD_BASE + GD_COUNT; }
 constexpr uint8_t goodKind(uint8_t it) { return (uint8_t)(it - GOOD_BASE); }
 constexpr int16_t APPLE_HEAL = 2;
@@ -137,10 +137,33 @@ enum Special : uint8_t {
                       // are picked (grantFrame)
   SI_CREATOR,         // the creation gun: places gunMat at range, free
   SI_ERASER,          // the eraser gun: removes blocks at range, no drops
+  // v4 toys (DESIGN-v4 section 6, game_juice.inl). Sold in the shop after the
+  // world ender; none of them hurts anything.
+  SI_JUICE_SPEED,     // juice bottles: a timed effect each (JUICE_TICKS)
+  SI_JUICE_JUMP,
+  SI_JUICE_GLOW,
+  SI_JUICE_BIG,
+  SI_JUICE_TINY,
+  SI_JUICE_BOUNCY,    // poured on a block: that block bounces the player
+  SI_PLUNGER,         // grappling plunger: pulls the player to the block hit
+  SI_BUBBLE_WAND,     // slow bubble: pushes a mob away, lifts the player
+  SI_BALL_CANNON,     // rubber ball: bounces, shoves mobs and the player
+  SI_WAYSTONE,        // place, light, then warp between lit ones
+  SI_MAP_COMPASS,     // points at a picked place: home, mark, bed, portal
+  SI_HAT_BOX,         // wear a hat; more hats come with milestones
+  SI_PET_ROCK,        // a rock with eyes that follows the player
   SI_COUNT
 };
+static_assert(SPECIAL_BASE + SI_COUNT <= GOOD_BASE, "specials run into goods");
 // The shop's range: everything from the spawner to the world ender.
 constexpr int SI_SOLD_END = SI_WORLD_ENDER + 1;
+// What the shop sells: the first shelf (SI_XL_PICK..SI_WORLD_ENDER) and the
+// v4 toys (SI_JUICE_SPEED..). SI_SOLD_END stays the end of the first shelf.
+constexpr bool isSold(int kind) {
+  return (kind >= SI_XL_PICK && kind < SI_SOLD_END) ||
+         (kind >= SI_JUICE_SPEED && kind < SI_COUNT);
+}
+constexpr bool isJuice(int kind) { return kind >= SI_JUICE_SPEED && kind <= SI_JUICE_BOUNCY; }
 constexpr uint8_t specialId(uint8_t kind) { return (uint8_t)(SPECIAL_BASE + kind); }
 constexpr bool isSpecial(uint8_t it) {
   return it >= SPECIAL_BASE && it < SPECIAL_BASE + SI_COUNT;
@@ -440,7 +463,8 @@ struct Blast {
 // Something thrown or fired by a shop item, on its way to a blast.
 enum ShotKind : uint8_t { SH_TNT, SH_BEAM, SH_DYNAMITE, SH_METEOR };
 // What SP_TRAIL's mat means: the colour family of the trail.
-enum TrailLook : uint8_t { TR_FIRE, TR_BEAM, TR_HOOK, TR_HOLE };
+enum TrailLook : uint8_t { TR_FIRE, TR_BEAM, TR_HOOK, TR_HOLE,
+                           TR_BUBBLE, TR_BALL, TR_SPARKLE };   // the v4 toys
 constexpr int MAX_SHOTS = 16;
 struct Shot {
   float    x = 0, y = 0, z = 0;
@@ -622,6 +646,27 @@ constexpr float VILLAGER_R = 0.28f;
 // Characters in a line. "NAME: " in front of it and the whole thing still fits
 // the 240-pixel view in the 6-pixel font, with a margin each side.
 constexpr int CHAT_MAX = 32;
+
+// ---- v4 toys (game_juice.inl) -------------------------------------------------
+
+constexpr int JUICE_N = 6;                       // SI_JUICE_SPEED..SI_JUICE_BOUNCY
+constexpr uint16_t JUICE_TICKS = 30 * TICK_HZ;   // one drink lasts half a minute
+constexpr int BOUNCY_N = 16;                     // bouncy blocks at once
+constexpr int TOY_N = 8;                         // bubbles and balls in flight
+constexpr int WAY_N = 8;                         // waystones in the world
+constexpr int HAT_N = 6;                         // none, then five hats
+enum ToyKind : uint8_t { TOY_BUBBLE, TOY_BALL };
+enum CompassTarget : uint8_t { CT_HOME, CT_MARK, CT_BED, CT_PORTAL, CT_COUNT };
+enum GunMode : uint8_t { GM_SINGLE, GM_LINE, GM_WALL, GM_COUNT };
+
+struct Bouncy { int16_t x = 0, y = 0; uint8_t z = 0; bool on = false; };
+struct Toy {
+  float    x = 0, y = 0, z = 0, vx = 0, vy = 0, vz = 0;
+  uint16_t life = 0;           // ticks left; 0 is gone
+  uint8_t  kind = 0;           // ToyKind
+  uint8_t  bounces = 0;
+};
+struct Waystone { int16_t x = 0, y = 0; uint8_t z = 0; bool on = false, lit = false; };
 
 struct Villager {
   float    x, y;
@@ -882,6 +927,26 @@ struct State {
 
   // ---- the console ----
   bool     god = false;        // no damage of any kind while set
+
+  // ---- v4 toys (game_juice.inl) ----
+  uint16_t juiceT[JUICE_N] = {0};   // ticks left per juice, SI_JUICE_SPEED..
+  float    eyeExtra = 0.0f;    // Big and Tiny: added to the eye height
+  float    bodyR = 0.26f;      // the player's radius now (PLAYER_RADIUS at rest)
+  Bouncy   bouncy[BOUNCY_N];   // blocks poured with Bouncy juice
+  uint8_t  bouncyNext = 0;     // the slot the next pour takes when full
+  Toy      toys[TOY_N];        // bubbles and balls in flight
+  bool     grappling = false;  // the plunger is pulling
+  float    gX = 0.0f, gY = 0.0f, gZ = 0.0f;   // ...toward here (feet)
+  uint16_t gTicks = 0;         // ...for at most this long
+  uint8_t  gStuck = 0;         // ...ticks it has not moved
+  Waystone ways[WAY_N];
+  uint8_t  compassTarget = 0;  // a CompassTarget, for the map compass
+  bool     markOn = false;     // a picked place to point at
+  int16_t  markX = 0, markY = 0;
+  uint8_t  hat = 0;            // the hat worn, 0 for none (see HAT_N)
+  bool     petOut = false;     // the pet rock is out and following
+  float    petX = 0.0f, petY = 0.0f, petZ = 0.0f, petWalk = 0.0f;
+  uint8_t  gunMode = 0;        // creation gun: GM_SINGLE, GM_LINE, GM_WALL
 };
 
 // Fresh run: generates the world, places the player, resets every counter.
@@ -975,8 +1040,11 @@ uint32_t score(const State& s);
 const SpecialInfo& specialInfo(uint8_t kind);
 
 // The shop sells everything but the spawner, in price order. Two shelves.
-constexpr int SHOP_N = SI_SOLD_END - 1;
-inline uint8_t shopKind(int i) { return (uint8_t)(SI_XL_PICK + i); }
+constexpr int SHOP_FIRST = SI_SOLD_END - SI_XL_PICK;   // the first shelf, 9
+constexpr int SHOP_N = SHOP_FIRST + (SI_COUNT - SI_JUICE_SPEED);
+inline uint8_t shopKind(int i) {
+  return (uint8_t)(i < SHOP_FIRST ? SI_XL_PICK + i : SI_JUICE_SPEED + (i - SHOP_FIRST));
+}
 
 enum BuyResult : uint8_t {
   BUY_OK,        // paid for and on the bar
@@ -1021,7 +1089,29 @@ const char* questText(const State& s);
 // for a tool or a shop item on the bar, 0 otherwise.
 uint16_t itemCount(const State& s, uint8_t item);
 // True while a compass is carried: the HUD may then point home.
-inline bool hasCompass(const State& s) { return s.goods[GD_COMPASS] > 0; }
+// The map compass from the shop counts too, and picks what it points at.
+inline bool hasCompass(const State& s) {
+  return s.goods[GD_COMPASS] > 0 || onBar(s, SI_MAP_COMPASS);
+}
+// What the compass points at now: a CompassTarget name ("Home", "Mark"...).
+const char* compassTargetName(const State& s);
+// The place the compass points at, in cells (the village yard by default).
+void compassPoint(const State& s, float& x, float& y);
+
+// ---- v4 toys (game_juice.inl) ---------------------------------------------------
+
+// Ticks left on one juice (kind SI_JUICE_SPEED..SI_JUICE_TINY), 0 when off.
+inline uint16_t juiceLeft(const State& s, uint8_t kind) {
+  return isJuice(kind) ? s.juiceT[kind - SI_JUICE_SPEED] : 0;
+}
+// A hat's name for the HUD, "" for none.
+const char* hatName(uint8_t hat);
+// How many hats are unlocked: one to start, one more per milestone, up to 5.
+int hatsUnlocked(const State& s);
+// True when (x, y, z) is a block poured with Bouncy juice.
+bool isBouncy(const State& s, int x, int y, int z);
+// Name of a creation gun mode ("Line"...).
+const char* gunModeName(uint8_t mode);
 // Bearing to the village yard (or to the start, with no village) relative to
 // where the player faces, in radians in (-pi, pi]. Positive is to the RIGHT:
 // turning right (Input::right) raises State::angle, and a positive bearing is

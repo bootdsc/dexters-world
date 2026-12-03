@@ -28,6 +28,7 @@ void draw(const game::State& s, bool hand, bool live) {
 
   render::setWorldGone(s.worldGone);
   render::shadeFor(game::daylight(s), cam.horizon);
+  render::setPlayerGlow(game::juiceLeft(s, game::SI_JUICE_GLOW) > 0);
   render::probeSprites(s, cam);
   render::drawWorld(cam,
                     s.aimValid ? s.aimX : -1,
@@ -37,6 +38,7 @@ void draw(const game::State& s, bool hand, bool live) {
   render::drawMobs(s, cam);
   render::drawDrops(s, cam);
   render::drawPortal(s, cam);
+  render::drawJuice(s, cam);
   render::drawParticles(cam);
   if (hand) {
     render::drawBeam(s, cam);

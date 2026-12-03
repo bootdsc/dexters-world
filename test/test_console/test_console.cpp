@@ -1130,6 +1130,25 @@ static void test_game_commands_need_a_game(void) {
   checkOk();
 }
 
+// The v4 toys by their typed names: each one lands on the bar.
+static void test_give_names_every_toy(void) {
+  static const char* const kNames[] = {
+    "speed_juice", "jump_juice", "glow_juice", "big_juice", "tiny_juice", "bouncy_juice",
+    "plunger", "bubble_wand", "ball_cannon", "waystone", "map_compass", "hat_box", "pet_rock",
+  };
+  TEST_ASSERT_EQUAL_INT(game::SI_COUNT - game::SI_JUICE_SPEED, (int)(sizeof kNames / sizeof kNames[0]));
+  for (int i = 0; i < (int)(sizeof kNames / sizeof kNames[0]); ++i) {
+    freshRun();
+    char line[40], want[48];
+    snprintf(line, sizeof line, "give %s", kNames[i]);
+    snprintf(want, sizeof want, "Gave 1 %s.", kNames[i]);
+    run(line);
+    TEST_ASSERT_EQUAL_STRING(want, lineBack(0));
+    TEST_ASSERT_TRUE(game::onBar(g_run, (uint8_t)(game::SI_JUICE_SPEED + i)));
+  }
+  checkOk();
+}
+
 static void test_give_puts_items_on_the_bar(void) {
   freshRun();
   const uint16_t before = g_run.inv[world::B_STONE];
@@ -1545,6 +1564,7 @@ int main(int, char**) {
   RUN_TEST(test_add_rejects_bad_entries_and_overflow);
   RUN_TEST(test_game_commands_need_a_game);
   RUN_TEST(test_give_puts_items_on_the_bar);
+  RUN_TEST(test_give_names_every_toy);
   RUN_TEST(test_give_and_spawn_complete_names_with_tab);
   RUN_TEST(test_time_sets_the_clock);
   RUN_TEST(test_tp_moves_the_player_onto_the_ground);

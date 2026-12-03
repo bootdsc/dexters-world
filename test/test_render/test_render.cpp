@@ -1620,26 +1620,27 @@ static void expectSettings(const ui::SettingsView& v, const char* const* labels,
 }
 static void test_settings_rows(void) {
   ui::SettingsView board;
-  static const char* const bl[] = { "Sound", "Music", "Draw distance", "Turn speed", "Back" };
-  static const char* const bv[] = { "On", "On", "Auto", "Normal", nullptr };
-  expectSettings(board, bl, bv, 5);
+  static const char* const bl[] = { "Sound", "Music", "Draw distance", "Turn speed",
+                                    "Minimap", "Back" };
+  static const char* const bv[] = { "On", "On", "Auto", "Normal", "Off", nullptr };
+  expectSettings(board, bl, bv, 6);
 
   ui::SettingsView dev = devView();
   dev.sound = false; dev.dist = 24; dev.turn = 0; dev.diag = true;
   static const char* const dl[] = { "Sound", "Music", "Draw distance", "Turn speed",
-                                    "Diagnostics", "Back" };
-  static const char* const dv[] = { "Off", "On", "24", "Slow", "On", nullptr };
-  expectSettings(dev, dl, dv, 6);
+                                    "Minimap", "Diagnostics", "Back" };
+  static const char* const dv[] = { "Off", "On", "24", "Slow", "Off", "On", nullptr };
+  expectSettings(dev, dl, dv, 7);
 
   ui::SettingsView web = webView();
   web.music = false; web.turn = 2;
   static const char* const wl[] = { "Sound", "Music", "Draw distance", "Turn speed",
-                                    "Your pictures", "Your music", "Back" };
-  static const char* const wv[] = { "On", "Off", "Auto", "Fast", "None", "Off", nullptr };
-  expectSettings(web, wl, wv, 7);
-  web.pictures = 3; web.tracks = 12;
-  static const char* const wv2[] = { "On", "Off", "Auto", "Fast", "3", "12", nullptr };
-  expectSettings(web, wl, wv2, 7);
+                                    "Minimap", "Your pictures", "Your music", "Back" };
+  static const char* const wv[] = { "On", "Off", "Auto", "Fast", "Off", "None", "Off", nullptr };
+  expectSettings(web, wl, wv, 8);
+  web.pictures = 3; web.tracks = 12; web.map = true;
+  static const char* const wv2[] = { "On", "Off", "Auto", "Fast", "On", "3", "12", nullptr };
+  expectSettings(web, wl, wv2, 8);
 }
 
 // Every Settings row pressed with OK, left and right (UI_SPEC 4.6a).
@@ -1704,6 +1705,15 @@ static void test_settings_press_every_row(void) {
   TEST_ASSERT_EQUAL_INT(ui::SA_MUSIC_OFF, settingsPress(web, ui::SR_OWN_MUSIC, 0, true));
   TEST_ASSERT_EQUAL_INT(ui::SA_MUSIC_OFF, settingsPress(web, ui::SR_OWN_MUSIC, -1, false));
 
+  // The minimap: off by default, every key flips it.
+  TEST_ASSERT_FALSE(v.map);
+  TEST_ASSERT_EQUAL_INT(ui::SA_CHANGED, settingsPress(v, ui::SR_MINIMAP, 0, true));
+  TEST_ASSERT_TRUE(v.map);
+  TEST_ASSERT_EQUAL_INT(ui::SA_CHANGED, settingsPress(v, ui::SR_MINIMAP, -1, false));
+  TEST_ASSERT_FALSE(v.map);
+  TEST_ASSERT_EQUAL_INT(ui::SA_CHANGED, settingsPress(v, ui::SR_MINIMAP, +1, false));
+  TEST_ASSERT_TRUE(v.map);
+
   TEST_ASSERT_EQUAL_INT(ui::SA_BACK, settingsPress(v, ui::SR_BACK, 0, true));
   TEST_ASSERT_EQUAL_INT(ui::SA_NONE, settingsPress(v, ui::SR_BACK, -1, false));
   TEST_ASSERT_EQUAL_INT(ui::SA_NONE, settingsPress(v, ui::SR_BACK, +1, false));
@@ -1717,7 +1727,8 @@ static uint64_t menuPicture(const ui::Menu& m) {
 }
 static void test_settings_hints_follow_the_row(void) {
   const hal::Caps& c = hal::caps();
-  for (uint8_t r : { ui::SR_SOUND, ui::SR_MUSIC, ui::SR_DIST, ui::SR_TURN, ui::SR_DIAG }) {
+  for (uint8_t r : { ui::SR_SOUND, ui::SR_MUSIC, ui::SR_DIST, ui::SR_TURN, ui::SR_DIAG,
+                     ui::SR_MINIMAP }) {
     int n = 0;
     const ui::Hint* h = ui::settingsHints(r, &n);
     TEST_ASSERT_EQUAL_INT(2, n);

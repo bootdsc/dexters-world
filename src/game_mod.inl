@@ -22,7 +22,7 @@ bool onBar(const State& s, uint8_t kind) {
 }
 
 BuyResult buyCheck(const State& s, uint8_t kind) {
-  if (kind == SI_SHOP || kind >= SI_SOLD_END) return BUY_NOT_SOLD;
+  if (!isSold(kind)) return BUY_NOT_SOLD;
   if (s.owned[kind]) return onBar(s, kind) ? BUY_ON_BAR : BUY_TAKEN;
   if (s.points < kSpecial[kind].price) return BUY_POOR;
   return BUY_OK;
@@ -370,7 +370,7 @@ static uint32_t modUse(State& s, uint8_t kind) {
     }
 
     default:
-      return 0;
+      return juiceUse(s, kind);   // the v4 toys, game_juice.inl
   }
 }
 
