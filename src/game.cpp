@@ -19,6 +19,7 @@
 #include "content/shop.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 namespace game {
@@ -1849,6 +1850,8 @@ static uint32_t noteMined(State& s, uint8_t mat);
 #include "game_mod.inl"
 #include "game_life.inl"
 #include "game_fell.inl"
+#include "game_window.inl"
+#include "game_keepwalk.inl"
 
 static uint32_t playerAct(State& s) {
   uint32_t ev = 0;
@@ -2031,8 +2034,13 @@ static uint32_t playerAct(State& s) {
 
 // ---- tick -------------------------------------------------------------------
 
-uint32_t tick(State& s, const Input& in) {
+uint32_t tick(State& s, const Input& inHeld) {
   if (s.dead) return 0;
+
+  // Keepwalk drives the keys while it is on; any movement key of his ends it.
+  Input in = inHeld;
+  keepWalkInput(s, in);
+  const float walkFromX = s.cam.px, walkFromY = s.cam.py;
 
   uint32_t ev = 0;
   if (s.swingCooldown) --s.swingCooldown;
@@ -2263,6 +2271,10 @@ uint32_t tick(State& s, const Input& in) {
     }
     s.cam.z = s.eyeZ;
   }
+
+  // -- a big world's window follows him, and keepwalk counts the step
+  keepWalkAfter(s, walkFromX, walkFromY);
+  windowStep(s);
 
   // -- what the crosshair is on
   raycast::Hit hit;

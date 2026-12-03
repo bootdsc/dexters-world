@@ -882,7 +882,29 @@ struct State {
 
   // ---- the console ----
   bool     god = false;        // no damage of any kind while set
+
+  // ---- big worlds (world sizes above Small) ----
+  // The bed in world cells, so it survives the window moving away from it.
+  float    bedWX = 0.0f, bedWY = 0.0f;
+  bool     editsWarned = false;   // the "too many edits" toast was shown
+
+  // ---- keepwalk: the console's "keepwalk" walks him on by itself ----
+  bool     keepWalk = false;
+  uint8_t  kwTurns = 0;       // quarter turns away from the base heading
+  uint8_t  kwStall = 0;       // ticks it has pushed and not got anywhere
+  float    kwBase = 0.0f;     // the heading it was started on
+  uint32_t kwTicks = 0;       // ticks since it started
+  uint32_t kwCells = 0;       // whole cells walked since it started
+  float    kwDist = 0.0f;     // ...and the part of the next one
+  float    kwDX = 0.0f, kwDY = 0.0f;   // signed world travel since the start
+  float    kwLastX = 0.0f, kwLastY = 0.0f;
+  uint16_t kwLaps = 0;        // times the start came round on a wrapping world
 };
+
+// Keepwalk: on, off, and what the HUD line says ("Walk 1:05  312 cells  lap 1").
+void keepWalkStart(State& s);
+void keepWalkStop(State& s);
+void keepWalkLine(const State& s, char* out, int n);
 
 // Fresh run: generates the world, places the player, resets every counter.
 // progress, when given, is handed to world::generate for a loading screen.
@@ -1069,6 +1091,9 @@ void setTimeOfDay(State& s, int phase, float frac);
 // Moves the player to the nearest open cell to (x, y), clamped inside the
 // border. False, and nothing moved, for a NaN or no open cell nearby.
 bool teleport(State& s, float x, float y);
+// The same in world cells, for a big world, whose window is moved there first
+// (on Small it is teleport). False as teleport.
+bool teleportWorld(State& s, float wx, float wy);
 // Up to n mobs of a kind on open dark-or-light ground 6 to 12 cells away.
 // Returns how many came; never past MAX_MOBS.
 int spawnMob(State& s, uint8_t kind, int n);

@@ -1339,6 +1339,40 @@ static void test_newworld_starts_a_run(void) {
   checkOk();
 }
 
+// newworld [seed] [size], tp in world cells, and keepwalk.
+static void test_newworld_sizes_tp_and_keepwalk(void) {
+  freshRun();
+  run("newworld 5 medium");
+  TEST_ASSERT_EQUAL_STRING("New world, seed 5, Medium, 256 cells.", lineBack(0));
+  TEST_ASSERT_EQUAL_INT(world::WS_MEDIUM, world::worldSize());
+  TEST_ASSERT_TRUE(world::windowed());
+  run("newworld 6");                     // the size stays
+  TEST_ASSERT_EQUAL_INT(256, world::worldCells());
+  run("tp 200 30");
+  TEST_ASSERT_EQUAL_STRING("Teleported to 200, 30.", lineBack(0));
+  run("tp 256 30");
+  TEST_ASSERT_TRUE(strstr(joinBack(2), "out of range (0 to 255)") != nullptr);
+  run("newworld GLOBE");
+  TEST_ASSERT_EQUAL_INT(2240, world::worldCells());
+  run("newworld 5 huge");
+  TEST_ASSERT_TRUE(strstr(joinBack(2), "the size is small, medium, large or globe.") != nullptr);
+  run("newworld 777 small");
+  TEST_ASSERT_EQUAL_STRING("New world, seed 777.", lineBack(0));
+  TEST_ASSERT_FALSE(world::windowed());
+
+  run("keepwalk on");
+  TEST_ASSERT_TRUE(g_run.keepWalk);
+  run("keepwalk off");
+  TEST_ASSERT_FALSE(g_run.keepWalk);
+  run("keepwalk");                       // no argument flips it
+  TEST_ASSERT_TRUE(g_run.keepWalk);
+  run("keepwalk maybe");
+  TEST_ASSERT_TRUE(strstr(joinBack(2), "keepwalk: expected on or off.") != nullptr);
+  game::keepWalkStop(g_run);
+  freshRun();
+  checkOk();
+}
+
 static void test_tunables_get_and_set(void) {
   freshRun();
   run("tunables");
@@ -1551,6 +1585,7 @@ int main(int, char**) {
   RUN_TEST(test_spawn_and_kill_mobs);
   RUN_TEST(test_heal_points_seed_god_quest);
   RUN_TEST(test_newworld_starts_a_run);
+  RUN_TEST(test_newworld_sizes_tp_and_keepwalk);
   RUN_TEST(test_tunables_get_and_set);
   RUN_TEST(test_dist_fps_and_diag);
   RUN_TEST(test_fuzz_game_commands);

@@ -3585,6 +3585,8 @@ static void test_meteors_near_the_edge_still_fall(void) {
   TEST_ASSERT_EQUAL_INT(METEOR_N, fired);
 }
 
+void runKeepWalkTests();   // test_keepwalk.cpp
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_day_turns_to_night_on_schedule);
@@ -3730,5 +3732,6 @@ int main(int, char**) {
   RUN_TEST(test_cannot_build_inside_a_villager);
   RUN_TEST(test_meteors_near_the_edge_still_fall);
   RUN_TEST(test_a_black_hole_aimed_off_the_map_lands_on_it);
+  runKeepWalkTests();
   return UNITY_END();
 }

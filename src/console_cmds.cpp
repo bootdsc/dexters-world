@@ -214,16 +214,18 @@ void cmdTime(const Args& a) {
 }
 
 void cmdTp(const Args& a) {
+  // World cells: 0 to 95 on Small, the whole map on a bigger world.
+  const int top = world::worldCells() - 1;
   int32_t x, y;
-  if (!argInt(a[0], "x", 0, world::W - 1, &x)) return;
-  if (!argInt(a[1], "y", 0, world::H - 1, &y)) return;
+  if (!argInt(a[0], "x", 0, top, &x)) return;
+  if (!argInt(a[1], "y", 0, top, &y)) return;
   game::State* s = run();
   if (!s) return;
-  if (!game::teleport(*s, (float)x + 0.5f, (float)y + 0.5f)) {
+  if (!game::teleportWorld(*s, (float)x + 0.5f, (float)y + 0.5f)) {
     error("tp: nowhere to stand near %ld, %ld.", (long)x, (long)y);
     return;
   }
-  reply("Teleported to %d, %d.", (int)s->cam.px, (int)s->cam.py);
+  reply("Teleported to %d, %d.", (int)world::worldPX(s->cam.px), (int)world::worldPY(s->cam.py));
 }
 
 void cmdSpawn(const Args& a) {
@@ -272,11 +274,37 @@ void cmdPoints(const Args& a) {
   reply("Points %lu.", (unsigned long)s->points);
 }
 
+// A world size by name, or -1.
+int sizeFind(const char* a) {
+  for (int i = 0; i < world::WS_COUNT; ++i)
+    if (same(a, world::sizeName((world::WorldSize)i))) return i;
+  return -1;
+}
+
+const char* completeSize(int arg, int i) {
+  if (arg != 0 && arg != 1) return nullptr;
+  if (i < 0 || i >= world::WS_COUNT) return nullptr;
+  static const char* const kSizes[] = { "small", "medium", "large", "globe" };
+  return kSizes[i];
+}
+
 void cmdNewWorld(const Args& a) {
   game::State* s = run();
   if (!s) return;
-  uint32_t seed = 0;
+  // The size: named after the seed or alone; otherwise this world's again.
+  int size = world::worldSize();
+  int nSeed = a.n;
   if (a.n > 0) {
+    const int found = sizeFind(a[a.n - 1]);
+    if (found >= 0) { size = found; --nSeed; }
+    else if (a.n == 2) {
+      error("newworld: the size is small, medium, large or globe.");
+      return;
+    }
+  }
+  if (nSeed > 1) { error("newworld: the size is small, medium, large or globe."); return; }
+  uint32_t seed = 0;
+  if (nSeed > 0) {
     // Any seed the game can print: a whole number 0 to 4294967295.
     const char* p = a[0];
     uint64_t v = 0;
@@ -294,9 +322,27 @@ void cmdNewWorld(const Args& a) {
     x ^= x << 13; x ^= x >> 17; x ^= x << 5;
     seed = x;
   }
+  world::setNextSize((world::WorldSize)size);
   if (s_newWorld) s_newWorld(seed);
   else game::newRun(*s, seed);
-  reply("New world, seed %lu.", (unsigned long)seed);
+  if (size == world::WS_SMALL) reply("New world, seed %lu.", (unsigned long)seed);
+  else reply("New world, seed %lu, %s, %d cells.", (unsigned long)seed,
+             world::sizeName((world::WorldSize)size), world::sizeCells((world::WorldSize)size));
+}
+
+void cmdKeepWalk(const Args& a) {
+  game::State* s = run();
+  if (!s) return;
+  bool on = !s->keepWalk;
+  if (a.n > 0 && !argOnOff(a[0], "keepwalk", &on)) return;
+  if (on) {
+    if (s->dead) { error("keepwalk: you are dead. Start a new world."); return; }
+    game::keepWalkStart(*s);
+    reply("Keepwalk on: any movement key stops it.");
+  } else {
+    game::keepWalkStop(*s);
+    reply("Keepwalk off.");
+  }
 }
 
 void cmdSeed(const Args&) {
@@ -409,13 +455,14 @@ void cmdQuest(const Args&) {
 
 CMD(kGive,     "give",     "<item> [count]", 1, 2, "Put items on your bar.", cmdGive, completeItem);
 CMD(kTime,     "time",     "<day|night|dawn|dusk|0-24>", 1, 1, "Set the time of day.", cmdTime, completeTime);
-CMD(kTp,       "tp",       "<x> <y>", 2, 2, "Stand at a map cell, 0 to 95.", cmdTp, nullptr);
+CMD(kTp,       "tp",       "<x> <y>", 2, 2, "Stand at a map cell.", cmdTp, nullptr);
 CMD(kSpawn,    "spawn",    "<mob> [count]", 1, 2, "Spawn mobs near you.", cmdSpawn, completeMob);
 CMD(kKill,     "kill",     "", 0, 0, "Remove every mob.", cmdKill, nullptr);
 CMD(kHeal,     "heal",     "", 0, 0, "Fill your health.", cmdHeal, nullptr);
 CMD(kGod,      "god",      "[on|off]", 0, 1, "Nothing hurts you.", cmdGod, completeOnOff);
 CMD(kPoints,   "points",   "<n>", 1, 1, "Set your points.", cmdPoints, nullptr);
-CMD(kNewWorld, "newworld", "[seed]", 0, 1, "Start a new world.", cmdNewWorld, nullptr);
+CMD(kNewWorld, "newworld", "[seed] [size]", 0, 2, "Start a new world.", cmdNewWorld, completeSize);
+CMD(kKeepWalk, "keepwalk", "[on|off]", 0, 1, "Walk on by yourself.", cmdKeepWalk, completeOnOff);
 CMD(kSeed,     "seed",     "", 0, 0, "Show this world's seed.", cmdSeed, nullptr);
 CMD(kSet,      "set",      "<tunable> <value>", 2, 2, "Change a tunable.", cmdSet, completeTunable);
 CMD(kGet,      "get",      "<tunable>", 1, 1, "Show a tunable.", cmdGet, completeTunable);
@@ -428,7 +475,7 @@ CMD(kQuest,    "quest",    "", 0, 0, "Show the current quest.", cmdQuest, nullpt
 
 const Command* const kAll[] = {
   &kGive, &kTime, &kTp, &kSpawn, &kKill, &kHeal, &kGod, &kPoints, &kNewWorld, &kSeed,
-  &kSet, &kGet, &kTunables, &kDist, &kFps, &kDiag, &kQuest,
+  &kSet, &kGet, &kTunables, &kDist, &kFps, &kDiag, &kQuest, &kKeepWalk,
 };
 
 }  // namespace

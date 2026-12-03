@@ -609,6 +609,15 @@ static void drawCompass(const GameView& v) {
   tright(442, 49, buf, C_GRAY_LT);
 }
 
+// The console's keepwalk: time and cells walked, and the laps on a wrapping
+// world, under the compass on the right.
+static void drawKeepWalk(const game::State& s, const GameView& v) {
+  if (!s.keepWalk) return;
+  char buf[48];
+  game::keepWalkLine(s, buf, sizeof buf);
+  tright(472, v.compass ? 74 : 44, buf, C_GRAY_LT);
+}
+
 // ---- toasts -------------------------------------------------------------------------
 
 // Longer than any frame: a gap this long is time the HUD was not on screen.
@@ -854,6 +863,7 @@ void hud(const game::State& s) {
     drawPoints(s);
     drawQuest(v, chatRight);
     drawCompass(v);
+    drawKeepWalk(s, v);
     drawToast();
   }
 
