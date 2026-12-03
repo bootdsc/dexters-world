@@ -67,7 +67,10 @@ def build(out: Path, debug: bool, test: bool) -> int:
         "-sSINGLE_FILE=1", "-sENVIRONMENT=web", "-sFILESYSTEM=0",
         "-sINITIAL_MEMORY=33554432", "-sSTACK_SIZE=1048576",
         "-sEXPORTED_FUNCTIONS=_main,_dw_key,_dw_release_all,_dw_tap,_dw_type,_dw_console_open,"
-        "_dw_picture_side,_dw_picture_slots,_dw_pictures_picked",
+        "_dw_picture_side,_dw_picture_slots,_dw_pictures_picked,"
+        # live play on the PC: tools/live/live.js
+        "_dw_exec,_dw_snapshot,_dw_restore,_malloc,_free",
+        "-sEXPORTED_RUNTIME_METHODS=UTF8ToString,stringToNewUTF8",
         "-o", str(out),
     ]
     print("building", out.relative_to(ROOT), "(debug)" if debug else "")

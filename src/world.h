@@ -26,6 +26,7 @@
 // =============================================================================
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
 
 namespace world {
@@ -368,6 +369,13 @@ int  frameAt(int x, int y, int z, int side);
 bool addFrame(int x, int y, int z, int side, uint16_t seq);
 void removeFrame(int i);
 void clearFrames();
+
+// Live play on the PC (tools/live): the whole world as bytes, so a rebuilt page
+// reloads with the world it had. liveLoad refuses bytes of another size or
+// layout and leaves the world as it was.
+size_t liveBytes();
+void   liveSave(uint8_t* out);
+bool   liveLoad(const uint8_t* in, size_t n);
 
 // A cheap first test for the walker: false means no frame on this column, for
 // certain. A 64-bit filter keyed by the cell, so a world with no frames, or

@@ -145,10 +145,16 @@ def open_window(url):
 
 
 def main():
+    global PAGE, PORT_FILE
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8791)
     ap.add_argument("--open", action="store_true", help="open the play window")
+    # tools/live/test_live.mjs: its own page copy and port file, so a test
+    # never reloads or redirects the window being played.
+    ap.add_argument("--page", type=Path, default=PAGE)
+    ap.add_argument("--port-file", type=Path, default=PORT_FILE)
     a = ap.parse_args()
+    PAGE, PORT_FILE = a.page.resolve(), a.port_file.resolve()
     port = free_port(a.port)
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     PORT_FILE.parent.mkdir(parents=True, exist_ok=True)

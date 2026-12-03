@@ -2,11 +2,13 @@
 
     python tools/live/send.py "fly"
     python tools/live/send.py "give torch 64" "time 12"
+    python tools/live/send.py --port 8891 "seed"    a server other than play-live's
 
 Exit 0 when every line ran, 1 when one failed or the page did not answer
 within 8 s (no live page open, or the build has no live hooks yet).
 """
 
+import argparse
 import sys
 import time
 import urllib.request
@@ -17,10 +19,14 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
-    port = (ROOT / "dev" / "live-port.txt").read_text(encoding="utf-8").strip()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=0, help="default: dev/live-port.txt")
+    ap.add_argument("lines", nargs="+")
+    a = ap.parse_args()
+    port = a.port or (ROOT / "dev" / "live-port.txt").read_text(encoding="utf-8").strip()
     base = f"http://127.0.0.1:{port}"
     ok = True
-    for line in sys.argv[1:]:
+    for line in a.lines:
         req = urllib.request.Request(base + "/cmd", data=line.encode("utf-8"), method="POST")
         cid = urllib.request.urlopen(req, timeout=5).read().decode()
         deadline = time.time() + 8

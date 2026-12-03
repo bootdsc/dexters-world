@@ -4,6 +4,12 @@ Working notes for whoever picks this up next. Started 2026-11-14 as a copy of
 D:\GLM\card-craft-tft (Card Craft 1.0.0 by REZOR, MIT, on the 3.5" panel),
 which stays frozen as the known-good build.
 
+Own repo since 2026-12-02 21:5x: https://github.com/bootdsc/dexters-world,
+private, branch main, identity set per repo (noreply), core.autocrlf false
+so files keep their line endings. Before it goes public: the D:\GLM tool
+paths in the .cmd files, tools/, web/build.py and docs/UI_SPEC.md become
+relative or configurable, and the publish-repo checks run.
+
 ## State
 
 | Item | State |
@@ -100,6 +106,31 @@ hit-tests hud.h BAR_* directly.
 The hotbar cells (hud.h BAR_*) and the sound
 wavetables (hal/wavetables.h) are shared, not copied, so the two builds
 cannot drift apart there.
+
+### Live play (2026-12-02, job 4)
+
+    play-live.cmd                             server plus play window
+    python tools/live/send.py "give torch 64" "time 12"    console lines, live
+    D:\GLM\.tools\node22\node.exe tools/live/test_live.mjs  headless, verdict last
+    stop-live.cmd                             stops the server
+
+tools/live/serve.py serves web/dist/index.html on 127.0.0.1:8791 with
+live.js added. live.js polls every 500 ms: a new build on disk (mtime held
+1.5 s) posts the run to the server and reloads; the new page asks for it
+back. Console lines from send.py run through console::exec, and the log lines
+they write come back (console::setCapture); a reply starting FAIL is a line
+that did not run. The run crosses the reload as text (main_web.cpp
+dw_snapshot / dw_restore): seed, the whole game::State, and the world's
+arrays (world.cpp liveParts, magic DLW1). Nothing is written to disk or kept
+in the browser; stopping the server ends the carried run.
+
+Limits: console tunables go back to their defaults on a reload (startRunSeed
+clears loadKeepTunes); a block half mined starts over; when a rebuild
+changes the size of game::State or the world's arrays, that half is dropped
+and comes back as a new run on the same seed makes it. The page's ready flag
+(shell.html `ready`) is the gate: Module.calledRun is not on Module in the
+-O3 build. The test runs its own server on 8891 with its own page copy and
+port file in dev/live-test, so a window being played is not reloaded by it.
 
 ## The framebuffer model (2026-12-01)
 

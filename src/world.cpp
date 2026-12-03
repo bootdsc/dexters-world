@@ -2084,4 +2084,65 @@ int destroyAll() {
   return n;
 }
 
+// ---- live play on the PC ------------------------------------------------------
+//
+// Every array above in one block, in a fixed order, with a size header so a
+// build whose world layout changed refuses the bytes instead of misreading
+// them. The mining in progress is not kept: it starts over.
+
+namespace {
+constexpr uint32_t LIVE_MAGIC = 0x31574C44u;   // "DLW1"
+
+struct LivePart { void* p; size_t n; };
+
+int liveParts(LivePart* out) {
+  int k = 0;
+  out[k++] = { g_solid, sizeof g_solid };
+  out[k++] = { g_surf, sizeof g_surf };
+  out[k++] = { g_cell, sizeof g_cell };
+  out[k++] = { g_mark, sizeof g_mark };
+  out[k++] = { g_mhead, sizeof g_mhead };
+  out[k++] = { &g_freeMark, sizeof g_freeMark };
+  out[k++] = { &g_seed, sizeof g_seed };
+  out[k++] = { &s_vilX, sizeof s_vilX };
+  out[k++] = { &s_vilY, sizeof s_vilY };
+  out[k++] = { s_frames, sizeof s_frames };
+  out[k++] = { &s_frameN, sizeof s_frameN };
+  return k;
+}
+}  // namespace
+
+size_t liveBytes() {
+  LivePart p[16];
+  const int k = liveParts(p);
+  size_t n = 2 * sizeof(uint32_t);
+  for (int i = 0; i < k; ++i) n += p[i].n;
+  return n;
+}
+
+void liveSave(uint8_t* out) {
+  LivePart p[16];
+  const int k = liveParts(p);
+  const uint32_t head[2] = { LIVE_MAGIC, (uint32_t)liveBytes() };
+  memcpy(out, head, sizeof head);
+  out += sizeof head;
+  for (int i = 0; i < k; ++i) { memcpy(out, p[i].p, p[i].n); out += p[i].n; }
+}
+
+bool liveLoad(const uint8_t* in, size_t n) {
+  uint32_t head[2];
+  if (!in || n != liveBytes()) return false;
+  memcpy(head, in, sizeof head);
+  if (head[0] != LIVE_MAGIC || head[1] != (uint32_t)n) return false;
+  in += sizeof head;
+  LivePart p[16];
+  const int k = liveParts(p);
+  for (int i = 0; i < k; ++i) { memcpy(p[i].p, in, p[i].n); in += p[i].n; }
+  if (s_frameN < 0 || s_frameN > FRAMES_MAX) s_frameN = 0;
+  rebuildFrameBloom();
+  s_mineX = s_mineY = s_mineZ = -1;
+  s_effort = 0;
+  return true;
+}
+
 }  // namespace world

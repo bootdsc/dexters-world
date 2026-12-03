@@ -9,8 +9,11 @@
   let boot = null, restored = false, leaving = false;
   const done = new Set();
   const M = () => window.Module;
-  const ready = () => !!(M() && M().calledRun);
-  const has = (f) => ready() && typeof M()[f] === 'function';
+  // The page's own flag (shell.html), set once the runtime is up. Module.calledRun
+  // is not kept on Module in the optimised build.
+  // eslint-disable-next-line no-undef
+  const up = () => { try { return !!M() && ready === true; } catch (e) { return false; } };
+  const has = (f) => up() && typeof M()[f] === 'function';
   const get = async (p) => {
     const r = await fetch(p, { cache: 'no-store' });
     return r.status === 200 ? r.text() : null;
@@ -24,7 +27,7 @@
 
   // A reload by hand (F5) carries the world too.
   window.addEventListener('pagehide', () => {
-    if (!leaving && ready()) navigator.sendBeacon('/state', snapshot());
+    if (!leaving && up()) navigator.sendBeacon('/state', snapshot());
   });
 
   async function tick() {
@@ -33,11 +36,11 @@
     if (boot === null) boot = v;
     else if (v && v !== boot) {
       leaving = true;
-      if (ready()) await post('/state', snapshot());
+      if (up()) await post('/state', snapshot());
       location.reload();
       return;
     }
-    if (!ready()) return;
+    if (!up()) return;
     if (!restored) {
       restored = true;
       const s = await get('/state');

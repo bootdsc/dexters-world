@@ -182,6 +182,11 @@ void setRenderHooks(const RenderHooks& h);
 // again, four deep at most.
 bool exec(const char* line);
 
+// Live play on the PC (tools/live): while a buffer is set, each log line is
+// also appended to it with a '\n', and what does not fit is dropped. The
+// buffer stays NUL-terminated. nullptr stops it.
+void setCapture(char* buf, size_t size);
+
 // Splits buf in place: spaces separate, double quotes group, \" and \\ escape.
 // Returns the token count, or -1 with *err set (missing quote, too many).
 int tokenize(char* buf, const char** argv, int maxTokens, const char** err);

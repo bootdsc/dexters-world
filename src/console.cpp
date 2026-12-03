@@ -111,6 +111,9 @@ void showArg(char* out, const char* a) {
 
 // ---- the log ----------------------------------------------------------------
 
+char*  s_cap = nullptr;
+size_t s_capSize = 0, s_capLen = 0;
+
 void emit(const char* p, int n, Kind k) {
   if (n < 0) n = 0;
   if (n > LINE_CHARS) n = LINE_CHARS;
@@ -120,6 +123,12 @@ void emit(const char* p, int n, Kind k) {
     d[i] = printable(c) ? c : '?';
   }
   d[n] = 0;
+  if (s_cap && s_capLen + (size_t)n + 2 <= s_capSize) {
+    memcpy(s_cap + s_capLen, d, (size_t)n);
+    s_capLen += (size_t)n;
+    s_cap[s_capLen++] = '\n';
+    s_cap[s_capLen] = 0;
+  }
   s.kind[s.logHead] = (uint8_t)k;
   s.logHead = (uint8_t)((s.logHead + 1) % LOG_N);
   if (s.logCount < LOG_N) ++s.logCount;
@@ -1021,6 +1030,13 @@ int visibleLines(Line* out, int rows) {
 }
 
 int lineCount() { return s.logCount; }
+
+void setCapture(char* buf, size_t size) {
+  s_cap = (buf && size > 0) ? buf : nullptr;
+  s_capSize = s_cap ? size : 0;
+  s_capLen = 0;
+  if (s_cap) s_cap[0] = 0;
+}
 int scroll()    { return s.scroll; }
 int maxScroll() { return maxScrollFor(rowsNow()); }
 

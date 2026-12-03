@@ -15,6 +15,9 @@
 #include <emscripten.h>
 #include <math.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "../src/app.h"
 #include "../src/app_internal.h"
@@ -57,13 +60,93 @@ int s_armed = 0;
 // One picture on its way from the page to its slot.
 uint8_t s_pic[render::PIC_N * render::PIC_N * 3];
 
+// ---- live play on the PC (tools/live) ------------------------------------------
+// A rebuilt page reloads with the run it had: the snapshot is the seed, the
+// whole game state and the whole world, and dw_restore starts a run on that
+// seed and lays them back over it once loading hands over. Either half is
+// dropped when the new build's layout differs (its size changed): the world
+// then comes back as the seed made it, the player as a new run starts.
+
+bool     s_runOn = false;      // a run is going: play or one of its cards
+bool     s_pend = false;
+uint32_t s_pendSeed = 0;
+uint8_t* s_pendState = nullptr;
+size_t   s_pendStateN = 0;
+uint8_t* s_pendWorld = nullptr;
+size_t   s_pendWorldN = 0;
+
+const char B64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+size_t b64Len(size_t n) { return (n + 2) / 3 * 4; }
+
+char* b64Put(char* o, const uint8_t* p, size_t n) {
+  size_t i = 0;
+  for (; i + 2 < n; i += 3) {
+    const uint32_t v = (uint32_t)p[i] << 16 | (uint32_t)p[i + 1] << 8 | p[i + 2];
+    *o++ = B64[v >> 18]; *o++ = B64[(v >> 12) & 63]; *o++ = B64[(v >> 6) & 63]; *o++ = B64[v & 63];
+  }
+  if (i < n) {
+    const uint32_t v = (uint32_t)p[i] << 16 | (i + 1 < n ? (uint32_t)p[i + 1] << 8 : 0u);
+    *o++ = B64[v >> 18]; *o++ = B64[(v >> 12) & 63];
+    *o++ = i + 1 < n ? B64[(v >> 6) & 63] : '=';
+    *o++ = '=';
+  }
+  return o;
+}
+
+int b64Val(char c) {
+  if (c >= 'A' && c <= 'Z') return c - 'A';
+  if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+  if (c >= '0' && c <= '9') return c - '0' + 52;
+  if (c == '+') return 62;
+  if (c == '/') return 63;
+  return -1;
+}
+
+// Decodes `len` characters into a new block of exactly `want` bytes, or nullptr.
+uint8_t* b64Take(const char* s, size_t len, size_t want) {
+  if (len != b64Len(want)) return nullptr;
+  uint8_t* out = (uint8_t*)malloc(want ? want : 1);
+  if (!out) return nullptr;
+  size_t k = 0;
+  for (size_t i = 0; i < len; i += 4) {
+    uint32_t v = 0;
+    for (int j = 0; j < 4; ++j) {
+      const char c = s[i + j];
+      const int d = c == '=' ? 0 : b64Val(c);
+      if (d < 0) { free(out); return nullptr; }
+      v = v << 6 | (uint32_t)d;
+    }
+    const uint8_t b[3] = { (uint8_t)(v >> 16), (uint8_t)(v >> 8), (uint8_t)v };
+    for (int j = 0; j < 3 && k < want; ++j) out[k++] = b[j];
+  }
+  return out;
+}
+
+void dropPending() {
+  free(s_pendState); s_pendState = nullptr; s_pendStateN = 0;
+  free(s_pendWorld); s_pendWorld = nullptr; s_pendWorldN = 0;
+  s_pend = false;
+}
+
+void applyPending() {
+  if (s_pendWorld) world::liveLoad(s_pendWorld, s_pendWorldN);
+  if (s_pendState && s_pendStateN == sizeof(game::State))
+    memcpy((void*)&app::g.game, s_pendState, sizeof(game::State));
+  dropPending();
+}
+
 // A run begins as the loading screen hands over to play: the frame goes back
 // on the bar there while pictures are held (game.h grantFrame).
 void runStarts() {
   static app::Screen prev = app::SCR_BOOT;
   const app::Screen now = app::g.scr;
-  if (prev == app::SCR_LOADING && now != app::SCR_LOADING && render::pictureCount() > 0)
-    game::grantFrame(app::g.game);
+  if (prev == app::SCR_LOADING && now != app::SCR_LOADING) {
+    s_runOn = true;
+    if (s_pend) applyPending();
+    if (render::pictureCount() > 0) game::grantFrame(app::g.game);
+  }
+  if (now == app::SCR_TITLE || now == app::SCR_BOOT || now == app::SCR_LOADING) s_runOn = false;
   prev = now;
 }
 
@@ -120,6 +203,71 @@ extern "C" EMSCRIPTEN_KEEPALIVE int dw_pictures_picked(int n) {
   render::setPictureCount(got);
   game::grantFrame(app::g.game);
   return got;
+}
+
+// ---- live play on the PC (tools/live/live.js) -------------------------------------
+
+// Runs one console line as the console would, and returns what it wrote to the
+// log, one line each. "FAIL" leads when the line did not run.
+extern "C" EMSCRIPTEN_KEEPALIVE const char* dw_exec(const char* line) {
+  static char out[4096];
+  console::setCapture(out + 5, sizeof out - 5);
+  const bool ok = console::exec(line ? line : "");
+  console::setCapture(nullptr, 0);
+  memcpy(out, ok ? "OK  \n" : "FAIL\n", 5);
+  return out;
+}
+
+// The run as text: DWLIVE1, then seed=, state=<bytes>:<base64> and
+// world=<bytes>:<base64>, one a line. Empty when no run is going.
+extern "C" EMSCRIPTEN_KEEPALIVE const char* dw_snapshot() {
+  static char* text = nullptr;
+  free(text);
+  text = nullptr;
+  if (!s_runOn) return "";
+  const size_t sn = sizeof(game::State), wn = world::liveBytes();
+  uint8_t* wb = (uint8_t*)malloc(wn);
+  text = (char*)malloc(64 + b64Len(sn) + b64Len(wn) + 64);
+  if (!wb || !text) { free(wb); free(text); text = nullptr; return ""; }
+  world::liveSave(wb);
+  char* o = text;
+  o += sprintf(o, "DWLIVE1\nseed=%u\nstate=%u:", (unsigned)app::g.game.seed, (unsigned)sn);
+  o = b64Put(o, (const uint8_t*)&app::g.game, sn);
+  o += sprintf(o, "\nworld=%u:", (unsigned)wn);
+  o = b64Put(o, wb, wn);
+  *o++ = '\n';
+  *o = 0;
+  free(wb);
+  return text;
+}
+
+// Takes a snapshot back: a run starts on its seed, and the state and world are
+// laid over it once loading ends. Returns 0 when the text is not a snapshot.
+extern "C" EMSCRIPTEN_KEEPALIVE int dw_restore(const char* text) {
+  if (!text || strncmp(text, "DWLIVE1\n", 8) != 0) return 0;
+  dropPending();
+  bool seen = false;
+  for (const char* p = text + 8; *p;) {
+    const char* e = strchr(p, '\n');
+    if (!e) e = p + strlen(p);
+    unsigned n = 0;
+    if (strncmp(p, "seed=", 5) == 0) {
+      s_pendSeed = (uint32_t)strtoul(p + 5, nullptr, 10);
+      seen = true;
+    } else if (sscanf(p, "state=%u:", &n) == 1) {
+      const char* b = strchr(p, ':') + 1;
+      if (n == sizeof(game::State) && (s_pendState = b64Take(b, (size_t)(e - b), n))) s_pendStateN = n;
+    } else if (sscanf(p, "world=%u:", &n) == 1) {
+      const char* b = strchr(p, ':') + 1;
+      if (n == world::liveBytes() && (s_pendWorld = b64Take(b, (size_t)(e - b), n))) s_pendWorldN = n;
+    }
+    p = *e ? e + 1 : e;
+  }
+  if (!seen) { dropPending(); return 0; }
+  s_pend = true;
+  if (console::isOpen()) console::close();
+  app::startRunSeed(s_pendSeed);
+  return 1;
 }
 
 #ifdef DW_WEB_TEST
