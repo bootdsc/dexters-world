@@ -941,6 +941,59 @@ static void test_bare_hands_can_chop_wood(void) {
   TEST_ASSERT_EQUAL_UINT16(3, s.inv[world::B_WOOD]);
 }
 
+// A trunk under a leaf cap is a tree: cutting it brings down every log above
+// the cut and the crown, and the pieces lie on the ground to collect.
+static void test_cutting_a_trunk_fells_the_tree(void) {
+  State s = fresh();
+  Input act; act.act = true;
+  s.angle = 0.0f; raycast::setAngle(s.cam, s.angle);
+  const int wx = (int)s.cam.px + 2, wy = (int)s.cam.py;
+  const int h0 = world::height(wx, wy);
+  for (int i = 0; i < 4; ++i) world::place(wx, wy, world::B_WOOD);
+  world::place(wx, wy, world::B_LEAVES);
+  TEST_ASSERT_EQUAL_INT(world::PLACE_OK, world::place(wx, wy + 1, h0 + 3, world::B_LEAVES));
+  const int dropsBefore = dropsAlive(s);
+
+  int guard = 0;
+  while (!(tick(s, act) & EV_BLOCK_BROKE)) TEST_ASSERT_TRUE(++guard < 900);
+  // Nothing of the tree is left above the cut: no log, no cap.
+  // What stands is the stump below the cut, unbroken from the ground: the first
+  // gap is the cut, and above it the column is empty.
+  int z = h0;
+  while (z < h0 + 6 && world::solidAt(wx, wy, z)) {
+    TEST_ASSERT_EQUAL_UINT8(world::B_WOOD, world::blockAt(wx, wy, z));
+    ++z;
+  }
+  TEST_ASSERT_TRUE(z < h0 + 4);
+  for (; z < h0 + 7; ++z) TEST_ASSERT_FALSE(world::solidAt(wx, wy, z));
+  TEST_ASSERT_FALSE(world::solidAt(wx, wy + 1, h0 + 3));   // the crown came down
+  // Wood and leaves lie on the ground as piles.
+  TEST_ASSERT_TRUE(dropsAlive(s) >= dropsBefore + 2);
+  bool wood = false, leaves = false;
+  for (int i = 0; i < MAX_DROPS; ++i) {
+    if (!s.drops[i].alive) continue;
+    wood   |= s.drops[i].item == world::B_WOOD;
+    leaves |= s.drops[i].item == world::B_LEAVES;
+  }
+  TEST_ASSERT_TRUE(wood);
+  TEST_ASSERT_TRUE(leaves);
+}
+
+// A stack of logs with no leaf cap is not a tree: one block comes off.
+static void test_a_capless_stack_is_not_felled(void) {
+  State s = fresh();
+  Input act; act.act = true;
+  s.angle = 0.0f; raycast::setAngle(s.cam, s.angle);
+  const int wx = (int)s.cam.px + 2, wy = (int)s.cam.py;
+  const int h0 = world::height(wx, wy);
+  for (int i = 0; i < 4; ++i) world::place(wx, wy, world::B_WOOD);
+  int guard = 0;
+  while (!(tick(s, act) & EV_BLOCK_BROKE)) TEST_ASSERT_TRUE(++guard < 900);
+  int left = 0;
+  for (int z = h0; z < h0 + 4; ++z) left += world::solidAt(wx, wy, z) ? 1 : 0;
+  TEST_ASSERT_EQUAL_INT(3, left);
+}
+
 // Matching is shaped, and a shape may sit anywhere it fits: a player must not
 // have to hit one exact corner.
 static void test_a_shape_matches_wherever_it_fits(void) {
@@ -3585,6 +3638,8 @@ int main(int, char**) {
   RUN_TEST(test_a_refused_placement_costs_nothing);
   RUN_TEST(test_crafting_consumes_and_produces);
   RUN_TEST(test_bare_hands_can_chop_wood);
+  RUN_TEST(test_cutting_a_trunk_fells_the_tree);
+  RUN_TEST(test_a_capless_stack_is_not_felled);
   RUN_TEST(test_a_shape_matches_wherever_it_fits);
   RUN_TEST(test_the_same_materials_in_the_wrong_shape_do_not_craft);
   RUN_TEST(test_the_right_materials_in_the_wrong_shape_are_named);

@@ -264,6 +264,10 @@ Later (asked 2026-12-02 21:50, not in a version yet):
 
 22. Trees fall: mining the base of a tree breaks it apart, and the pieces lie on the ground to
     collect for wood and possibly fruit.
+    Done in code 2026-12-03, not flashed: cutting any trunk block of a capped tree brings
+    down every log above it and the crown; wood lands in up to 3 piles away from the
+    player, leaves in one, apples by the usual roll (src/game_fell.inl). Capless stacks
+    mine one block at a time as before.
 23. Outside a city, villages keep the village look; Neo Tokyo is the city.
 24. Climate kingdoms by location on the world: a lava kingdom, an ice kingdom, a cloud kingdom
     and others.

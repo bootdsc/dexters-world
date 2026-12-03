@@ -1848,6 +1848,7 @@ static uint32_t noteMined(State& s, uint8_t mat);
 
 #include "game_mod.inl"
 #include "game_life.inl"
+#include "game_fell.inl"
 
 static uint32_t playerAct(State& s) {
   uint32_t ev = 0;
@@ -2015,6 +2016,8 @@ static uint32_t playerAct(State& s) {
           spawnDrop(s, ITEM_APPLE, 1, 0, (float)s.aimX + 0.5f, (float)s.aimY + 0.5f,
                     (float)s.aimZ + 0.5f, 0.0f, 0.0f, 0.0f, 0);
       }
+      // Cut through a trunk and the tree above comes down (game_fell.inl).
+      if (dropM == world::B_WOOD) ev |= fellTree(s, s.aimX, s.aimY, s.aimZ);
       if (isSpecial(held))
         ev |= modOnBreak(s, specialKind(held), s.aimX, s.aimY, s.aimZ);
       break;
