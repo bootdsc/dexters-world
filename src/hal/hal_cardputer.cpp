@@ -21,8 +21,11 @@
 #include <lgfx/v1/platforms/esp32/Bus_SPI.hpp>
 
 #include "panel_st7796.hpp"
+#include "touch_ft6336.h"
+#include "touch_layout.h"
 #include "wavetables.h"
 #include "../console.h"   // the typed-key codes, console::T_*
+#include "../touchpad.h"
 
 // The SPI write clock. 40 MHz is the ESP32-S3's ceiling for this bus and
 // LovyanGFX's default for the controller; a 480x320x2 frame is 61.4 ms on the
@@ -133,6 +136,8 @@ static bool s_prevPause = false;
 static bool s_prevCraft = false;
 // One bit per number key, so a held '3' selects slot three once.
 static uint16_t s_prevSlot = 0;
+// The touch panel's fingers, once a controller answered (touch_ft6336.h).
+static touchpad::Tracker s_touch;
 static bool s_prevMinus = false, s_prevPlus = false;
 
 // Two-handed: the arrow cluster (; . , /) sits under the right hand and does
@@ -235,6 +240,9 @@ void begin() {
     M5Cardputer.Keyboard.begin(std::unique_ptr<KeyboardReader>(new DrainingTca8418Reader()));
   else
     M5Cardputer.Keyboard.begin();
+  // The touch controller's reset goes low here and is let go once the panel
+  // is up, which is far past the 5 ms it needs (touch_ft6336.h).
+  ft6336::holdReset();
 
   // The internal panel comes up with the keyboard and speaker; nothing draws
   // to it, so it is put out.
@@ -252,6 +260,8 @@ void begin() {
   s_tft.fillScreen(TFT_BLACK);
   s_tft.waitDMA();
   digitalWrite(PIN_BL, HIGH);   // full on and left there
+
+  ft6336::begin();
 
   M5Cardputer.Speaker.begin();
   M5Cardputer.Speaker.setVolume(140);
@@ -393,8 +403,57 @@ void update() {
     s_prevPlus  = pl;
   }
 
-  const bool pause = held(kb, '`');
-  const bool crf   = st.tab;
+  // Touch: the browser pad's buttons, held and landed (touch_layout.h). With
+  // no controller answering, tp stays empty and the keys alone count.
+  touchpad::Step tp;
+  ft6336::service();
+  if (ft6336::ready()) {
+    ft6336::Raw raw[2];
+    touchpad::Point pt[2];
+    const int n = ft6336::poll(raw);
+    for (int i = 0; i < n; ++i) {
+      int x, y;
+      touchpad::toCanvas(raw[i].x, raw[i].y, touchpad::ORIENT, x, y);
+      pt[i].x = (int16_t)x;
+      pt[i].y = (int16_t)y;
+      pt[i].id = raw[i].id;
+    }
+    tp = s_touch.step(pt, n, touchpad::playLayout());
+    if (tp.landing) {
+      const int i = tp.landIdx;
+      ft6336::noteLanding(raw[i], pt[i].x, pt[i].y,
+                          touchpad::hit(pt[i].x, pt[i].y, touchpad::playLayout()),
+                          s_touch.taps);
+    }
+  }
+  touchpad::setPressed(tp.held);
+  {
+    using namespace touchpad;
+    const uint16_t h = tp.held;
+    b.fwd      |= (h & btnBit(B_UP)) != 0;
+    b.back     |= (h & btnBit(B_DOWN)) != 0;
+    b.left     |= (h & btnBit(B_LEFT)) != 0;
+    b.right    |= (h & btnBit(B_RIGHT)) != 0;
+    b.act      |= (h & btnBit(B_MINE)) != 0;
+    b.build    |= (h & btnBit(B_BUILD)) != 0;
+    b.drop     |= (h & btnBit(B_DROP)) != 0;
+    b.lookUp   |= (h & btnBit(B_LUP)) != 0;
+    b.lookDown |= (h & btnBit(B_LDOWN)) != 0;
+    b.jump     |= (h & btnBit(B_JUMP)) != 0;
+    b.lookCentre |= (h & btnBit(B_OK)) != 0;
+    // Only a landing types, as on the browser pad: PAUSE and BACK are ESC,
+    // OK is ENTER.
+    if (tp.landed & (btnBit(B_PAUSE) | btnBit(B_BACK))) typedPush(console::T_ESCAPE);
+    if (tp.landed & btnBit(B_OK)) typedPush(console::T_ENTER);
+  }
+  const bool tOk    = (tp.held & touchpad::btnBit(touchpad::B_OK)) != 0;
+  const bool tPause = (tp.held & (touchpad::btnBit(touchpad::B_PAUSE) |
+                                  touchpad::btnBit(touchpad::B_BACK))) != 0;
+  const bool tCraft = (tp.held & touchpad::btnBit(touchpad::B_CRAFT)) != 0;
+  const bool enter  = st.enter || tOk;
+
+  const bool pause = held(kb, '`') || tPause;
+  const bool crf   = st.tab || tCraft;
 
   b.leftEdge  = b.left  && !s_prev.left;
   b.rightEdge = b.right && !s_prev.right;
@@ -402,7 +461,7 @@ void update() {
   b.backEdge  = b.back  && !s_prev.back;
   b.actEdge   = b.act   && !s_prev.act;
   b.buildEdge = b.build && !s_prev.build;
-  b.confirmEdge = st.enter && !s_prevEnter;
+  b.confirmEdge = enter && !s_prevEnter;
   b.cancelEdge  = pause && !s_prevPause;
 
   // One cluster, two vocabularies. Up the panel is up the list.
@@ -423,13 +482,21 @@ void update() {
     if ((slotNow & bit) && !(s_prevSlot & bit)) { b.slotPick = (uint8_t)(k + 1); break; }
   }
   s_prevSlot = slotNow;
+  // A landing on a hotbar cell picks it, as a tap on the browser's picture.
+  if (!b.slotPick && tp.slotPick) b.slotPick = tp.slotPick;
 
-  s_prevEnter = st.enter;
+  s_prevEnter = enter;
   s_prevPause = pause;
   s_prevCraft = crf;
 
   b.consoleEdge = typedUpdate(kb, st.fn, st.shift || st.ctrl || kb.capslocked());
-  b.anyEdge = s_anyDown;
+  // CMD opens the console on its landing; with the console open it closes it,
+  // as the browser pad's CMD does.
+  if (tp.landed & touchpad::btnBit(touchpad::B_CMD)) {
+    if (console::isOpen()) typedPush(console::T_ESCAPE);
+    else b.consoleEdge = true;
+  }
+  b.anyEdge = s_anyDown || tp.landing;
   s_btn = b;
 }
 
@@ -476,8 +543,9 @@ bool sample(uint8_t channel, const int8_t* pcm, size_t n, uint32_t rateHz,
 
 void silence() { M5Cardputer.Speaker.stop(); }
 
-// No touch controller is read yet.
-bool touchReady() { return false; }
+// True once the touch controller answered with a known ID (touch_ft6336.h);
+// false for good with nothing on the Grove port.
+bool touchReady() { return ft6336::ready(); }
 
 // No file picker on the board.
 bool canPickFiles() { return false; }

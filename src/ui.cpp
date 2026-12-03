@@ -109,6 +109,22 @@ void icon24(int x, int y, int artN, F texel) {
   }
 }
 
+// A block's 16x16 item art at 12 x 12 logical pixels (six 2 px columns by 12
+// rows), each sampled at its centre: the recipe book's cells.
+void blockArt12(int x, int y, uint8_t mat, int mul) {
+  const uint8_t (*art)[sprites::BLOCKITEM_W] = sprites::blockItemArt(mat);
+  const uint8_t (*pal)[3] = sprites::blockItemPal(mat);
+  for (int r = 0; r < 12; ++r) {
+    const int ar = (2 * r + 1) * sprites::BLOCKITEM_H / 24;
+    for (int c = 0; c < 6; ++c) {
+      const uint8_t k = art[ar][(2 * c + 1) * sprites::BLOCKITEM_W / 12];
+      if (k) render::rect(x + 2 * c, y + r, 2, 1,
+                          pack(scale8(pal[k][0], mul), scale8(pal[k][1], mul),
+                               scale8(pal[k][2], mul)));
+    }
+  }
+}
+
 // The star beside "New best", 14 x 13, in COIN.
 void star(int x, int y) {
   static const char* const kRows[] = { "...1...", "...1...", "..111..", "1111111",
@@ -120,6 +136,31 @@ void star(int x, int y) {
 // The board's back and OK keys, as hal::caps() names them.
 const char* backKey() { return hal::caps().kBack; }
 const char* okKey()   { return hal::caps().kConfirm; }
+
+// The browser on a touch screen hands over the pad's names (web/hal_web.cpp),
+// where Back is the PAUSE button: no number row, no minus and plus, and its
+// CMD button in place of T.
+bool touchCaps(const hal::Caps& c) { return c.kBack && !strcmp(c.kBack, "PAUSE"); }
+
+// Text drawn a word at a time with gap px between words in place of the font's
+// space. Returns the width; draws nothing when draw is false.
+int gappedText(int x, int y, const char* s, uint16_t c, int gap, bool draw) {
+  char word[48];
+  int w = 0;
+  for (const char* p = s; *p;) {
+    while (*p == ' ') ++p;
+    int n = 0;
+    while (p[n] && p[n] != ' ' && n < (int)sizeof word - 1) { word[n] = p[n]; ++n; }
+    if (!n) break;
+    word[n] = 0;
+    p += n;
+    if (w) w += 2 + gap;   // the last glyph's own gap column, then the word gap
+    if (draw) render::text(x + w, y, word, c);
+    w += render::textWidth(word);
+  }
+  return w;
+}
+constexpr int CREDIT_GAP = 6;
 
 }  // namespace
 
@@ -455,23 +496,31 @@ void controlsCard(const char* footer, bool overWorld) {
   rightText(450, 22, hal::boardName(), GRAY);
 
   const hal::Caps& c = hal::caps();
+  const bool touch = touchCaps(c);
   struct Row { const char* key; const char* what; };
   Row rows[18];
   int n = 0;
   // Moving down the left column, acting down the right, when the board has
   // all sixteen (eight a column); with fewer the split falls where it falls.
+  // On touch the bar is tapped and the pad's CMD opens the mod menu.
   rows[n++] = { c.kMove,  "Move" };
   rows[n++] = { c.kTurn,  "Turn" };
-  if (c.kLook) rows[n++] = { c.kLook, "Look up/down" };
+  // The pad's LOOK UP and LOOK DOWN: the short label keeps the right column
+  // in place beside the wide CRAFT chip.
+  if (c.kLook) rows[n++] = { c.kLook, touch ? "Up, down" : "Look up/down" };
   if (c.kRun)  rows[n++] = { c.kRun,  "Run" };
   if (c.kFly)  rows[n++] = { c.kFly,  "Fly on/off" };
-  if (c.kJump) rows[n++] = { c.kJump, "Jump, fly up" };
+  if (c.kJump) rows[n++] = { c.kJump, c.kFly ? "Jump, fly up" : "Jump" };
   if (c.kDown) rows[n++] = { c.kDown, "Fly down" };
-  rows[n++] = { "T", "Console" };
+  rows[n++] = { touch ? "CMD" : "T", "Mod menu" };
   rows[n++] = { c.kAct,   "Mine" };
   rows[n++] = { c.kBuild, "Build" };
-  rows[n++] = { "1-0", "Pick a slot" };
-  rows[n++] = { "- +", "Cycle items" };
+  if (touch) {
+    rows[n++] = { "BAR", "Tap a slot" };
+  } else {
+    rows[n++] = { "1-0", "Pick a slot" };
+    rows[n++] = { "- +", "Cycle items" };
+  }
   if (c.kDrop) rows[n++] = { c.kDrop, "Drop" };
   rows[n++] = { c.kCraft, "Craft" };
   const bool centreOnOk = c.kCentre && c.kConfirm && !strcmp(c.kCentre, c.kConfirm);
@@ -487,8 +536,16 @@ void controlsCard(const char* footer, bool overWorld) {
   // column take 34, the Cardputer's sixteen (eight a column) take 26.
   const int per = (n + 1) / 2;
   const int pitch = per <= 1 ? 34 : (182 / (per - 1) < 34 ? 182 / (per - 1) : 34);
+  // The touch pad's names make wider chips than the keys: the right column
+  // moves right until each chip is 12 px clear of the label beside it.
+  int right = 232;
+  for (int i = per; i < n; ++i) {
+    const int need = 20 + 88 + render::textWidth(rows[i - per].what) + 12 +
+                     keyChipWidth(rows[i].key) - 76;
+    if (need > right) right = even(need + 1);
+  }
   for (int i = 0; i < n; ++i) {
-    const int bx = (i < per) ? 20 : 232;
+    const int bx = (i < per) ? 20 : right;
     const int y = 48 + pitch * (i < per ? i : i - per);
     keyChip(bx + 76 - keyChipWidth(rows[i].key), y, rows[i].key);
     render::text(bx + 88, y + 3, rows[i].what, TEXT);
@@ -505,10 +562,12 @@ const char* const kCreditLine = "Designed by Bootdsc, encabulated by Claude.";
 void credits() {
   titleBackdrop(150);
   centred(240, 84, "DEXTER'S WORLD", GREEN_GLOW, 2);
-  centred(240, 146, kCreditLine, TEXT);
+  gappedText(even(240 - creditLineWidth() / 2), 146, kCreditLine, TEXT, CREDIT_GAP, true);
   centred(240, 170, "Based on Card Craft by REZOR (MIT license)", GRAY_LT);
   centred(240, 212, "Made for Dexter", TEXT);
 }
+
+int creditLineWidth() { return gappedText(0, 0, kCreditLine, TEXT, CREDIT_GAP, false); }
 
 // ---- menus ------------------------------------------------------------------------
 
@@ -517,6 +576,8 @@ void Menu::open(const char* title, const MenuItem* items, int count) {
   items_ = items;
   count_ = count > MAX_ROWS ? MAX_ROWS : count;
   index_ = 0;
+  hints_ = nullptr;
+  hintN_ = 0;
 }
 
 void Menu::move(int delta) {
@@ -532,14 +593,129 @@ void Menu::draw(const char* footer) const {
   const int body = 28 * n + 4 * (n - 1);
   const int h = body + 84;
   const int top = even((H - h) / 2);
-  // 288 wide rather than the spec's 232: its own footer, "[up/down] move
-  // [Enter] choose", is 262 px in font5x14 and ran out of a 232 card.
+  // 288 wide (UI_SPEC 4.6): its own footer, "[up/down] move [Enter] choose",
+  // is 262 px in font5x14 and ran out of the first draft's 232.
   card(96, top, 288, h, title_);
   for (int i = 0; i < n; ++i)
     menuRow(108, top + 40 + 32 * i, 264, items_[i].label, i == index_, items_[i].value,
             items_[i].enabled);
+  if (hints_) {
+    hints(240, top + 52 + body, hints_, hintN_, false);
+    return;
+  }
   const Hint hh[] = { { hal::caps().kMove, "move" }, { okKey(), "choose" } };
   hints(240, top + 52 + body, hh, 2, false);
+}
+
+// ---- the pause card and the Settings card ------------------------------------------
+
+int pauseItems(MenuItem* items, uint8_t* rows) {
+  static const char* const kLabel[PAUSE_ROWS] = {
+    "Resume", "Settings", "Mod menu", "Controls", "New world", "Quit to title" };
+  for (int i = 0; i < PAUSE_ROWS; ++i) {
+    items[i] = MenuItem{ kLabel[i], nullptr, true, nullptr };
+    rows[i] = (uint8_t)i;
+  }
+  return PAUSE_ROWS;
+}
+
+static const int kDistSteps[DIST_STEP_N] = { 0, 12, 16, 20, 24, 28, 32, 40 };
+int distStepAt(int i) { return kDistSteps[i < 0 ? 0 : (i >= DIST_STEP_N ? DIST_STEP_N - 1 : i)]; }
+
+int distStep(int d, int delta, bool wrap) {
+  if (delta > 0) {
+    for (int i = 0; i < DIST_STEP_N; ++i) if (kDistSteps[i] > d) return kDistSteps[i];
+    return wrap ? kDistSteps[0] : kDistSteps[DIST_STEP_N - 1];
+  }
+  if (delta < 0) {
+    for (int i = DIST_STEP_N - 1; i >= 0; --i) if (kDistSteps[i] < d) return kDistSteps[i];
+    return wrap ? kDistSteps[DIST_STEP_N - 1] : kDistSteps[0];
+  }
+  return d;
+}
+
+float turnScale(int i) {
+  static const float kScale[TURN_STEP_N] = { 0.75f, 1.0f, 1.35f };
+  return kScale[i < 0 ? 0 : (i >= TURN_STEP_N ? TURN_STEP_N - 1 : i)];
+}
+
+int turnStep(int i, int delta, bool wrap) {
+  const int j = i + delta;
+  if (j < 0) return wrap ? TURN_STEP_N - 1 : 0;
+  if (j >= TURN_STEP_N) return wrap ? 0 : TURN_STEP_N - 1;
+  return j;
+}
+
+int settingsItems(const SettingsView& v, MenuItem* items, uint8_t* rows) {
+  static char dist[12], pics[12], tracks[12];   // room for any int
+  static const char* const kTurn[TURN_STEP_N] = { "Slow", "Normal", "Fast" };
+  int n = 0;
+  auto row = [&](const char* label, SettingRow r, const char* value) {
+    items[n] = MenuItem{ label, nullptr, true, value };
+    rows[n] = (uint8_t)r;
+    ++n;
+  };
+  row("Sound", SR_SOUND, v.sound ? "On" : "Off");
+  row("Music", SR_MUSIC, v.music ? "On" : "Off");
+  if (v.dist > 0) snprintf(dist, sizeof dist, "%d", v.dist);
+  row("Draw distance", SR_DIST, v.dist > 0 ? dist : "Auto");
+  row("Turn speed", SR_TURN, kTurn[turnStep(v.turn, 0, false)]);
+  if (v.showDiag && !v.files) row("Diagnostics", SR_DIAG, v.diag ? "On" : "Off");
+  if (v.files) {
+    snprintf(pics, sizeof pics, "%d", v.pictures);
+    row("Your pictures", SR_PICTURES, v.pictures > 0 ? pics : "None");
+    snprintf(tracks, sizeof tracks, "%d", v.tracks);
+    row("Your music", SR_OWN_MUSIC, v.tracks > 0 ? tracks : "Off");
+  }
+  row("Back", SR_BACK, nullptr);
+  return n;
+}
+
+const Hint* settingsHints(uint8_t row, int* n) {
+  static Hint h[2];
+  const bool value = row == SR_SOUND || row == SR_MUSIC || row == SR_DIST || row == SR_TURN ||
+                     row == SR_DIAG;
+  h[0] = Hint{ hal::caps().kMove, "move" };
+  h[1] = value ? Hint{ hal::caps().kTurn, "change" } : Hint{ okKey(), "choose" };
+  *n = 2;
+  return h;
+}
+
+SettingAct settingsPress(SettingsView& v, uint8_t row, int step, bool confirm) {
+  if (!step && !confirm) return SA_NONE;
+  // OK moves a stepped value forward, round to the start after the last.
+  const int dir = step ? step : 1;
+  const bool wrap = step == 0;
+  switch (row) {
+    case SR_SOUND: v.sound = !v.sound; return SA_CHANGED;
+    case SR_MUSIC: v.music = !v.music; return SA_CHANGED;
+    case SR_DIST: {
+      const int d = distStep(v.dist, dir, wrap);
+      if (d == v.dist) return SA_NONE;
+      v.dist = d;
+      return SA_CHANGED;
+    }
+    case SR_TURN: {
+      const int t = turnStep(v.turn, dir, wrap);
+      if (t == v.turn) return SA_NONE;
+      v.turn = t;
+      return SA_CHANGED;
+    }
+    case SR_DIAG:
+      if (!v.showDiag) return SA_NONE;
+      v.diag = !v.diag;
+      return SA_CHANGED;
+    case SR_PICTURES:
+      return confirm ? SA_PICK_PICTURES : SA_NONE;
+    case SR_OWN_MUSIC:
+      // OK picks a list; with one playing, OK or a step turns it off.
+      if (v.tracks > 0) return SA_MUSIC_OFF;
+      return confirm ? SA_PICK_MUSIC : SA_NONE;
+    case SR_BACK:
+      return confirm ? SA_BACK : SA_NONE;
+    default:
+      return SA_NONE;
+  }
 }
 
 // ---- death ------------------------------------------------------------------------
@@ -646,12 +822,14 @@ void recipeBook(const game::State& s, int sel, const char* footer) {
     const int y = 44 + 30 * k;
     roundRect(52, y, 372, 28, on ? ROW_ON : ROW, 2);
     if (on) roundFrame(52, y, 372, 28, GREEN, 2);
+    // The 2x2 grid as each block's item art, 12 x 12 at a 14 pitch; an empty
+    // cell is its outline.
     for (int c = 0; c < game::GRID_N; ++c) {
-      const int cx = 60 + 12 * (c % 2), cy = y + 3 + 12 * (c / 2);
+      const int cx = 60 + 14 * (c % 2), cy = y + 2 + 12 * (c / 2);
       if (r.cells[c] < world::B_COUNT)
-        render::stretchTex(cx, cy, 10, 10, r.cells[c], false, can ? 256 : 110);
+        blockArt12(cx, cy, r.cells[c], can ? 256 : 110);
       else
-        roundFrame(cx, cy, 10, 10, LINE, 0);
+        roundFrame(cx, cy, 12, 12, LINE, 0);
     }
     triRight(92, y + 9, 10, can ? GRAY_LT : FAINT);
     cardIcon(106, y + 2, r.outItem, can ? 256 : 110);

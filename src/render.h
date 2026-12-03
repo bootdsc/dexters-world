@@ -228,6 +228,8 @@ void shadeFor(float daylight, int horizon = raycast::HORIZON);
 // tables everything after it clips against. (selX, selY) is the column under
 // the crosshair; its top block is drawn lit and outlined. (-1, -1) for none.
 void drawWorld(const raycast::Camera& cam, int selX, int selY, int selZ);
+// Before drawWorld: the occlusion edges for the sprites this frame draws.
+void probeSprites(const game::State& s, const raycast::Camera& cam);
 // Sun, moon and stars, into whatever the terrain left as sky.
 void drawSky(const raycast::Camera& cam, float daylight);
 

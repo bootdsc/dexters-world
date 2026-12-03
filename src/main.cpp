@@ -54,6 +54,14 @@ void loop() {
   const uint32_t cpuUs = micros() - t0;
 
   dev::poll();          // before present: a screenshot reads the framebuffer
+  if (!app::frameChanged()) {
+    // A still screen already on the glass: nothing to send and no frame to
+    // time. The sleep keeps the keyboard read about a hundred times a second
+    // without spinning the core.
+    s_prevFrame = 0;
+    delay(10);
+    return;
+  }
   render::present();
 
   const uint32_t now = micros();

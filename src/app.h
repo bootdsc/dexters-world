@@ -18,4 +18,10 @@ void begin();
 // in one place.
 void frame();
 
+// False when the last frame() drew nothing: a still screen (title, credits,
+// controls, a card with nothing moving behind it) whose two fields are already
+// on the glass. main.cpp then sends nothing; the browser may ignore it, since
+// the framebuffer still holds the picture.
+bool frameChanged();
+
 }  // namespace app

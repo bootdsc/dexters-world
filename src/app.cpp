@@ -49,13 +49,29 @@ bool         s_diagSaved = false;   // the diag flag as last written to NVS
 uint32_t     s_best = 0;
 bool         s_record = false;
 bool         s_sound = false;
+bool         s_music = true;             // the game's day tune (Settings)
+int          s_turn = ui::TURN_NORMAL;   // the turn speed step (Settings)
+float        s_turnBase = 0.0f;          // the turn tune's own default, read at boot
+int          s_distSaved = 0;            // draw distance as last written to NVS, 0 Auto
 ui::Menu     s_menu;
 
-// The pause card's rows, built per open: what each row does, beside its label.
-enum PauseAct : uint8_t { PA_RESUME, PA_CONTROLS, PA_SOUND, PA_DIAG, PA_NEW, PA_QUIT };
-constexpr int PAUSE_MAX = 6;
-ui::MenuItem s_items[PAUSE_MAX];
-PauseAct     s_acts[PAUSE_MAX];
+// The rows of the card s_menu holds, the pause card or Settings, built per
+// open by ui::pauseItems or ui::settingsItems: beside each label, what the row
+// is (a ui::PauseRow or a ui::SettingRow).
+ui::MenuItem s_items[ui::Menu::MAX_ROWS];
+uint8_t      s_rows[ui::Menu::MAX_ROWS];
+int          s_rowN = 0;
+bool         s_inSettings = false;       // the pause screen is showing Settings
+bool         s_consoleFromPause = false; // the console was opened from the pause card
+
+// Still screens (UI_SPEC 8): a key over what the screen shows, and how many
+// frames have drawn it since it last changed. Two frames put both interlaced
+// fields on the glass; after that frame() draws nothing until the key changes
+// or a key goes down.
+uint32_t     s_stillKey = 0;
+uint8_t      s_stillDrawn = 0;
+bool         s_changed = true;           // the last frame() drew (app::frameChanged)
+
 uint16_t     s_mineChirp = 0;
 uint32_t     s_lastMs = 0;
 
@@ -144,6 +160,124 @@ void enterPlay() {
   g.lastUs = micros();
 }
 
+// ---- settings -------------------------------------------------------------------
+
+// Draw distance in cells, 0 for Auto (the frame-time governor on the board, the
+// full stop in the browser). The same two calls as the console's dist.
+int currentDist() {
+  return render::distOverride() ? (int)(render::maxDist() + 0.5f) : 0;
+}
+
+void applyDist(int d) {
+  if (d <= 0) {
+    render::setDistOverride(false);
+    return;
+  }
+  render::setDistOverride(true);
+  render::setMaxDist((float)d);
+}
+
+// Written only when it differs, from the Settings row and the console alike.
+void saveDist() {
+  const int d = currentDist();
+  if (d == s_distSaved) return;
+  s_distSaved = d;
+  s_prefs.putInt("dist", d);
+}
+
+// Turn speed is a factor on the turn tune's own default, put back after every
+// tuneReset, so a new run keeps the player's choice.
+void applyTurn() {
+  if (s_turnBase > 0.0f) game::setTune("turn", s_turnBase * ui::turnScale(s_turn));
+}
+
+// What the Settings card shows, read from where each setting lives.
+ui::SettingsView settingsView() {
+  ui::SettingsView v;
+  v.sound    = s_sound;
+  v.music    = s_music;
+  v.dist     = currentDist();
+  v.turn     = s_turn;
+  v.showDiag = DEV_BUILD;
+  v.diag     = ui::diagnostics();
+  v.files    = hal::canPickFiles();
+  v.pictures = hal::pictureCount();
+  v.tracks   = hal::musicCount();
+  return v;
+}
+
+// The Settings rows, rebuilt every frame they show: in the browser the picture
+// and music counts change as the player's files load. The cursor stays put.
+void buildSettings() {
+  const int at = s_menu.index();
+  s_rowN = ui::settingsItems(settingsView(), s_items, s_rows);
+  s_menu.open("Settings", s_items, s_rowN);
+  s_menu.setIndex(at);
+  int hn = 0;
+  const ui::Hint* h = ui::settingsHints(s_rows[s_menu.index()], &hn);
+  s_menu.setHints(h, hn);
+}
+
+void openSettings() {
+  s_inSettings = true;
+  s_menu.setIndex(0);   // arrival selects Sound
+  buildSettings();
+}
+
+// The pause card again, its cursor on row (a ui::PauseRow).
+void backToPause(uint8_t row) {
+  openPauseMenu();
+  for (int i = 0; i < s_rowN; ++i)
+    if (s_rows[i] == row) s_menu.setIndex(i);
+}
+
+// One frame of Settings input: ui::settingsPress decides, this applies. Each
+// value is saved as it changes; the browser's Preferences keep it in memory.
+void settingsInput(const hal::Buttons& b, bool confirm, bool cancel) {
+  if (cancel) {
+    backToPause(ui::PR_SETTINGS);
+    return;
+  }
+  const int step = b.navLeft ? -1 : (b.navRight ? 1 : 0);
+  const ui::SettingsView was = settingsView();
+  ui::SettingsView v = was;
+  switch (ui::settingsPress(v, s_rows[s_menu.index()], step, confirm)) {
+    case ui::SA_NONE: return;
+    case ui::SA_BACK: backToPause(ui::PR_SETTINGS); return;
+    case ui::SA_PICK_PICTURES: hal::pickPictures(); break;
+    case ui::SA_PICK_MUSIC: hal::pickMusic(); break;
+    case ui::SA_MUSIC_OFF: hal::musicOff(); break;
+    case ui::SA_CHANGED:
+      if (v.sound != was.sound) {
+        s_sound = v.sound;
+        s_prefs.putBool("snd2", s_sound);
+        sfx::setEnabled(s_sound);
+        if (s_sound) sfx::play(sfx::kBuy);   // switching on says so out loud
+        return;
+      }
+      if (v.music != was.music) {
+        s_music = v.music;
+        s_prefs.putBool("music", s_music);
+      }
+      if (v.dist != was.dist) {
+        applyDist(v.dist);
+        saveDist();
+      }
+      if (v.turn != was.turn) {
+        s_turn = v.turn;
+        s_prefs.putInt("turn", s_turn);
+        applyTurn();
+      }
+      if (v.diag != was.diag) {
+        ui::setDiagnostics(v.diag);
+        s_diagSaved = v.diag;
+        s_prefs.putBool("diag", s_diagSaved);
+      }
+      break;
+  }
+  sfx::play(sfx::kMenuMove);
+}
+
 // ---- loading ------------------------------------------------------------------
 
 // The stage line (UI_SPEC 4.2) is named from the percent, by the generator's
@@ -177,8 +311,11 @@ void onGenProgress(int pct, void*) {
 void generate(uint32_t seed) {
   // Console tunables belong to the run they were set in: Try again, New
   // world, RESTART and Play start on the defaults. The console's own newworld
-  // keeps them, for modding.
-  if (!g.loadKeepTunes) game::tuneReset();
+  // keeps them, for modding. The Settings turn speed rides on top of the reset.
+  if (!g.loadKeepTunes) {
+    game::tuneReset();
+    applyTurn();
+  }
   game::begin(g.game, seed, &onGenProgress, nullptr);
   ui::hudReset();           // toasts, tracker and fades start clean on every new world
   render::clearParticles(); // and no debris from the last one falls into it
@@ -432,40 +569,41 @@ void screenRecipes(bool confirm, bool cancel) {
   }
 }
 
+// The pause card, and Settings in its place when opened from it: the same
+// screen, so ESC from Settings is one level up and the dev tools' screen names
+// stay as they are.
 void screenPause(bool confirm, bool cancel) {
   const hal::Buttons& b = hal::buttons();
+  if (s_inSettings) buildSettings();
   // The world stays behind the card, frozen; the HUD is not drawn.
   scene::draw(g.game, true, false);
   s_menu.draw(nullptr);
   if (g.lockout) return;
   if (b.navUp)   { s_menu.move(-1); sfx::play(sfx::kMenuMove); }
   if (b.navDown) { s_menu.move(1);  sfx::play(sfx::kMenuMove); }
+  if (s_inSettings) {
+    settingsInput(b, confirm, cancel);
+    return;
+  }
   if (cancel) { resume(); return; }
   if (!confirm) return;
-  const int at = s_menu.index();
-  switch (s_acts[at]) {
-    case PA_RESUME: resume(); break;
-    case PA_CONTROLS:
+  switch (s_rows[s_menu.index()]) {
+    case ui::PR_RESUME: resume(); break;
+    case ui::PR_SETTINGS:
+      openSettings();
+      sfx::play(sfx::kMenuMove);
+      break;
+    case ui::PR_MOD:
+      // The console T opens in play; ESC in it comes back here (frame()).
+      s_consoleFromPause = true;
+      console::open();
+      break;
+    case ui::PR_CONTROLS:
       g.ctrlFrom = SCR_PAUSE;
       go(SCR_CONTROLS);
       break;
-    case PA_SOUND:
-      s_sound = !s_sound;
-      s_prefs.putBool("snd2", s_sound);
-      sfx::setEnabled(s_sound);
-      if (s_sound) sfx::play(sfx::kBuy);   // switching on says so out loud
-      openPauseMenu();
-      s_menu.setIndex(at);                  // the row stays selected
-      break;
-    case PA_DIAG:
-      ui::setDiagnostics(!ui::diagnostics());
-      s_diagSaved = ui::diagnostics();
-      s_prefs.putBool("diag", s_diagSaved);
-      openPauseMenu();
-      s_menu.setIndex(at);
-      break;
-    case PA_NEW: startRun(); break;
-    case PA_QUIT:
+    case ui::PR_NEW: startRun(); break;
+    case ui::PR_QUIT:
       s_menu.close();
       go(SCR_TITLE);
       break;
@@ -499,8 +637,8 @@ void drawConsoleFrame() {
 // the title all leave the music right. The player's own music, where the page
 // has some playing, takes the day music's place.
 void sound() {
-  const bool wantMusic = inRun() && !g.game.dead && g.game.phase == game::PH_DAY &&
-                         !hal::ownMusicOn();
+  const bool wantMusic = s_music && inRun() && !g.game.dead &&
+                         g.game.phase == game::PH_DAY && !hal::ownMusicOn();
   sfx::musicSet(wantMusic);
   dev::musicChanged(wantMusic, (int)g.game.phase);
 #ifdef DEV_SERIAL
@@ -512,6 +650,58 @@ void sound() {
 #endif
 }
 
+// ---- still screens (UI_SPEC 8) ------------------------------------------------
+
+// The screens where nothing moves unless the player does: the world behind a
+// card is frozen and drawn from game state, never from the clock.
+bool stillScreen() {
+  switch (g.scr) {
+    case SCR_TITLE: case SCR_CREDITS: case SCR_CONTROLS: case SCR_PAUSE:
+    case SCR_DEAD: case SCR_GONE:
+      return true;
+    default:
+      return false;
+  }
+}
+
+uint32_t fnv(uint32_t h, uint32_t v) {
+  for (int i = 0; i < 4; ++i, v >>= 8) h = (h ^ (v & 0xff)) * 16777619u;
+  return h;
+}
+
+// Everything a still screen shows that can change without a key going down:
+// the browser's files loading, the fog settling on a new draw distance, the
+// controls card's names when the page turns into a touch page, a dev tool
+// moving the player, a held touch button lit on the board's ghost pad.
+uint32_t stillKey(const hal::Buttons& b) {
+  uint32_t h = 2166136261u;
+  h = fnv(h, (uint32_t)g.scr | (uint32_t)g.ctrlFrom << 8 | (uint32_t)g.titleSel << 16);
+  h = fnv(h, s_menu.isOpen() ? (uint32_t)s_menu.index() + 1 : 0);
+  h = fnv(h, (uint32_t)s_inSettings | (uint32_t)s_sound << 1 | (uint32_t)s_music << 2 |
+             (uint32_t)ui::diagnostics() << 3 | (uint32_t)render::distOverride() << 4 |
+             (uint32_t)s_record << 5 | (uint32_t)g.game.hasBed << 6 |
+             (uint32_t)hal::ownMusicOn() << 7 | (uint32_t)s_turn << 8);
+  h = fnv(h, (uint32_t)(render::fogDist() * 4.0f));
+  h = fnv(h, (uint32_t)(render::maxDist() * 4.0f));
+  h = fnv(h, s_best);
+  h = fnv(h, (uint32_t)(uintptr_t)&hal::caps());
+  h = fnv(h, (uint32_t)hal::pictureCount() | (uint32_t)hal::musicCount() << 16);
+  h = fnv(h, (uint32_t)ui::splashIndex());
+  const raycast::Camera& c = g.game.cam;
+  h = fnv(h, (uint32_t)(int32_t)(c.px * 64.0f));
+  h = fnv(h, (uint32_t)(int32_t)(c.py * 64.0f));
+  h = fnv(h, (uint32_t)(int32_t)(c.z * 64.0f));
+  h = fnv(h, (uint32_t)(int32_t)(c.dx * 4096.0f));
+  h = fnv(h, (uint32_t)(int32_t)(c.dy * 4096.0f));
+  h = fnv(h, (uint32_t)(int32_t)c.horizon);
+  h = fnv(h, (uint32_t)b.left | (uint32_t)b.right << 1 | (uint32_t)b.fwd << 2 |
+             (uint32_t)b.back << 3 | (uint32_t)b.act << 4 | (uint32_t)b.build << 5 |
+             (uint32_t)b.lookUp << 6 | (uint32_t)b.lookDown << 7 |
+             (uint32_t)b.lookCentre << 8 | (uint32_t)b.drop << 9 | (uint32_t)b.jump << 10 |
+             (uint32_t)b.run << 11 | (uint32_t)b.fly << 12 | (uint32_t)b.down << 13);
+  return h;
+}
+
 }  // namespace
 
 // ---- shared with the dev tools ----------------------------------------------
@@ -520,23 +710,14 @@ void go(Screen s) {
   g.scr = s;
   g.lockout = LOCKOUT_FRAMES;
   g.enterStale = true;
+  s_stillDrawn = 0;
   if (s == SCR_TITLE) g.titleSel = 0;   // Play is selected on every arrival
 }
 
 void openPauseMenu() {
-  int n = 0;
-  auto row = [&n](const char* label, PauseAct act, const char* value) {
-    s_items[n] = ui::MenuItem{ label, nullptr, true, value };
-    s_acts[n] = act;
-    ++n;
-  };
-  row("Resume", PA_RESUME, nullptr);
-  row("Controls", PA_CONTROLS, nullptr);
-  row("Sound", PA_SOUND, s_sound ? "On" : "Off");
-  if (DEV_BUILD) row("Diagnostics", PA_DIAG, ui::diagnostics() ? "On" : "Off");
-  row("New world", PA_NEW, nullptr);
-  row("Quit to title", PA_QUIT, nullptr);
-  s_menu.open("Paused", s_items, n);
+  s_inSettings = false;
+  s_rowN = ui::pauseItems(s_items, s_rows);
+  s_menu.open("Paused", s_items, s_rowN);
 }
 
 void startRunSeed(uint32_t seed) {
@@ -585,6 +766,18 @@ void begin() {
   ui::setDiagnostics(DEV_BUILD && s_prefs.getBool("diag", false));
   s_diagSaved = ui::diagnostics();
 
+  // The rest of Settings: the day tune, a fixed draw distance (0 is Auto, the
+  // governor) and the turn speed step, as a factor on the turn tune's default.
+  s_music = s_prefs.getBool("music", true);
+  int dist = (int)s_prefs.getInt("dist", 0);
+  if (dist < 0 || dist > raycast::MAX_DIST_CAP) dist = 0;
+  if (dist > 0 && dist < 2) dist = 2;
+  applyDist(dist);
+  s_distSaved = currentDist();
+  if (const game::TuneInfo* t = game::findTune("turn")) s_turnBase = *t->value;
+  s_turn = ui::turnStep((int)s_prefs.getInt("turn", ui::TURN_NORMAL), 0, false);
+  applyTurn();
+
   console::init();
   console::setGame(&g.game);
   // The console's newworld goes through the app's own run start: loading
@@ -609,9 +802,11 @@ void frame() {
   const uint32_t nowMs = millis();
   const uint32_t dtMs = nowMs - s_lastMs;
   s_lastMs = nowMs;
+  s_changed = true;
 
   // A frame that begins with the console open belongs to it: typed codes go
-  // to the console, no Buttons are read, and the simulation stands still.
+  // to the console, no Buttons are read, and the simulation stands still,
+  // whether it was opened from play or from the pause card's Mod menu.
   if (console::isOpen()) {
     for (uint8_t c; (c = hal::typed()) != 0;) console::feedTyped(c);
     console::tick(dtMs);
@@ -621,24 +816,56 @@ void frame() {
       g.enterStale = true;   // the ENTER that ran the last line is still down
       g.tickAccum = 0;
       g.lastUs = micros();
-      // diag changed from the console is saved like the pause row's.
+      s_stillDrawn = 0;
+      // diag and dist changed from the console are saved like the Settings rows.
       if (DEV_BUILD && ui::diagnostics() != s_diagSaved) {
         s_diagSaved = ui::diagnostics();
         s_prefs.putBool("diag", s_diagSaved);
       }
+      saveDist();
+      // Opened from the pause card: back to it, on the Mod menu row (a newworld
+      // from the console has already left for the loading screen).
+      const bool toPause = s_consoleFromPause && g.scr == SCR_PAUSE;
+      s_consoleFromPause = false;
+      if (toPause) {
+        backToPause(ui::PR_MOD);
+        scene::draw(g.game, true, false);
+        s_menu.draw(nullptr);
+        sound();
+        return;
+      }
     }
     drawConsoleFrame();
+    touchpad::draw(true);          // the pad works over the console
     sound();
     return;
   }
   if (g.scr == SCR_PLAY && !g.lockout && b.consoleEdge) {
+    s_consoleFromPause = false;
     console::open();
     while (hal::typed()) {}        // the key that opened it is not typed
     drawConsoleFrame();
+    touchpad::draw(true);          // the pad works over the console
     sound();
     return;
   }
   while (hal::typed()) {}          // closed: typing goes nowhere
+
+  // A still screen is drawn until both fields carry it, then left on the glass:
+  // no drawing, and main.cpp sends nothing, until a key goes down or something
+  // it shows changes.
+  const bool still = stillScreen();
+  const uint32_t key = still ? stillKey(b) : 0;
+  if (!still || key != s_stillKey || anyKey(b) || b.step || b.consoleEdge) {
+    s_stillKey = key;
+    s_stillDrawn = 0;
+  }
+  if (still && g.lockout == 0 && s_stillDrawn >= 2) {
+    s_changed = false;
+    sound();
+    return;
+  }
+  if (still) ++s_stillDrawn;
 
   const bool confirm = (g.lockout == 0) && b.confirmEdge;
   const bool cancel  = (g.lockout == 0) && b.cancelEdge;
@@ -662,5 +889,7 @@ void frame() {
 
   sound();
 }
+
+bool frameChanged() { return s_changed; }
 
 }  // namespace app

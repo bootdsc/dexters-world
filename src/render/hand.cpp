@@ -8,6 +8,7 @@
 #include "internal.h"
 
 #include "../content/special_art.h"
+#include "../hud.h"  // BAR_Y: the strike lands on the hotbar instead of under it
 
 namespace render {
 
@@ -182,6 +183,38 @@ constexpr int BLOCK_X = 206, BLOCK_Y = 116;
 // haft, a grip or a block's lower edge instead of the item lying on top.
 constexpr int FIST_ROWS = 26;
 
+// The lowest row the fist and a held tool may paint. The hotbar is drawn after
+// the hand, so a fist that sinks into the bar's rows goes behind it: at the
+// bottom of the strike (kSwing frame 7) it sank about forty rows in, and at
+// 20 fps that was one frame of every swing, the fist gone behind the slots.
+// The pickaxe's head reaches lower than the fist there. The strike lands on the
+// bar instead (drawTool). One row clear of the selected slot's frame.
+constexpr int FIST_FLOOR = ui::BAR_Y - 3;
+
+// How far below a sprite's centre, in panel rows, its lowest painted texel
+// reaches with the art turned by angDeg at scale panel pixels a texel: the
+// largest lowest corner of a painted texel in the first `rows` rows, through
+// the rotation blitHeld draws with (a texel (k, r) covers u in [k - hw,
+// k - hw + 1) and v in [r - hh, r - hh + 1), and lands at y = scale * (u sin
+// + v cos)). Rounded up, so the floor holds whatever the blit's fixed point
+// rounds to. The fist's 26 x 24 texels and a tool's 32 x 32, once a frame and
+// only while the swing is below its rest height.
+static int artLow(const uint8_t* art, int aw, int ah, int rows, int angDeg,
+                  int scale) {
+  const float rad = (float)angDeg * 0.017453292f;
+  const float c = cosf(rad), sn = sinf(rad);
+  const int hw = aw / 2, hh = ah / 2;
+  float low = -1e9f;
+  for (int r = 0; r < rows && r < ah; ++r)
+    for (int k = 0; k < aw; ++k) {
+      if (!art[r * aw + k]) continue;
+      const float y = (float)(k - hw) * sn + (float)(r - hh) * c;
+      if (y > low) low = y;
+    }
+  low += (sn > 0.0f ? sn : 0.0f) + (c > 0.0f ? c : 0.0f);
+  return (int)ceilf(low * (float)scale);
+}
+
 static bool holdsGun(uint8_t held) {
   return held == game::specialId(game::SI_CREATOR) ||
          held == game::specialId(game::SI_ERASER);
@@ -282,7 +315,7 @@ void drawTool(const game::State& s) {
   const int ang = (int)f.ang * amp / 12;
   const int kick = gunKick(s);
   const int dx  = (int)f.dx * amp * S / 8 + kick;
-  const int dy  = (int)f.dy * amp * S / 8 + kick / 2;
+  int       dy  = (int)f.dy * amp * S / 8 + kick / 2;   // lifted at the floor below
 
   // Hand and tool are ONE rigid body. Both turn about the grip rather than each
   // about its own centre — rotate two sprites about two different points and
@@ -302,18 +335,40 @@ void drawTool(const game::State& s) {
   // fingers close in front of it.
   int hx, hy;
   place(HAND_X, HAND_Y, hx, hy);
+  // A tool, or a shop pickaxe, is the 32x32 art at its own anchor: one anchor
+  // per kind, as the two tools do not have their handle in the same place, so
+  // one number cannot put both across the palm.
+  const bool pickLike = tool || (game::isSpecial(held) &&
+                                 special_art::usesPick(game::specialKind(held)));
+  const uint8_t* toolArt = sword ? &sprites::kSword[0][0][0] : &sprites::kPick[0][0][0];
+  const int toolX = sword ? 228 : 222, toolY = sword ? 98 : 104;
+  // The strike lands on the hotbar: where the fist or the tool would sink
+  // below FIST_FLOOR, hand and item rise together by the difference, so the
+  // low frames of the swing ride along the bar's top and the rest pose and the
+  // wind-up, which are above it, do not move. dy is the lift's carrier: place
+  // reads it for the item below.
+  if (dy > 0) {
+    int low = hy + artLow(&sprites::kHand[0][0][0], sprites::HAND_W,
+                          sprites::HAND_H, FIST_ROWS, HAND_TILT + ang, S);
+    if (pickLike) {
+      int tx, ty;
+      place(toolX, toolY, tx, ty);
+      const int tl = ty + artLow(toolArt, sprites::PICK_W, sprites::PICK_H,
+                                 sprites::PICK_H, ang, 2 * S);
+      if (tl > low) low = tl;
+    }
+    const int over = low - FIST_FLOOR;
+    if (over > 0) { dy -= over; hy -= over; }
+  }
   blitHeld(&sprites::kHand[0][0][0], sprites::HAND_W, sprites::HAND_H,
            sprites::kHandPal, hx, hy, S, HAND_TILT + ang);
   bool holding = true;
 
   if (tool) {
-    // One anchor per kind: the two tools do not have their handle in the same
-    // place, so one number cannot put both across the palm.
     const uint8_t tier = game::toolTier(held);
     int tx, ty;
-    place(sword ? 228 : 222, sword ? 98 : 104, tx, ty);
-    blitHeld(sword ? &sprites::kSword[0][0][0] : &sprites::kPick[0][0][0],
-             sprites::PICK_W, sprites::PICK_H,
+    place(toolX, toolY, tx, ty);
+    blitHeld(toolArt, sprites::PICK_W, sprites::PICK_H,
              sword ? sprites::kSwordTierPal[tier] : sprites::kPickTierPal[tier],
              tx, ty, 2 * S, ang);
   } else if (game::isSpecial(held)) {
@@ -323,8 +378,8 @@ void drawTool(const game::State& s) {
     const uint8_t k = game::specialKind(held);
     int tx, ty;
     if (special_art::usesPick(k)) {
-      place(222, 104, tx, ty);
-      blitHeld(&sprites::kPick[0][0][0], sprites::PICK_W, sprites::PICK_H,
+      place(toolX, toolY, tx, ty);
+      blitHeld(toolArt, sprites::PICK_W, sprites::PICK_H,
                special_art::kPal[k], tx, ty, 2 * S, ang);
     } else {
       uint8_t art[special_art::N * special_art::N];

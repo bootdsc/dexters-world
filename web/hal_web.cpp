@@ -153,6 +153,26 @@ static const Caps s_caps = {
   /*kRun    */ "SHIFT",
 };
 
+// On a touch screen (the page puts class "touch" on its body) the controls
+// card and the hints name the pad's buttons in web/shell.html instead. The pad
+// has no run, fly or fly down button; the hotbar is tapped.
+static const Caps s_touchCaps = {
+  /*kTurn   */ "\x1B\x1A",
+  /*kMove   */ "\x18\x19",
+  /*kAct    */ "MINE",
+  /*kBuild  */ "BUILD",
+  /*kConfirm*/ "OK",
+  /*kBack   */ "PAUSE",
+  /*kCraft  */ "CRAFT",
+  /*kDrop   */ "DROP",
+  /*kLook   */ "LOOK",
+  /*kCentre */ "OK",
+  /*kJump   */ "JUMP",
+  /*kFly    */ nullptr,
+  /*kDown   */ nullptr,
+  /*kRun    */ nullptr,
+};
+
 void begin() {
   uint8_t t[4 * WAVE_LEN];
   for (int w = 0; w < 4; ++w)
@@ -240,7 +260,10 @@ void update() {
 }
 
 const Buttons& buttons() { return s_btn; }
-const Caps&    caps()    { return s_caps; }
+const Caps&    caps()    {
+  return EM_ASM_INT({ return document.body.classList.contains('touch') ? 1 : 0; })
+             ? s_touchCaps : s_caps;
+}
 const char*    boardName() { return "Browser"; }
 
 uint8_t typed() {

@@ -156,19 +156,43 @@ constexpr int   MAX_SPANS = 112;
 // within 2 cells of it, where a wrong draw is big; a far one within 5, where
 // it is a few pixels (2026-12-02; uniform 28/12 = 2.33-cell buckets before).
 //
+// Those are the backbone. Each frame the sprites about to be drawn move up to
+// ZB_PROBES of edges 1..ZBUCKETS-2 to just in front of themselves
+// (setZbucketProbes, before the world pass), so a sprite's sample holds
+// everything in front of it but its own last 1/64 cell: a wall in the cell in
+// front of a mob is in the mob's sample, wherever the backbone edges fall. The
+// walker takes each sample at its edge, the part of the cell crossing the edge
+// that is in front of it included (castColumn). Edge 0 stays at 0 and the
+// last edge stays on the backbone (the sky reads it).
+//
 // A true per-pixel depth buffer would be 31 KB and this board does not have it.
 constexpr int   ZBUCKETS = 12;
+constexpr int   ZB_PROBES = ZBUCKETS - 2;
 constexpr float ZB_A = 1.5f;
 constexpr float ZB_B = (MAX_DIST_CEIL - ZB_A * (float)ZBUCKETS)
                      / (float)(ZBUCKETS * ZBUCKETS);
-// Where bucket k starts, in cells along the view axis.
-constexpr float zbucketEdge(int k) { return ZB_A * (float)k + ZB_B * (float)(k * k); }
+// How far in front of a sprite its probe edge sits: past float noise in the
+// depth, and short of anything that could stand between the edge and it.
+constexpr float ZB_PROBE_BACK = 1.0f / 64.0f;
+// Backbone edge k, in cells along the view axis.
+constexpr float zbucketBase(int k) { return ZB_A * (float)k + ZB_B * (float)(k * k); }
+// This frame's edges, ascending, and PROJ / edge for each (0 for edge 0).
+extern float g_zEdge[ZBUCKETS];
+extern float g_zInv[ZBUCKETS];
+// Where bucket k starts this frame.
+inline float zbucketEdge(int k) { return g_zEdge[k]; }
 // The bucket a depth falls in: the last one whose edge is at or before it.
 inline int zbucketOf(float d) {
   int k = 0;
-  while (k + 1 < ZBUCKETS && zbucketEdge(k + 1) <= d) ++k;
+  while (k + 1 < ZBUCKETS && g_zEdge[k + 1] <= d) ++k;
   return k;
 }
+// Sets this frame's edges from the depths of the sprites to be drawn (any
+// order, any count): the nearest ZB_PROBES distinct ones each take a probe
+// edge ZB_PROBE_BACK in front of them, in the slot of the nearest backbone
+// edge still free. A depth whose probe falls outside the open buckets, and
+// any past ZB_PROBES, uses the backbone. nullptr or 0 is the backbone alone.
+void setZbucketProbes(const float* depths, int n);
 
 enum Face : uint8_t { F_NS = 0, F_EW = 1, F_TOP = 2, F_BOT = 3, F_COUNT = 4 };
 
@@ -268,18 +292,22 @@ struct ColumnResult {
   OpenSpan open[MAX_OPEN];
   int      nOpen;
 
-  // limit[k] is the topmost row painted by *ground* geometry once everything
-  // nearer than zbucketEdge(k) cells has been drawn — what a billboard clips
-  // against. Slabs are excluded deliberately: a mob stands on the floor, so
-  // letting a bridge deck overhead into this number would clip mobs that are
-  // plainly visible underneath it.
+  // limit[k] is the topmost row covered by *ground* geometry nearer than
+  // zbucketEdge(k) cells: every cell before the edge, and the part of the cell
+  // crossing it that is in front of it. A heightmap's ground covers its rows
+  // down to the bottom of the panel, so every row from limit[k] down is behind
+  // something nearer than the edge: what a billboard clips against. Slabs are
+  // excluded deliberately: a mob stands on the floor, so letting a bridge deck
+  // overhead into this number would clip mobs that are plainly visible
+  // underneath it.
   uint16_t limit[ZBUCKETS];
 
   // ...but a deck between the camera and a mob does hide the part of it behind
-  // the deck, and a single topmost row cannot say that. So slabs nearer than
-  // each bucket contribute their own band: rows [slabHi, slabLo). A mob row
-  // inside that band is behind a slab and must not be drawn. Empty is encoded
-  // as hi > lo, which makes the test fail for every row without a special case.
+  // the deck, and a single topmost row cannot say that. So slabs in cells
+  // wholly before each edge contribute their own band: rows [slabHi, slabLo).
+  // A mob row inside that band is behind a slab and must not be drawn. Empty is
+  // encoded as hi > lo, which makes the test fail for every row without a
+  // special case.
   uint16_t slabHi[ZBUCKETS];
   uint16_t slabLo[ZBUCKETS];
 

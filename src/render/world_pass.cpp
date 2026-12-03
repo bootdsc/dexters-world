@@ -265,26 +265,38 @@ drawFloorSpan(uint16_t* p, const raycast::Span& s, const SpanShade& sh,
 }
 
 // Where a span sits on the light-and-fog ramp (internal.h), in sixteenths of a
-// rung: its distance, pulled toward the lit end by any torch light on the cell
-// and by a small glow the player carries. The two cells at your feet are
-// readable at any hour, which is the difference between a dark game and a
-// blind one. The glow keeps its radius AND its strength in cells and rungs:
-// sixteenths of a cell against a threshold of forty is two and a half cells
-// either way.
+// rung: its distance, pulled toward the lit end by a small glow the player
+// carries. The two cells at your feet are readable at any hour, which is the
+// difference between a dark game and a blind one. The glow keeps its radius
+// AND its strength in cells and rungs: sixteenths of a cell against a
+// threshold of forty is two and a half cells either way. This is the span's
+// fog position; torch light comes off it for the light (spanLight).
 static inline int spanQ(const raycast::Span& s) {
-  int q = (int)(((int32_t)s.distQ8 * s_rungMul) >> 16) - ((int)s.lit << 4) + Q_LIT;
+  int q = (int)(((int32_t)s.distQ8 * s_rungMul) >> 16) + Q_LIT;
   const int glow = (int)(s.distQ8 >> 4) - 40;
   if (glow < 0) q += glow;                          // -40..0, strongest underfoot
   return q < 0 ? 0 : q;
 }
 
-// Light (K) and fog (T) at ramp position q for a face, with ambient amb: below
-// Q_LIT the face is lifted from the hour's ambient toward fully lit, from there
-// it fades into the fog. K <= 256 - T, which is what keeps a channel's
-// multiply-adds inside 16 bits.
-static inline void lightAt(int q, int amb, int face, uint32_t& K, int& T) {
-  const int A = q < Q_LIT ? amb + (((256 - amb) * (Q_LIT - q)) / Q_LIT) : amb;
-  T = fogTq(q);
+// The light position: torch light on the cell pulls it further toward the lit
+// end, exactly as if it were closer. Only the light: the fog stays at the
+// span's own distance (WORKLIST F8, 2026-12-02). With the fog on this position
+// too, a cell lit to LIGHT_MAX sat 6 rungs short of the 8 the fog takes to
+// close and was never more than a sixteenth fogged, so it popped in at the
+// far stop.
+static inline int spanLight(int q, const raycast::Span& s) {
+  q -= (int)s.lit << 4;
+  return q < 0 ? 0 : q;
+}
+
+// Light (K) at light position qL and fog (T) at fog position qF for a face,
+// with ambient amb: below Q_LIT the face is lifted from the hour's ambient
+// toward fully lit, and from Q_LIT on the fog closes. K <= 256 - T, which is
+// what keeps a channel's multiply-adds inside 16 bits. A span with no torch
+// light has qL == qF, which is the single ramp position it always had.
+static inline void lightAt(int qL, int qF, int amb, int face, uint32_t& K, int& T) {
+  const int A = qL < Q_LIT ? amb + (((256 - amb) * (Q_LIT - qL)) / Q_LIT) : amb;
+  T = fogTq(qF);
   K = (uint32_t)((((int)kFace256[face] * A) >> 8) * (256 - T)) >> 8;
 }
 
@@ -294,7 +306,8 @@ static inline void lightAt(int q, int amb, int face, uint32_t& K, int& T) {
 static inline void spanShade(SpanShade& sh, const raycast::Span& s) {
   const int mat = s.mat;
   uint32_t K; int T;
-  lightAt(spanQ(s), s_matAmb[mat], s.face, K, T);
+  const int q = spanQ(s);
+  lightAt(spanLight(q, s), q, s_matAmb[mat], s.face, K, T);
   int W = (((int)s.distQ8 - LOD_NEAR_Q8) * LOD_MUL) >> 16;
   W = W < 0 ? 0 : (W > 256 ? 256 : W);
   const uint32_t k2 = (K * (uint32_t)W) >> 8;
@@ -399,13 +412,15 @@ static void drawColumns(const raycast::Camera& cam, int selX, int selY, int selZ
       cntPix += (uint32_t)((s.y1 - s.y0 + RSTEP - 1) >> YSHIFT);
       if (raycast::isFrameMat(s.mat)) {
         uint32_t K; int T;
-        lightAt(spanQ(s), s_amb256, s.face, K, T);
+        const int q = spanQ(s);
+        lightAt(spanLight(q, s), q, s_amb256, s.face, K, T);
         drawFrameSpan(s, colBase, (int)K, T);
         continue;
       }
       // The span's own light, fog and far detail, as palette weights. Torch
-      // light pulls a block toward the lit end of the ramp, which is exactly
-      // the same operation as bringing it closer. Continuous: no bands, so no
+      // light pulls a block's light toward the lit end of the ramp, which is
+      // exactly the same operation as bringing it closer; its fog stays at its
+      // own distance. Continuous: no bands, so no
       // dither, and the highlight is a different set of weights rather than a
       // different code path.
       SpanShade sh;

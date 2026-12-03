@@ -18,16 +18,98 @@
 #include "textures.h"
 #include "world.h"
 
+// The board's build reaches this file at -Os (the framework's flag lands after
+// ours), and at -Os GCC keeps clampRow, tintOf and friends as real calls: eight
+// clampRow calls in castColumn alone, each a window rotation and a return for
+// a compare and a truncate. These helpers are a few instructions each, so they
+// are inlined whatever the level.
+#define DW_INLINE __attribute__((always_inline))
+
+// An empty asm GCC cannot see through, on the board only. -ffast-math tells it
+// a divide cannot trap, so it hoists a divide out of its loop and out of the
+// `if` around it onto every pass; the two lazy divides in castColumn went back
+// onto every walked cell that way. Passing their operand through this keeps
+// them inside the branch. The value comes out untouched.
+static inline DW_INLINE float pinned(float v) {
+#if defined(__XTENSA__)
+  __asm__ volatile("" : "+f"(v));
+#endif
+  return v;
+}
+
 namespace raycast {
 
 static float s_camX[VIEW_W];   // 2*x/VIEW_W - 1, constant for the panel
 
 float g_maxDist = DW_GOVERNOR ? MAX_DIST : MAX_DIST_CEIL;
 
+static_assert(ZBUCKETS == 12, "the backbone tables below list twelve edges");
+float g_zEdge[ZBUCKETS] = {
+  zbucketBase(0), zbucketBase(1), zbucketBase(2),  zbucketBase(3),
+  zbucketBase(4), zbucketBase(5), zbucketBase(6),  zbucketBase(7),
+  zbucketBase(8), zbucketBase(9), zbucketBase(10), zbucketBase(11),
+};
+float g_zInv[ZBUCKETS] = {
+  0.0f,                   PROJ / zbucketBase(1),  PROJ / zbucketBase(2),
+  PROJ / zbucketBase(3),  PROJ / zbucketBase(4),  PROJ / zbucketBase(5),
+  PROJ / zbucketBase(6),  PROJ / zbucketBase(7),  PROJ / zbucketBase(8),
+  PROJ / zbucketBase(9),  PROJ / zbucketBase(10), PROJ / zbucketBase(11),
+};
+
+void setZbucketProbes(const float* depths, int n) {
+  for (int k = 0; k < ZBUCKETS; ++k) g_zEdge[k] = zbucketBase(k);
+
+  // The probe edges, nearest first: a near sprite drawn over a wall is a big
+  // fault and a far one a few pixels. Sorted by insertion into a short list;
+  // a frame has a few dozen sprites at most.
+  constexpr int CAND = 32;
+  float p[CAND];
+  int np = 0;
+  const float top = zbucketBase(ZBUCKETS - 1);
+  for (int i = 0; depths && i < n; ++i) {
+    const float e = depths[i] - ZB_PROBE_BACK;
+    if (!(e > 0.0f && e < top)) continue;
+    if (np == CAND && e >= p[CAND - 1]) continue;
+    int j = np < CAND ? np++ : CAND - 1;
+    for (; j > 0 && p[j - 1] > e; --j) p[j] = p[j - 1];
+    p[j] = e;
+  }
+
+  // Sprites within 0.05 cells of a nearer probe share it: it is at most that
+  // much more in front of them, and the slots go further.
+  float keep[ZB_PROBES];
+  int nk = 0;
+  for (int i = 0; i < np && nk < ZB_PROBES; ++i)
+    if (nk == 0 || p[i] - keep[nk - 1] > 0.05f) keep[nk++] = p[i];
+
+  // Each probe replaces the nearest backbone edge not yet replaced, so the
+  // backbone left over is spread where the probes are not.
+  bool taken[ZBUCKETS] = {};
+  for (int i = 0; i < nk; ++i) {
+    int best = 1;
+    float bestGap = 3.0e38f;
+    for (int k = 1; k <= ZB_PROBES; ++k) {
+      if (taken[k]) continue;
+      const float gap = fabsf(zbucketBase(k) - keep[i]);
+      if (gap < bestGap) { bestGap = gap; best = k; }
+    }
+    taken[best] = true;
+    g_zEdge[best] = keep[i];
+  }
+  for (int k = 2; k <= ZB_PROBES; ++k) {
+    const float e = g_zEdge[k];
+    int j = k;
+    for (; j > 1 && g_zEdge[j - 1] > e; --j) g_zEdge[j] = g_zEdge[j - 1];
+    g_zEdge[j] = e;
+  }
+  g_zInv[0] = 0.0f;
+  for (int k = 1; k < ZBUCKETS; ++k) g_zInv[k] = PROJ / g_zEdge[k];
+}
+
 // A cheap deterministic wobble per block. Without it a six-high stone column
 // is one flat grey slab covering a quarter of the panel, which is the single
 // most artificial thing about a world with no textures.
-static inline uint8_t tintOf(int x, int y, int z) {
+static inline DW_INLINE uint8_t tintOf(int x, int y, int z) {
   // Unsigned before the multiply: a signed product this big overflows, which
   // is undefined. The bits are the same.
   uint32_t h = ((uint32_t)x * 73856093u) ^ ((uint32_t)y * 19349663u) ^ ((uint32_t)z * 83492791u);
@@ -38,6 +120,7 @@ static inline uint8_t tintOf(int x, int y, int z) {
 void init() {
   for (int x = 0; x < VIEW_W; ++x)
     s_camX[x] = 2.0f * (float)x / (float)VIEW_W - 1.0f;
+  setZbucketProbes(nullptr, 0);
 }
 
 void setPitch(Camera& cam, int horizon) {
@@ -63,10 +146,26 @@ static constexpr float FAR_STEP = 1e30f;
 // Rows are computed as floats and clamped before the cast, because a camera
 // flush against a block produces a row well outside int range and the cast
 // would be undefined.
-static inline int clampRow(float y) {
+static inline DW_INLINE int clampRow(float y) {
   if (y < -30000.0f) return -30000;
   if (y >  30000.0f) return  30000;
   return (int)y;
+}
+
+// v - floorf(v), bit for bit, without the library call floorf is on the board.
+// Truncation rounds toward zero, so a negative fraction comes out one below
+// the fraction floor gives; the part cut off is exact in a float, and adding
+// the 1 back rounds the same exact value floorf's subtraction rounded.
+static inline DW_INLINE float fracOf(float v) {
+  float f = v - (float)(int)v;
+  if (f < 0.0f) f += 1.0f;
+  return f;
+}
+
+// (int)floorf(v) for any v an int holds, again without the library call.
+static inline DW_INLINE int floorToInt(float v) {
+  const int i = (int)v;
+  return ((float)i > v) ? i - 1 : i;
 }
 
 
@@ -214,7 +313,7 @@ struct Run { int base, top; bool ground; };
 // reason mining and building could be refused. A mask has no cap, so neither
 // does this: a column can be as full of holes as it likes and the walker just
 // finds one more run.
-static inline bool nextRun(uint32_t m, int from, int& base, int& top) {
+static inline DW_INLINE bool nextRun(uint32_t m, int from, int& base, int& top) {
   const uint32_t rest = (from >= 32) ? 0u : (m & (~0u << from));
   if (!rest) return false;
   base = __builtin_ctz(rest);
@@ -229,8 +328,8 @@ int castColumn(const Camera& cam, int x, int selX, int selY, int selZ,
   const float rdx = cam.dx + cam.planeX * camX;
   const float rdy = cam.dy + cam.planeY * camX;
 
-  int mapX = (int)floorf(cam.px);
-  int mapY = (int)floorf(cam.py);
+  int mapX = floorToInt(cam.px);
+  int mapY = floorToInt(cam.py);
 
   const float deltaX = (rdx == 0.0f) ? FAR_STEP : fabsf(1.0f / rdx);
   const float deltaY = (rdy == 0.0f) ? FAR_STEP : fabsf(1.0f / rdy);
@@ -266,14 +365,8 @@ int castColumn(const Camera& cam, int x, int selX, int selY, int selZ,
   int maxSteps = (int)(stopAt * STEPS_PER_CELL) + 1;
   if (maxSteps > MAX_STEPS) maxSteps = MAX_STEPS;
   int stepN = 0;
+  float nextEdge = g_zEdge[0];
   for (; stepN < maxSteps; ++stepN) {
-    while (bucket < ZBUCKETS && zbucketEdge(bucket) <= dNear) {
-      res.limit[bucket]  = (uint16_t)(groundTop < 0 ? 0 : groundTop);
-      res.slabHi[bucket] = (uint16_t)(slabHi < 0 ? 0 : slabHi);
-      res.slabLo[bucket] = (uint16_t)(slabLo < 0 ? 0 : slabLo);
-      ++bucket;
-    }
-
     if (res.nOpen == 0 || dNear >= stopAt || n >= MAX_SPANS - 12) break;
 
     const float dFar = (sideX < sideY) ? sideX : sideY;
@@ -281,17 +374,39 @@ int castColumn(const Camera& cam, int x, int selX, int selY, int selZ,
     const world::Cell cell = world::cellAt(mapX, mapY);
     const uint8_t lit = cell.light;
 
-    // Where this column's ray crosses the face it entered through. One
-    // multiply-add per grid step, and it is what lets a wall carry surface
-    // detail without any per-pixel interpolation.
-    float wall = (enterFace == F_NS) ? (cam.py + dNear * rdy) : (cam.px + dNear * rdx);
-    wall -= floorf(wall);
-    const uint8_t wallU = (uint8_t)(wall * 255.0f);
-
     const float df = dFar < 0.02f ? 0.02f : dFar;
     const float invFar = PROJ / df;
-    const uint16_t qn = (uint16_t)(dNear * 256.0f > 65535.0f ? 65535.0f : dNear * 256.0f);
-    const uint16_t qf = (uint16_t)(df * 256.0f > 65535.0f ? 65535.0f : df * 256.0f);
+
+    // The samples whose edge this cell crosses, taken before it is painted:
+    // everything nearer, and the part of this cell's ground in front of the
+    // edge, its top face up to the edge (eye above it) or its near face (eye
+    // below its top). Taken after the cell instead, a sample held the whole
+    // cell, so a sprite standing in it was cut by its own floor; taken before,
+    // with no part, a wall in a cell crossing the edge was missing, and a mob
+    // just behind it drew over it (WORKLIST F8, 2026-12-02). groundTop only
+    // ever falls, and only the samples read it, so the part costs no pixels.
+    while (nextEdge < dFar) {
+      const float dz = cam.z - (float)cell.h;
+      if (nextEdge > dNear && (dz >= 0.0f || dNear > 0.001f)) {
+        const int top = clampRow(horizon + dz * (dz < 0.0f ? invNear : g_zInv[bucket]));
+        if (top < groundTop) groundTop = top;
+      }
+      res.limit[bucket]  = (uint16_t)(groundTop < 0 ? 0 : groundTop);
+      res.slabHi[bucket] = (uint16_t)(slabHi < 0 ? 0 : slabHi);
+      res.slabLo[bucket] = (uint16_t)(slabLo < 0 ? 0 : slabLo);
+      ++bucket;
+      nextEdge = bucket < ZBUCKETS ? g_zEdge[bucket] : 3.0e38f;
+    }
+
+    // What a face drawn from this cell needs besides its rows. Most cells the
+    // ray crosses draw nothing (every run is rejected whole, below), so these
+    // wait for the first run that survives the reject: that keeps a divide, a
+    // fraction and four float conversions out of every cell that is only
+    // walked through (2026-12-02).
+    bool faceReady = false;
+    uint8_t  wallU = 0;
+    uint16_t qn = 0, qf = 0, vStepQ12 = 0;
+    float    invStep = 0.0f;
 
     // The overall open extent, for rejecting whole runs without touching them.
     const int openLo = res.open[0].y0;
@@ -323,22 +438,46 @@ int castColumn(const Camera& cam, int x, int selX, int selY, int selZ,
       // ground that is entirely below what is already painted for almost every
       // cell the ray crosses, and skipping the whole run there — rather than
       // testing each of its blocks in turn — is most of the walker's speed.
+      //
+      // Those are the run's two ends projected at both depths, and only two of
+      // the four can be the extremes: a row grows with dz, and invNear is never
+      // below invFar because the walk only moves away. The top end is highest
+      // at the near depth while it is above the eye and at the far depth once
+      // it is below; the base end is lowest the other way round. clampRow keeps
+      // order, so clamping those two gives the rows that clamping all four and
+      // taking the min and max gave, for half the projections.
       const float dzTop = cam.z - (float)run.top;
       const float dzBot = cam.z - (float)run.base;
-      int lo = clampRow(horizon + dzTop * invNear);
-      int hi = lo;
-      {
-        const int r2 = clampRow(horizon + dzBot * invNear);
-        const int r3 = clampRow(horizon + dzTop * invFar);
-        const int r4 = clampRow(horizon + dzBot * invFar);
-        if (r2 < lo) lo = r2;
-        if (r2 > hi) hi = r2;
-        if (r3 < lo) lo = r3;
-        if (r3 > hi) hi = r3;
-        if (r4 < lo) lo = r4;
-        if (r4 > hi) hi = r4;
-      }
+      const int lo = clampRow(horizon + dzTop * (dzTop < 0.0f ? invNear : invFar));
+      const int hi = clampRow(horizon + dzBot * (dzBot < 0.0f ? invFar : invNear));
       if (hi <= openLo || lo >= openHi) goto nextrun;
+
+      if (!faceReady) {
+        faceReady = true;
+        // Where this column's ray crosses the face it entered through. One
+        // multiply-add per drawn cell, and it is what lets a wall carry surface
+        // detail without any per-pixel interpolation.
+        const float wall = fracOf((enterFace == F_NS) ? (cam.py + dNear * rdy)
+                                                      : (cam.px + dNear * rdx));
+        wallU = (uint8_t)(wall * 255.0f);
+        qn = (uint16_t)(dNear * 256.0f > 65535.0f ? 65535.0f : dNear * 256.0f);
+        qf = (uint16_t)(df * 256.0f > 65535.0f ? 65535.0f : df * 256.0f);
+        // Texels per screen row, 8.8. A block is one world unit tall and pitch
+        // is a shear rather than a rotation, so one unit is always invNear
+        // pixels, and this is one divide a drawn cell where it was one a run.
+        // It stays a divide: 65536 times invStep is the same number in exact
+        // arithmetic, but -ffast-math may take that reciprocal as an estimate,
+        // and on the host at -O3 that moved a dozen pixels a scene. invStep
+        // only bounds the side loop, a block either way, so it can be one.
+        // Bounded rather than trusted: at MAX_DIST_CAP this is 16 * 64 * 4096
+        // / 320 = 13107, so the uint16 has room to spare. The assert is what
+        // says so if the cap is ever raised past what it holds.
+        static_assert((double)(textures::TEX_N << 12) * MAX_DIST_CAP / PROJ < 65536.0,
+                      "vStepQ12 must fit a uint16 at the far clip");
+        const float inv = pinned(invNear);
+        invStep = 1.0f / inv;
+        vStepQ12 = (uint16_t)((float)(textures::TEX_N << 12) / inv);
+      }
 
       // -- underside, seen from below. A slab's floor is the ceiling of
       // whatever you are standing under; the ground run has none, since
@@ -372,20 +511,6 @@ int castColumn(const Camera& cam, int x, int selX, int selY, int selZ,
       // -- the side, one span per block.
       // Consecutive blocks are exactly invNear rows apart, so the loop steps
       // by subtraction rather than reprojecting each one.
-      // Texels per screen row, 8.8. A block is one world unit tall and pitch is
-      // a shear rather than a rotation, so one unit is always invNear pixels —
-      // which makes this one multiply off a reciprocal the cell already has,
-      // and no divide per span.
-      // TEX_N << 12 is 65536, so this is one whole tile per unit of 1/invNear.
-      // Bounded rather than trusted: dNear never reaches MAX_DIST, and at
-      // MAX_DIST this is 16 * 9 * 4096 / 160 = 3686, so the uint16 has better
-      // than sixteen times the headroom it needs. The assert is what says so if
-      // MAX_DIST is ever raised past 160 cells.
-      static_assert((double)(textures::TEX_N << 12) * MAX_DIST_CAP / PROJ < 65536.0,
-                    "vStepQ12 must fit a uint16 at the far clip");
-      const uint16_t vStepQ12 =
-          (uint16_t)((float)(textures::TEX_N << 12) / invNear);
-
       if (dNear > 0.001f) {
         // Only the blocks that can land somewhere still unpainted. Close to a
         // tall cliff almost every block of a column projects off the top of the
@@ -404,7 +529,6 @@ int castColumn(const Camera& cam, int x, int selX, int selY, int selZ,
           // even where something nearer covers the rows it lands on.
           const int bandLo = selCell ? 0 : openLo;
           const int bandHi = selCell ? VIEW_H : openHi;
-          const float invStep = 1.0f / invNear;
           const int lo2 = (int)(cam.z - 1.0f - (float)(bandHi - horizon) * invStep);
           const int hi2 = (int)(cam.z - (float)(bandLo - horizon) * invStep) + 2;
           if (lo2 > kLo) kLo = lo2;
@@ -483,7 +607,12 @@ int castColumn(const Camera& cam, int x, int selX, int selY, int selZ,
       if ((float)run.top < cam.z) {
         paint.vStepQ12 = 0;
         paint.zTop = (uint8_t)run.top;
-        const uint8_t mat = world::matAt(mapX, mapY, run.top - 1);
+        // The ground run's top block is the one cellAt already named, so the
+        // marker list is not walked a second time for it. A ground run of
+        // height zero is the base plane, which matAt calls bedrock and
+        // cell.top does not, so that one still asks.
+        const uint8_t mat = (run.ground && run.top > 0)
+                                ? cell.top : world::matAt(mapX, mapY, run.top - 1);
         const float dz = cam.z - (float)run.top;
         const int yb = clampRow(horizon + dz * invNear);
         const int yt = clampRow(horizon + dz * invFar);

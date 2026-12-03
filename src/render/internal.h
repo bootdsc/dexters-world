@@ -6,7 +6,8 @@
 //  and sky, sprites, particles and hand draw against those. frame.cpp owns the
 //  framebuffer and gets it onto the panel.
 //
-//  Nothing outside src/render includes this. On the board every part is
+//  Nothing outside src/render includes this but the render tests, which reach
+//  the occlusion tables (test_open_ground_hides_nothing). On the board every part is
 //  compiled as one translation unit (src/unity.cpp), so none of this sharing
 //  costs a call the compiler cannot see through.
 // =============================================================================
@@ -32,8 +33,10 @@ namespace render {
 // Light and fog are one ramp, measured in rungs of sixteen steps (q).
 //
 // Rungs 0..LIT are brighter than the hour's ambient light: torch light pulls a
-// block down the ramp, exactly as if it were closer, and the player's own glow
-// does the same underfoot. From LIT the fog closes, squared, over FOG_RUNGS
+// block down the ramp for its light, exactly as if it were closer, and the
+// player's own glow does the same underfoot. The fog reads the block's own
+// distance (and the glow), not the torch: a lit block fogs out at the far stop
+// like any other (2026-12-02). From LIT the fog closes, squared, over FOG_RUNGS
 // rungs, and those rungs span the visible fog distance less one cell
 // (render::fogDist), so the haze is shut before the walker stops. A span is
 // shaded at its own q: 16 steps a rung, 128 from clear to shut, and no dither.

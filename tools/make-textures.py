@@ -447,6 +447,45 @@ def tex_wood():
     return g
 
 
+def tex_wood_top():
+    """End grain: the sawn top of the log (2026-12-02). A rim of bark round the
+    square, lit along its top and left and shaded along its bottom and right,
+    and inside it growth rings about the pith: pale bands split by thin dark
+    late-wood lines, the outer (sap) wood paler than the heart. The rings are
+    a rounded square, between a circle and the face's own edge, so they fill
+    the face as a log's end fills a block, and smooth noise pushes them a
+    little out of true. One check, a drying crack, runs out from the pith,
+    shading the texel below and right of it. The bark ramp is the only palette
+    the material has, so the rings use its light end. Each block is its own
+    log end, so the tile does not need to wrap."""
+    nz = _smooth(53, 8, 2)
+    ramp = [7, 1, 2, 3, 0, 4, 5, 6]                # darkest to lightest
+    tone = {v: i for i, v in enumerate(ramp)}
+    g = _grid()
+    for y in range(N):
+        for x in range(N):
+            if x in (0, N - 1) or y in (0, N - 1):
+                lit_edge = (y == 0 or x == 0) and not (y == N - 1 or x == N - 1)
+                t = 2.6 if lit_edge else 1.0
+                g[y][x] = _pick(ramp, t + (nz[y][x] - 0.5) * 1.6)
+                continue
+            # Rounder rings at a 2.2 texel pitch read as rings; squarer or
+            # tighter ones read as a maze (four looks tried side by side).
+            dx, dy = abs(x + 0.5 - 8.0), abs(y + 0.5 - 8.0)
+            r = (dx ** 2.4 + dy ** 2.4) ** (1.0 / 2.4) + (nz[y][x] - 0.5) * 0.7
+            if r < 0.9:
+                g[y][x] = 3                        # the pith
+                continue
+            early = 7.0 if r >= 4.6 else 6.0       # sapwood paler than heart
+            g[y][x] = _pick(ramp, early - 3.0 if (r % 2.2) < 0.8 else early)
+    for (x, y) in ((9, 6), (10, 5), (11, 4)):
+        g[y][x] = 1
+        sx, sy = _wrap(x + 1), _wrap(y + 1)
+        if g[sy][sx] != 1 and 0 < sx < N - 1 and 0 < sy < N - 1:
+            g[sy][sx] = _pick(ramp, tone[g[sy][sx]] - 1)
+    return g
+
+
 def tex_leaves():
     """Domed clumps of leaves. Each clump is a dome lit by the sprites' light,
     its rim darker where it turns under, and a clump sitting lower than its
@@ -699,7 +738,7 @@ MAKERS = {
 }
 
 TEXTURES = {name: _rows(f()) for name, f in MAKERS.items()}
-TOP_TEXTURES = {"grass": _rows(tex_grass_top())}
+TOP_TEXTURES = {"grass": _rows(tex_grass_top()), "wood": _rows(tex_wood_top())}
 
 
 # The order they are emitted in, which must match world::Block.

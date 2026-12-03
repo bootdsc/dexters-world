@@ -13,7 +13,7 @@ game uses `font5x14.h` and the art engineer's sprites.
 | 02-title.png | title |
 | 03-controls-cardputer.png, 04-controls-touch.png | controls, per board |
 | 05-credits.png | credits |
-| 06-pause.png | pause, dev build (Diagnostics row) |
+| 06-pause.png | pause; drawn before the Settings card, so its rows are the old ones (the native-render scene `pause` is current) |
 | 07-death.png | death |
 | 08-craft.png, 09-recipes.png, 10-shop.png | craft, recipes, shop |
 | 11-hud.png | HUD with every element on (hurt, chat, toast, quest, compass, mining) |
@@ -124,8 +124,10 @@ Helpers for `ui.cpp`: `roundRect(x,y,w,h,c,r)`, `roundDim(x,y,w,h,keep,r)`,
 boot splash -> title -> Play -> loading -> play
                      -> Controls -> title          (Esc / any back key)
                      -> Credits  -> title          (any key)
-play -> Esc -> pause -> Resume | Controls | Sound | Diagnostics (dev) |
-                        Console (touch builds) | New world -> loading | Quit to title
+play -> Esc -> pause -> Resume | Settings | Mod menu | Controls |
+                        New world -> loading | Quit to title
+pause -> Settings -> settings -> Esc / Back -> pause (on Settings)
+pause -> Mod menu -> console -> Esc -> pause (on Mod menu)
 play -> Tab -> craft -> Recipes -> craft
 play -> T (keyboards) -> console -> Esc -> play
 play -> enter the shop -> shop -> Esc -> play
@@ -190,17 +192,23 @@ visits except the title cursor, which returns to Play.
 - Title backdrop dimmed (keep 96). Card (16, 10, 448, 300) titled "Controls"; the
   board name right-aligned at x=450, y=22, GRAY.
 - Rows in two columns, the left filled first, ceil(n/2) per column. Column x:
-  bx = 28 and 244. Row y = 48 + 34 * r. Chip right edge at bx+76; action at bx+88,
-  y+3, TEXT.
+  bx = 20 and 232; the right column moves right, to an even x, when a chip there
+  would come within 12 px of the label beside it (the touch pad's wide names).
+  Row y = 48 + pitch * r, pitch 34, or 182 / (per - 1) when a column holds more
+  than six rows (the Cardputer's sixteen take 26). Chip right edge at bx+76; action
+  at bx+88, y+3, TEXT. No label passes x=456.
 - Divider (32, 258, 416, 1) BORDER. Footer hints centered on 240 at y=274:
   [back key] back.
-- Cardputer ADV rows, from `hal_cardputer.cpp`: [up/down] Move (; .), [left/right]
-  Turn (, /), [W] Mine, [A] Build, [E S] Look up, down, [Space] Jump, [1-9] Pick a
-  slot, [Q] Drop, [Tab] Craft, [Enter] OK, recenter, [Esc] Pause, back (the ` key,
-  which carries Esc on the keycap), [T] Console.
-- Touch rows, from `web/shell.html`: [up/down] Move, [left/right] Turn, [MINE] Mine,
-  [BUILD] Build, [LOOK] Look up, down, [JUMP] Jump, [Tap slot] Pick a slot, [DROP]
-  Drop, [CRAFT] Craft, [OK] OK, [PAUSE] Pause, back. The footer chip is [PAUSE].
+- Keyboard rows, from `hal::caps()`: [up/down] Move, [left/right] Turn, [look keys]
+  Look up/down, Run and Fly rows where the board has them, Jump, [T] Mod menu,
+  [act] Mine, [build] Build, [1-0] Pick a slot, [- +] Cycle items, [drop] Drop,
+  [craft] Craft, [Enter] OK, recenter, [Esc] Pause, back (on the Cardputer the `
+  key, which carries Esc on the keycap).
+- Touch rows, used when the page is a touch page (`document.body` has the class
+  `touch`), names from `web/shell.html`: [up/down] Move, [left/right] Turn,
+  [LOOK] Up, down, [JUMP] Jump, [CMD] Mod menu, [MINE] Mine, [BUILD] Build, [BAR] Tap
+  a slot, [DROP] Drop, [CRAFT] Craft, [OK] OK, recenter, [PAUSE] Pause, back. The
+  footer chip is [PAUSE].
 - The arrow chips need either arrow glyphs 0x18 to 0x1B in `font5x14.h` or the drawn
   triangles of 2.3; the mockup draws triangles.
 - First-time player: reads every binding of the board in hand at once, no scrolling.
@@ -213,23 +221,65 @@ visits except the title cursor, which returns to Play.
   3. "Based on Card Craft by REZOR (MIT license)", GRAY_LT, y=170
   4. "Made for Dexter", TEXT, y=212
 - No other text, no other names, no footer. Any key returns to the title.
-- Line 2 has 43 glyphs and must fit on one row inside 456 px; the font's advances
-  must allow it (average at most 10.6 px). Never wrap or shorten a credit line.
+- Line 2 has 43 glyphs and must fit on one row inside 456 px. At the font's own
+  spacing it is 464 px; its five word gaps are drawn 6 px wide instead of 8, which
+  makes it 454 px, centered (`ui::creditLineWidth`). The text itself is exactly the
+  line above. Never wrap or shorten a credit line.
 - Static: no scrolling, no timer.
 - First-time player: reads four lines and presses any key to go back.
 
 ### 4.6 Pause (06-pause.png)
 
-- The frozen 3D view under `dim(0, 0, 480, 320, 96)`; the HUD is not drawn.
-- Rows, in order: Resume; Controls; Sound (value On or Off); Diagnostics (value On or
-  Off, dev build only); Console (touch builds only); New world; Quit to title.
-- Card x=124, w=232. With n rows, body = 28n + 4(n-1), card height h = body + 84,
-  top = (320 - h) / 2. Six rows: h=272, top=24. Five rows: h=240, top=40.
-- Title "Paused" at top+12. Row i at (136, top + 40 + 32i, 208, 28). Footer hints
+- The frozen 3D view under `dim(0, 0, 480, 320, 96)`; the HUD is not drawn. The
+  world does not move while the card, Settings or the console opened from it shows.
+- Rows, in order, the same in every build: Resume; Settings; Mod menu; Controls;
+  New world; Quit to title. Built by `ui::pauseItems`.
+- Card x=96, w=288 (the footer, "[up/down] move [Enter] choose", is 262 px). With n
+  rows, body = 28n + 4(n-1), card height h = body + 84, top = (320 - h) / 2 rounded
+  to even. Seven rows: h=304, top=8. Six rows: h=272, top=24. Five rows: h=240,
+  top=40.
+- Title "Paused" at top+12. Row i at (108, top + 40 + 32i, 264, 28). Footer hints
   centered on 240 at top + 52 + body: [up/down] move, [Enter] choose.
-- Enter on Sound or Diagnostics flips the value in place; the row stays selected.
-  Esc resumes. Arrival selects Resume.
+- Enter: Resume plays on; Settings opens 4.6a; Mod menu opens the console (6) over
+  the frozen world, and Esc there comes back to this card with Mod menu selected;
+  Controls opens 4.4 over the world; New world goes to loading; Quit to title goes
+  to the title. Esc resumes. Arrival selects Resume; back from Settings selects
+  Settings.
 - First-time player: sees Resume lit and presses Enter or Esc to get back.
+
+### 4.6a Settings (no mockup; native-render scenes settings-sound to settings-own-music)
+
+- The pause card's look, in its place: the same dim, card and row geometry (4.6),
+  titled "Settings". The screen stays the pause screen, so Esc is one level up.
+- Rows, built by `ui::settingsItems`, values right-aligned in each row:
+
+| Row | Value | Shown |
+|---|---|---|
+| Sound | On, Off | always |
+| Music | On, Off (the day tune, `sfx::musicSet`) | always |
+| Draw distance | Auto, 12, 16, 20, 24, 28, 32, 40 | always |
+| Turn speed | Slow, Normal, Fast (0.75, 1, 1.35 times the turn tune) | always |
+| Diagnostics | On, Off | dev build, without the two file rows |
+| Your pictures | None, or the count | browser (`hal::canPickFiles`) |
+| Your music | Off, or the track count | browser (`hal::canPickFiles`) |
+| Back | none | always |
+
+  Board: 5 rows (6 in the dev build). Browser: 7 rows.
+- Footer for the selected row: [up/down] move, then [left/right] change on a row with
+  a value (Sound to Diagnostics), [Enter] choose on the others.
+- Left and right step a value and stop at both ends; a toggle flips either way.
+  Enter toggles, opens the page's file picker (Your pictures, Your music; with music
+  of his own playing, Enter or a step turns it off), steps a value forward and round
+  to the start after the last, or on Back returns. Esc and Back return to the pause
+  card with Settings selected. A distance set from the console between two steps
+  (18) steps to its neighbor.
+- Each value applies at once and the board saves it as it changes, in Preferences
+  (namespace of `NVS_NS`): `snd2` (bool), `music` (bool), `dist` (int, 0 for Auto),
+  `turn` (int, 0 to 2), `diag` (bool, dev build). The browser keeps them in memory
+  for the page's life only: no cookies, no storage.
+- Arrival selects Sound.
+- First-time player: sees Sound lit with "On" beside it, reads "[left/right]
+  change", and steps through the rows; Esc goes back.
 
 ### 4.7 Death (07-death.png)
 
@@ -271,8 +321,9 @@ visits except the title cursor, which returns to Play.
   y=20, GRAY.
 - Six rows, row k at (52, 44 + 30k, 372, 28), R2. Normal: ROW fill. Selected: ROW_ON
   fill and GREEN outline.
-- In each row: the recipe's shape as a 2 x 2 of 10 x 10 cells at
-  (60 + 12c, y + 3 + 12r), an empty cell drawn as a LINE outline; a right triangle
+- In each row: the recipe's shape as a 2 x 2 of 12 x 12 cells at
+  (60 + 14c, y + 2 + 12r), each the ingredient's 16 x 16 item art sampled down to
+  12 x 12, an empty cell drawn as a LINE outline; a right triangle
   6 x 10 at (92, y+9); the output icon 24 x 24 at (106, y+2); then at x=140, y+7 the
   quantity "x4" (only above 1) and 8 px later the name.
 - Not affordable: icons at 110/256, name GRAY, triangle FAINT. Affordable: name TEXT,
@@ -369,10 +420,14 @@ shadowed text or `dim` plates; nothing opaque except icons. CY below is
 
 ## 6. Mod console (13-console.png)
 
-- Opens with T on keyboards (Cardputer and PC); on touch builds, the Console row of
-  the pause menu opens it and `shell.html` focuses a hidden text input so the iPad
-  keyboard comes up. Available in every build. The game keeps running behind it
-  (it is see-through); the player does not move while it is open.
+- Opens with T in play on keyboards (Cardputer and PC), and from the Mod menu row of
+  the pause card in every build; on touch pages `shell.html` focuses a hidden text
+  input so the iPad keyboard comes up. Available in every build. The world is drawn
+  behind it (it is see-through) and stands still while it is open: no tick, no
+  movement, no Buttons read.
+- Esc closes it. Opened from the pause card, Esc returns to the pause card with Mod
+  menu selected; opened with T, to play. A command that starts a new world goes to
+  loading either way.
 - Area: rows 0 to 143 (45% of 320). `dim(0, 0, 480, 144, 48)`, then the input strip
   `dim(0, 118, 480, 25, 160)`, then the rule `rect(0, 143, 480, 1, LINE)`.
 - Log: 7 lines at (8, 6 + 16k), newest at the bottom, 64 lines kept, older ones
@@ -395,36 +450,39 @@ shadowed text or `dim` plates; nothing opaque except icons. CY below is
 
 ## 7. Diagnostics (14-diagnostics.png)
 
-- Dev build only. Toggled by the Diagnostics row of the pause menu; the setting
-  survives a reboot.
-- Plate `roundDim(4, 146, 104, 113, 64)`, at the left edge above the hearts row. It
-  stays clear of the chat, the toasts, the console (rows 0 to 143), the hearts
-  (from x=80, y=262) and the item name (at most 260 px wide, so it starts right of
-  x=110). Nothing else moves when it is shown.
-- Seven rows at y = 150 + 15k. Label GRAY at x=12; value TEXT_HI right-aligned at
-  x=100.
+- Dev build only. Toggled by the Diagnostics row of Settings (4.6a) or the
+  console's diag; the setting survives a reboot.
+- Plate `roundDim(4, 146, 140, 116, 64)`, at the left edge above the hearts row. It
+  stays clear of the chat, the toasts, the console (rows 0 to 143) and the hearts
+  and item name (from y=262). Nothing else moves when it is shown.
+- Eight rows at y = 150 + 14k. Label GRAY at x=12; value TEXT_HI right-aligned at
+  x=136, which keeps the widest pair, "touch" and "ready", 10 px apart.
 
 | k | Label | Value | Meaning |
 |---|---|---|---|
 | 0 | fps | "24.6" | frames per second |
 | 1 | draw | "31 ms" | 3D plus HUD into the buffer, per frame |
-| 2 | wire | "9 ms" | SPI transfer per field |
+| 2 | wait | "9 ms" | how long present() blocked, waiting for the previous field's transfer; the transfer itself runs beside the next frame's drawing |
 | 3 | field | "1" | the field last sent, 0 or 1 |
 | 4 | tail | "12" | tail rows in use |
 | 5 | heap | "41 k" | free heap, KB |
 | 6 | dist | "24" | draw distance, blocks |
+| 7 | touch | "ready", "none" | `hal::touchReady()`: the board's touch panel answered |
 
-- Values are averages over 500 ms and refresh every 500 ms, so they can be read.
+- Values are averages over 500 ms and refresh every 500 ms, so they can be read. A
+  gap over 1 s between frames (a still screen left on the glass) is not counted.
 - fps under 24: the value in YELLOW followed by "!" in YELLOW (brightness and a
-  shape), right-aligned at x=100 as one string (16-console-diagnostics.png).
+  shape), right-aligned at x=136 as one string (16-console-diagnostics.png).
 - Reviewer: sees the frame rate and where the time goes, in a spot that the 3D view
   can spare, with the console open or closed.
 
 ## 8. Board notes
 
-- Static screens (boot, title, controls, credits, shop, pause, death, craft,
-  recipes) draw once on entry and again only when something changes: cursor, value,
-  progress. They do not redraw at frame rate.
+- Still screens (title, controls, credits, pause and Settings, death, the world
+  ender's sign) are drawn until both interlaced fields carry the picture, then left
+  on the glass: no drawing and no present() until a key goes down or something they
+  show changes (cursor, value, the browser's files, the touch page). `app::stillKey`
+  is that list. The browser keeps its framebuffer, so its loop needs no change.
 - The HUD costs per frame: 9 slot dims of 16 x 32 stored pixels, about 40 glyphs in
   the calm state, under 200 with every element on. The console's dim, 240 x 144
   stored pixels, is the costliest item and runs only while the console is open.
@@ -457,8 +515,10 @@ Implementer ticks while building, reviewer ticks against the glass and the mocku
       the iPad), every binding visible at once, nothing overflows the card.
 - [ ] Credits: exactly the four lines in order, no other names or text, line 2 on one
       row, any key returns.
-- [ ] Pause: rows in order, Diagnostics only in the dev build, Console only on touch,
-      values flip in place, Esc resumes.
+- [ ] Pause: the six rows in order in every build, Esc resumes, Mod menu returns to
+      the card on Esc, Settings returns to the card on Esc or Back.
+- [ ] Settings: Diagnostics only in the dev build, the file rows only in the browser,
+      left and right stop at the ends, values saved on the board only.
 - [ ] Death: no red, score, new best or best, one control: "Try again", or "Wake at bed" after sleeping in a bed.
 - [ ] Craft: grid, arrow, result, the four line states, Recipes row, hearts and hotbar
       visible under the card.

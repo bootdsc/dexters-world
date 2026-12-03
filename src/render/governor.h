@@ -6,21 +6,33 @@
 //  the frame's cost. The owner's call (2026-12-02): a longer view is worth
 //  some frame rate, down to that floor.
 //
-//    - the mean of the last 8 periods above 50 ms: the stop drops 1 cell,
-//      not below FLOOR, and the window starts again (8 new frames before the
-//      next drop);
-//    - 3 periods in a row above 62.5 ms (a heavy scene turned into view): it
-//      drops 2 cells at once and the fog closes to one cell past the new stop
-//      (fog closing in shows no cut edge);
-//    - 16 periods in a row under 45 ms: it rises half a cell, not above CEIL;
-//    - otherwise the visible fog distance moves toward the stop by at most a
-//      quarter cell a frame, so nothing pops. The fog shuts one cell short of
-//      the fog distance (shade.cpp), so after a 1-cell drop the first frame's
-//      quarter-cell move already has the haze shut before the walker stops.
+//  It decides once per window of WIN_N play frames, on the window's mean:
+//    - mean above 51.5 ms: the stop drops 1 cell, and 1 more for every 5 ms
+//      further over, not below FLOOR; the fog closes to one cell past the new
+//      stop;
+//    - mean under 48.5 ms: it rises half a cell (1 cell under 43.5 ms), not
+//      above CEIL;
+//    - in between it holds;
+//  and every window starts fresh, so the next decision sees only frames drawn
+//  at the stop the last one chose.
+//    - 3 periods in a row above 60 ms (a heavy scene turned into view) drop
+//      2 cells at once without waiting for the window. Settled near 50 ms with
+//      3 ms of noise no frame reaches 60, so this fires on scene changes only.
+//  The visible fog distance follows the stop by at most a quarter cell a
+//  frame, so nothing pops. The fog shuts one cell short of the fog distance
+//  (shade.cpp), so a drop that leaves the fog within a cell of the new stop
+//  has the haze shut before the walker stops.
+//
+//  Version 2 (_retired/2026-12-02-governor-v2) rose only after 16 frames in a
+//  row under 45 ms. The board's periods carry about 3 ms of noise each way,
+//  so near 42 ms one slow frame in sixteen reset the count: it settled near
+//  22 fps and climbed slowly. The mean of 12 periods spreads about a third as
+//  far (sd near 0.5 ms), so a band of 3 ms around 50 ms holds it still.
 //
 //  Pure arithmetic on the periods it is given, so a host test drives it with a
-//  fake clock (test_render test_governor_policy). governor.cpp applies it once
-//  a frame on builds with DW_GOVERNOR (the board by default).
+//  fake clock and a simulated board (test_render test_governor_policy and
+//  test_governor_on_a_simulated_board). shade.cpp applies it once a frame on
+//  builds with DW_GOVERNOR (the board by default).
 // =============================================================================
 #pragma once
 
@@ -31,52 +43,60 @@
 namespace render {
 
 struct Governor {
-  static constexpr float    FLOOR    = 10.0f;
-  static constexpr float    CEIL     = raycast::MAX_DIST_CEIL;
-  static constexpr float    START    = raycast::MAX_DIST;
-  static constexpr uint32_t SLOW_US  = 50000;   // mean over SLOW_N above this: drop
-  static constexpr uint32_t FAST_US  = 45000;   // FAST_N in a row under this: rise
-  static constexpr uint32_t HARD_US  = 62500;   // HARD_N in a row above this: drop hard
-  static constexpr int      SLOW_N   = 8;
-  static constexpr int      FAST_N   = 16;
-  static constexpr int      HARD_N   = 3;
-  static constexpr float    DROP     = 1.0f;
+  static constexpr float    FLOOR     = 10.0f;
+  static constexpr float    CEIL      = raycast::MAX_DIST_CEIL;
+  static constexpr float    START     = raycast::MAX_DIST;
+  static constexpr int      WIN_N     = 12;      // frames a decision, about 0.6 s
+  static constexpr uint32_t HIGH_US   = 51500;   // window mean above this: drop
+  static constexpr uint32_t LOW_US    = 48500;   // window mean under this: rise
+  static constexpr uint32_t FAR_US    = 5000;    // each this much over HIGH_US: a cell more;
+                                                 // this much under LOW_US: a double rise
+  static constexpr uint32_t HARD_US   = 60000;   // HARD_N in a row above this: drop hard
+  static constexpr int      HARD_N    = 3;
+  static constexpr float    DROP      = 1.0f;
+  static constexpr uint32_t MAX_DROPS = 3;       // a window drops at most 3 DROPs: one
+                                                 // stalled frame (a save) is not a scene
   static constexpr float    HARD_DROP = 2.0f;
-  static constexpr float    RISE     = 0.5f;
-  static constexpr float    FOG_STEP = 0.25f;
+  static constexpr float    RISE      = 0.5f;
+  static constexpr float    FOG_STEP  = 0.25f;
 
   float    dist = START;          // the walker's stop
   float    fog  = START;          // the visible fog distance
-  uint32_t win[SLOW_N] = {};
-  uint32_t sum = 0;
-  int      n = 0, at = 0;         // samples in the window, next slot
-  int      fastRun = 0;
+  uint32_t sum = 0;               // periods in the window so far, summed
+  int      n = 0;                 // samples in the window
   int      hardRun = 0;
 
   // One frame. periodUs 0 is "no period yet" (the first frame) and is skipped.
   void step(uint32_t periodUs) {
     if (periodUs) {
-      if (n == SLOW_N) sum -= win[at];
-      else ++n;
-      win[at] = periodUs;
-      sum += periodUs;
-      at = (at + 1) % SLOW_N;
-      fastRun = periodUs < FAST_US ? fastRun + 1 : 0;
       hardRun = periodUs > HARD_US ? hardRun + 1 : 0;
       if (hardRun >= HARD_N) {
-        dist = dist - HARD_DROP < FLOOR ? FLOOR : dist - HARD_DROP;
-        clearWindow();
-        if (fog > dist + 1.0f) fog = dist + 1.0f;
-      } else if (n == SLOW_N && sum > SLOW_US * SLOW_N) {
-        dist = dist - DROP < FLOOR ? FLOOR : dist - DROP;
-        n = 0; at = 0; sum = 0; fastRun = 0;
-      } else if (fastRun >= FAST_N) {
-        dist = dist + RISE > CEIL ? CEIL : dist + RISE;
-        fastRun = 0;
+        lower(HARD_DROP);
+      } else {
+        sum += periodUs;
+        if (++n == WIN_N) {
+          const uint32_t mean = sum / WIN_N;
+          n = 0; sum = 0;
+          if (mean > HIGH_US) {
+            const uint32_t over = 1 + (mean - HIGH_US) / FAR_US;
+            lower(DROP * (float)(over > MAX_DROPS ? MAX_DROPS : over));
+          } else if (mean < LOW_US) {
+            raise(mean < LOW_US - FAR_US ? 2.0f * RISE : RISE);
+          }
+        }
       }
     }
     if (fog < dist) fog = fog + FOG_STEP > dist ? dist : fog + FOG_STEP;
     else if (fog > dist) fog = fog - FOG_STEP < dist ? dist : fog - FOG_STEP;
+  }
+
+  void lower(float by) {
+    dist = dist - by < FLOOR ? FLOOR : dist - by;
+    clearWindow();
+    if (fog > dist + 1.0f) fog = dist + 1.0f;
+  }
+  void raise(float by) {
+    dist = dist + by > CEIL ? CEIL : dist + by;
   }
 
   // One frame of the app. world: the frame just measured drew the live world
@@ -105,7 +125,7 @@ struct Governor {
     if (fog > dist + 1.0f) fog = dist;
   }
 
-  void clearWindow() { n = 0; at = 0; sum = 0; fastRun = 0; hardRun = 0; }
+  void clearWindow() { n = 0; sum = 0; hardRun = 0; }
 };
 
 }  // namespace render

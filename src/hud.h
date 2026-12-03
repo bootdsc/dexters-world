@@ -92,9 +92,10 @@ void toastMilestone(uint8_t m);
 
 // ---- diagnostics (UI_SPEC 7) ------------------------------------------------
 //
-// The plate at the left edge: fps, draw ms, wire ms, field, tail rows, free
-// heap and draw distance, averaged over 500 ms. Off by default. The pause
-// menu's Diagnostics row and the console's diag command call these. Defined
+// The plate at the left edge: fps, draw ms, how long present() waited, field,
+// tail rows, free heap, draw distance, averaged over 500 ms, and whether a touch
+// controller answered. Off by default. The Settings card's Diagnostics row and
+// the console's diag command call these. Defined
 // here, not in hud.cpp, so code that only toggles the flag (the console
 // commands, built into the host tests too) does not need the renderer.
 inline bool& diagnosticsFlag() {

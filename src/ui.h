@@ -121,6 +121,9 @@ void controlsCard(const char* footer, bool overWorld = false);
 void credits();
 // The credits' second line, exactly, for the test that measures it.
 extern const char* const kCreditLine;
+// Its width as drawn: the font's own space is 8 px, the credit line's word gaps
+// are 6, which brings 464 px down to 454 (UI_SPEC 4.5 allows 456).
+int creditLineWidth();
 
 void deathCard(const game::State& s, uint32_t best, bool isRecord);
 
@@ -172,11 +175,68 @@ class Menu {
   // footer is unused (hints come from caps); kept for the callers.
   void draw(const char* footer) const;
 
+  // The footer's pairs, kept by pointer. open() puts back the default,
+  // [up/down] move, [Enter] choose.
+  void setHints(const Hint* pairs, int n) { hints_ = pairs; hintN_ = n; }
+
  private:
   const char*     title_ = nullptr;
   const MenuItem* items_ = nullptr;
   int             count_ = 0;
   int             index_ = 0;
+  const Hint*     hints_ = nullptr;
+  int             hintN_ = 0;
 };
+
+// ---- the pause card and the Settings card (UI_SPEC 4.6, 4.6a) ------------------
+//
+// The rows are built here rather than in app.cpp so the host tests draw and
+// press the very rows the game shows. Each builder fills items and, beside
+// each, what the row is (a PauseRow or a SettingRow), and returns the count.
+
+enum PauseRow : uint8_t { PR_RESUME, PR_SETTINGS, PR_MOD, PR_CONTROLS, PR_NEW, PR_QUIT };
+constexpr int PAUSE_ROWS = 6;
+int pauseItems(MenuItem* items, uint8_t* rows);
+
+// Draw distance: 0 is Auto (the frame-time governor on the board, the full
+// stop in the browser), the rest fixed stops in cells, the console's dist.
+constexpr int DIST_STEP_N = 8;
+int distStepAt(int i);                  // 0, 12, 16, 20, 24, 28, 32, 40
+// One step from d along that list: delta -1 or +1. Stops at both ends unless
+// wrap. A value between steps (the console's dist 18) steps to its neighbor.
+int distStep(int d, int delta, bool wrap);
+
+// Turn speed: three steps, the middle one the game's own rate.
+constexpr int TURN_STEP_N = 3, TURN_NORMAL = 1;
+float turnScale(int i);                 // the factor on the turn tune's default
+int   turnStep(int i, int delta, bool wrap);
+
+enum SettingRow : uint8_t { SR_SOUND, SR_MUSIC, SR_DIST, SR_TURN, SR_DIAG, SR_PICTURES,
+                            SR_OWN_MUSIC, SR_BACK };
+// What the Settings card shows. dist in cells, 0 for Auto; turn an index below
+// TURN_STEP_N. showDiag: a dev build (the Diagnostics row). files: the page can
+// open the player's own files (the browser), so the two rows for them show.
+struct SettingsView {
+  bool sound = true, music = true;
+  int  dist = 0;
+  int  turn = TURN_NORMAL;
+  bool showDiag = false, diag = false;
+  bool files = false;
+  int  pictures = 0, tracks = 0;
+};
+// At most Menu::MAX_ROWS rows: the Diagnostics row gives way to the file rows
+// in a build that has both, which none does today.
+int settingsItems(const SettingsView& v, MenuItem* items, uint8_t* rows);
+// The Settings card's footer for the selected row: [up/down] move, then
+// [left/right] change on a row with a value, [OK] choose on the others.
+const Hint* settingsHints(uint8_t row, int* n);
+
+// One press on a Settings row: step -1 or +1 for left or right, 0 for none;
+// confirm for OK. Left and right stop at the ends; OK toggles, opens, or steps
+// a value forward and round to the start. A value row changes v in place and
+// answers SA_CHANGED; the app compares and applies (saves, sound, renderer).
+enum SettingAct : uint8_t { SA_NONE, SA_CHANGED, SA_PICK_PICTURES, SA_PICK_MUSIC,
+                            SA_MUSIC_OFF, SA_BACK };
+SettingAct settingsPress(SettingsView& v, uint8_t row, int step, bool confirm);
 
 }  // namespace ui

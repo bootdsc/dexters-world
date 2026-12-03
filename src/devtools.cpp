@@ -11,6 +11,7 @@
 
 #include "app_internal.h"
 #include "hal/hal.h"
+#include "hal/touch_ft6336.h"
 #include "raycast.h"
 #include "render.h"
 #include "screenshot.h"
@@ -39,6 +40,30 @@ int8_t   s_look = 0;
 uint32_t s_fpsSum = 0, s_cpuSum = 0, s_cpuMax = 0;
 int      s_fpsN = 0;
 uint32_t s_txSum = 0;
+
+// The touch controller: one [touch] line when its probe window closes, then a
+// [tap] line per landing, for setting touch_layout.h's ORIENT from the glass.
+bool     s_touchSaid = false;
+uint32_t s_tapsSaid = 0;
+
+void touchReport() {
+  const ft6336::Stats& t = ft6336::stats();
+  if (!s_touchSaid && t.done) {
+    s_touchSaid = true;
+    Serial.printf("[touch] ready=%d answered=%d chip=0x%02x firm=0x%02x vendor=0x%02x "
+                  "hz=%u probes=%u boot_us=%u probe_us=%u%s\n",
+                  (int)t.ready, (int)t.answered, t.chip, t.firm, t.vendor,
+                  (unsigned)t.hz, (unsigned)t.probes, (unsigned)t.bootUs,
+                  (unsigned)t.probeUs,
+                  (t.answered && !t.ready) ? " (an ID not in the known list)" : "");
+  }
+  if (t.taps != s_tapsSaid) {
+    s_tapsSaid = t.taps;
+    Serial.printf("[tap] n=%u raw=(%u,%u) canvas=(%d,%d) btn=%d\n",
+                  (unsigned)t.taps, (unsigned)t.landRawX, (unsigned)t.landRawY,
+                  (int)t.landX, (int)t.landY, (int)t.landBtn);
+  }
+}
 
 // ---- commands ---------------------------------------------------------------
 
@@ -415,8 +440,10 @@ void musicChanged(bool on, int phase) {
   Serial.printf("music=%d phase=%d\n", (int)on, phase);
 }
 
-// Frame period, average CPU and the worst, every 30 frames.
+// Frame period, average CPU and the worst, every 30 frames. The touch fields
+// go last, after maxdist, which tools/read-telemetry.py's pattern ends on.
 void frameDone(uint32_t frameUs, uint32_t cpuUs) {
+  touchReport();
   s_fpsSum += frameUs;
   s_cpuSum += cpuUs;
   s_txSum  += render::g_txRows;
@@ -434,7 +461,7 @@ void frameDone(uint32_t frameUs, uint32_t cpuUs) {
                 "cast_us=%u draw_us=%u "
                 "fspans=%u ftall=%u fpix=%u fseg=%u "
                 "f_period_us=%u f_draw_us=%u f_present_us=%u f_tail=%u field=%u "
-                "maxdist=%.1f\n",
+                "maxdist=%.1f touch=%d taps=%u tpoll_us=%u tpoll_max_us=%u\n",
                 fps, (unsigned)avgCpu, (unsigned)s_cpuMax, mobs,
                 (unsigned)render::g_usWorld, (unsigned)render::g_usMobs,
                 (unsigned)render::g_usSky, (unsigned)render::g_usSel,
@@ -458,7 +485,9 @@ void frameDone(uint32_t frameUs, uint32_t cpuUs) {
                 (unsigned)render::frameStats().presentUs,
                 (unsigned)render::frameStats().tailRows,
                 (unsigned)render::frameStats().field,
-                (double)render::maxDist());
+                (double)render::maxDist(),
+                (int)hal::touchReady(), (unsigned)ft6336::stats().taps,
+                (unsigned)ft6336::stats().pollUs, (unsigned)ft6336::stats().pollMaxUs);
   render::g_floorSpans = render::g_floorTall = 0;
   render::g_floorPix = render::g_floorSeg = 0;
   render::g_cyCast = render::g_cyCols = 0;

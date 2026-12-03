@@ -27,6 +27,7 @@
 #include "raycast.h"
 #include "render.h"
 #include "render/governor.h"
+#include "render/internal.h"   // the occlusion tables, for the open ground test
 #include "scene.h"
 #include "ui.h"
 #include "world.h"
@@ -40,9 +41,17 @@ static const Caps kCaps = {
   "\x1B\x1A", "\x18\x19", "W", "A", "ENTER", "ESC", "TAB", "Q", "E S", "ENTER", "SPACE",
   "F", "Z", "SHIFT",
 };
-const Caps& caps() { return kCaps; }
+// The browser's names on a touch screen, as web/hal_web.cpp s_touchCaps has
+// them: the pad's buttons in web/shell.html, no run or fly.
+static const Caps kTouchCaps = {
+  "\x1B\x1A", "\x18\x19", "MINE", "BUILD", "OK", "PAUSE", "CRAFT", "DROP", "LOOK", "OK", "JUMP",
+  nullptr, nullptr, nullptr,
+};
+static const Caps* s_caps = &kCaps;
+static bool s_touchReady = false;
+const Caps& caps() { return *s_caps; }
 const char* boardName() { return "Cardputer ADV"; }
-bool touchReady() { return false; }
+bool touchReady() { return s_touchReady; }
 bool canPickFiles() { return false; }
 void pickPictures() {}
 int  pictureCount() { return 0; }
@@ -407,22 +416,102 @@ static void sceneRecipes() {
   });
 }
 
+// The pause card as the app builds it (UI_SPEC 4.6), Settings selected.
 static void scenePause() {
   fresh(SEED_B); noon(s_g);
-  static ui::MenuItem items[6];
-  items[0] = ui::MenuItem{ "Resume", nullptr, true, nullptr };
-  items[1] = ui::MenuItem{ "Controls", nullptr, true, nullptr };
-  items[2] = ui::MenuItem{ "Sound", nullptr, true, "On" };
-  items[3] = ui::MenuItem{ "Diagnostics", nullptr, true, "Off" };
-  items[4] = ui::MenuItem{ "New world", nullptr, true, nullptr };
-  items[5] = ui::MenuItem{ "Quit to title", nullptr, true, nullptr };
+  static ui::MenuItem items[ui::Menu::MAX_ROWS];
+  static uint8_t rows[ui::Menu::MAX_ROWS];
   static ui::Menu menu;
-  menu.open("Paused", items, 6);
+  menu.open("Paused", items, ui::pauseItems(items, rows));
   menu.move(1);
   fields([] {
     drawScene(s_g);   // the app draws no HUD under the pause card
-    menu.draw("\x18\x19 MOVE  ENTER OK  ESC BACK");
+    menu.draw(nullptr);
   });
+}
+
+// The Settings card (UI_SPEC 4.6a) as the app builds it: rows from the view,
+// the cursor on row, the footer for that row.
+static ui::Menu s_settingsMenu;
+static void settingsCard(const ui::SettingsView& v, uint8_t row) {
+  static ui::MenuItem items[ui::Menu::MAX_ROWS];
+  static uint8_t rows[ui::Menu::MAX_ROWS];
+  const int n = ui::settingsItems(v, items, rows);
+  s_settingsMenu.open("Settings", items, n);
+  for (int i = 0; i < n; ++i)
+    if (rows[i] == row) s_settingsMenu.setIndex(i);
+  int hn = 0;
+  const ui::Hint* h = ui::settingsHints(row, &hn);
+  s_settingsMenu.setHints(h, hn);
+}
+
+// The board's dev build: Sound, Music, Draw distance, Turn speed, Diagnostics,
+// Back. The browser: Your pictures and Your music in place of Diagnostics.
+static ui::SettingsView devView() {
+  ui::SettingsView v;
+  v.showDiag = true;
+  return v;
+}
+static ui::SettingsView webView() {
+  ui::SettingsView v;
+  v.files = true;
+  return v;
+}
+
+static void settingsScene(const ui::SettingsView& v, uint8_t row) {
+  fresh(SEED_B); noon(s_g);
+  settingsCard(v, row);
+  fields([] {
+    drawScene(s_g);
+    s_settingsMenu.draw(nullptr);
+  });
+}
+static void sceneSettingsSound() { settingsScene(devView(), ui::SR_SOUND); }
+static void sceneSettingsMusic() {
+  ui::SettingsView v = devView();
+  v.music = false;
+  settingsScene(v, ui::SR_MUSIC);
+}
+static void sceneSettingsDist() {
+  ui::SettingsView v = devView();
+  v.dist = 24;
+  settingsScene(v, ui::SR_DIST);
+}
+static void sceneSettingsTurn() {
+  ui::SettingsView v = devView();
+  v.turn = 2;
+  settingsScene(v, ui::SR_TURN);
+}
+static void sceneSettingsDiag() {
+  ui::SettingsView v = devView();
+  v.diag = true;
+  settingsScene(v, ui::SR_DIAG);
+}
+static void sceneSettingsBack() {
+  ui::SettingsView v = devView();
+  v.sound = false;
+  settingsScene(v, ui::SR_BACK);
+}
+static void sceneSettingsPictures() {
+  ui::SettingsView v = webView();
+  v.pictures = 3;
+  settingsScene(v, ui::SR_PICTURES);
+}
+static void sceneSettingsOwnMusic() {
+  ui::SettingsView v = webView();
+  v.tracks = 12;
+  settingsScene(v, ui::SR_OWN_MUSIC);
+}
+
+// The controls card in the browser on a touch screen (UI_SPEC 4.4): the pad's
+// button names, the hotbar tapped.
+static void sceneControlsTouch() {
+  hal::s_caps = &hal::kTouchCaps;
+  fields([] {
+    render::fill(0);
+    ui::controlsCard(nullptr);
+  });
+  hal::s_caps = &hal::kCaps;
 }
 
 static void sceneControls() {
@@ -708,6 +797,15 @@ static const Scene kScenes[] = {
   { "held-eraser",  sceneHeldEraser },
   { "held-bread",   sceneHeldBread },
   { "held-xlpick",  sceneHeldXlPick },
+  { "settings-sound",    sceneSettingsSound },
+  { "settings-music",    sceneSettingsMusic },
+  { "settings-dist",     sceneSettingsDist },
+  { "settings-turn",     sceneSettingsTurn },
+  { "settings-diag",     sceneSettingsDiag },
+  { "settings-back",     sceneSettingsBack },
+  { "settings-pictures", sceneSettingsPictures },
+  { "settings-own-music", sceneSettingsOwnMusic },
+  { "controls-touch",    sceneControlsTouch },
 };
 constexpr int SCENE_N = (int)(sizeof(kScenes) / sizeof(kScenes[0]));
 
@@ -1069,6 +1167,7 @@ static void test_measure_draw_stages(void) {
       };
       render::setWorldGone(s.worldGone);
       render::shadeFor(game::daylight(s), cam.horizon);                      lap(SHADE);
+      render::probeSprites(s, cam);
       render::drawWorld(cam, s.aimValid ? s.aimX : -1, s.aimValid ? s.aimY : -1,
                         s.aimValid ? s.aimZ : -1);                           lap(WORLD);
       render::drawSky(cam, game::daylight(s));                               lap(SKY);
@@ -1118,10 +1217,71 @@ static void test_measure_draw_stages(void) {
 #endif
 }
 
+// Not a pass/fail test: with DW_MEASURE set, plays the same scripted minute
+// and times the world pass alone, and the grid walk alone (castColumn for
+// every stored column, nothing painted), in microseconds a frame. Each frame
+// is timed five times and the fastest kept, so a busy PC adds less noise than
+// it does to the stage shares above. For before-and-after numbers on a change
+// to the walker: build with PLATFORMIO_BUILD_FLAGS=-O3.
+static void test_measure_world_pass(void) {
+  if (!getenv("DW_MEASURE")) return;
+  bringUp();
+  using clk = std::chrono::steady_clock;
+  game::Input stand, walk, turn, mine, look;
+  walk.fwd = true;
+  turn.right = true;
+  mine.act = true; mine.lookDown = true;
+  look.lookUp = true;
+  const game::Input kPhases[] = { stand, walk, turn, mine, look };
+  const int kFrames = 120, kTries = 5;
+  static raycast::Span spans[raycast::MAX_SPANS];
+  static raycast::ColumnResult res;
+  const float before = render::maxDist();
+  for (float dist : { 17.0f, 24.0f, 40.0f }) {
+    render::setMaxDist(dist);
+    double world = 0, walkUs = 0;
+    uint64_t cells = 0;
+    fresh(SEED_A); noon(s_g);
+    for (const game::Input& in : kPhases)
+      for (int f = 0; f < kFrames; ++f) {
+        run(s_g, 4, in);
+        const game::State& s = s_g;
+        const raycast::Camera cam = s.cam;
+        const int sx = s.aimValid ? s.aimX : -1, sy = s.aimValid ? s.aimY : -1;
+        const int sz = s.aimValid ? s.aimZ : -1;
+        render::setWorldGone(s.worldGone);
+        render::shadeFor(game::daylight(s), cam.horizon);
+        double best = 1e30, bestWalk = 1e30;
+        for (int t = 0; t < kTries; ++t) {
+          auto a = clk::now();
+          render::drawWorld(cam, sx, sy, sz);
+          auto b = clk::now();
+          uint32_t n = 0;
+          for (int c = 0; c < render::FB_W; ++c) {
+            raycast::castColumn(cam, c << render::XSHIFT, sx, sy, sz, spans, res);
+            n += res.cells;
+          }
+          auto e = clk::now();
+          const double w = std::chrono::duration<double, std::micro>(b - a).count();
+          const double k = std::chrono::duration<double, std::micro>(e - b).count();
+          if (w < best) best = w;
+          if (k < bestWalk) bestWalk = k;
+          if (t == 0) cells += n;
+        }
+        world += best; walkUs += bestWalk;
+      }
+    const double fr = kFrames * 5.0;
+    printf("MEASURE stop %2.0f: world pass %.1f us/frame, grid walk alone %.1f us/frame,"
+           " %.0f cells walked a frame\n", (double)dist, world / fr, walkUs / fr,
+           (double)cells / fr);
+  }
+  render::setMaxDist(before);
+}
+
 // The frame-time governor's policy (render/governor.h), driven by a fake clock:
 // a frame costs a fixed part plus a part per cell of draw distance, so the
-// policy has to find the distance that keeps the mean period at or under
-// 50 ms (20 fps) and every stretch under 66.7 ms (15 fps).
+// policy has to find the distance that keeps the mean period near 50 ms
+// (20 fps) and every stretch under 66.7 ms (15 fps).
 static void test_governor_policy(void) {
   using render::Governor;
   auto cost = [](float dist, uint32_t base, uint32_t perCell) {
@@ -1129,65 +1289,81 @@ static void test_governor_policy(void) {
   };
   // Two boards that cannot hold 40 cells. 10 ms plus 1.1 ms a cell is fast at
   // the start (28.7 ms at 17) and too slow at 40 (54 ms): the governor climbs
-  // while it is under 45 ms and stops there. 40 ms plus 0.7 ms a cell is too
-  // slow at the start (51.9 ms): it drops until the mean is held.
+  // into the 48.5 to 51.5 ms band (34.5 to 37.3 cells) and holds there. 40 ms
+  // plus 0.7 ms a cell is too slow at the start (51.9 ms): it drops into the
+  // band (12.1 to 16.4 cells).
   struct Model { uint32_t base, perCell; float lo, hi; };
-  for (const Model& m : { Model{ 10000, 1100, 31.5f, 32.5f },
-                          Model{ 40000,  700, 13.0f, 15.0f } }) {
+  for (const Model& m : { Model{ 10000, 1100, 34.5f, 37.5f },
+                          Model{ 40000,  700, 12.0f, 16.5f } }) {
     Governor g;
     float lastFog = g.fog;
     double tail = 0; int tailN = 0;
     for (int f = 0; f < 3000; ++f) {
       g.step(cost(g.dist, m.base, m.perCell));
       TEST_ASSERT_TRUE(g.dist >= Governor::FLOOR && g.dist <= Governor::CEIL);
-      const float df = g.fog - lastFog;
-      TEST_ASSERT_TRUE(df <= 0.2501f && df >= -0.2501f);      // nothing pops
+      TEST_ASSERT_TRUE(g.fog - lastFog <= 0.2501f);      // the fog opens gently
       lastFog = g.fog;
       if (f >= 2000) { tail += cost(g.dist, m.base, m.perCell); ++tailN; }
     }
     printf("GOVERNOR %u us + %u us a cell: settles at %.1f cells, fog %.2f,"
            " mean period %.0f us\n", (unsigned)m.base, (unsigned)m.perCell,
            (double)g.dist, (double)g.fog, tail / tailN);
-    TEST_ASSERT_TRUE(tail / tailN <= 50000.0);
+    TEST_ASSERT_TRUE(tail / tailN >= Governor::LOW_US && tail / tailN <= Governor::HIGH_US);
     TEST_ASSERT_TRUE(g.dist >= m.lo && g.dist <= m.hi);
     TEST_ASSERT_EQUAL_FLOAT(g.dist, g.fog);
   }
-  // A fast board climbs half a cell per 16 fast frames to the ceiling, the fog
-  // a quarter cell a frame behind it.
+  // A fast board (more than 5 ms under the band) climbs a whole cell a window
+  // to the ceiling, the fog a quarter cell a frame behind it.
   {
     Governor g;
     int frames = 0;
     while (g.dist < Governor::CEIL && frames < 10000) { g.step(20000); ++frames; }
     TEST_ASSERT_EQUAL_FLOAT(Governor::CEIL, g.dist);
-    TEST_ASSERT_EQUAL_INT((int)((Governor::CEIL - Governor::START) / Governor::RISE)
-                          * Governor::FAST_N, frames);
+    TEST_ASSERT_EQUAL_INT((int)((Governor::CEIL - Governor::START) / (2.0f * Governor::RISE))
+                          * Governor::WIN_N, frames);
     for (int f = 0; f < 100; ++f) g.step(20000);
     TEST_ASSERT_EQUAL_FLOAT(Governor::CEIL, g.dist);
     TEST_ASSERT_EQUAL_FLOAT(Governor::CEIL, g.fog);
   }
-  // A slow board drops a cell per 8 slow frames, never below the floor; the
-  // first period is "none yet" and changes nothing.
+  // Just under the band it rises half a cell a window.
+  {
+    Governor g;
+    for (int f = 0; f < Governor::WIN_N; ++f) g.step(47000);
+    TEST_ASSERT_EQUAL_FLOAT(Governor::START + Governor::RISE, g.dist);
+  }
+  // A slow board drops once a window, a cell plus one per 5 ms over 51.5 ms
+  // (60 ms is two), never below the floor; the first period is "none yet" and
+  // changes nothing.
   {
     Governor g;
     g.step(0);
     TEST_ASSERT_EQUAL_FLOAT(Governor::START, g.dist);
-    for (int f = 0; f < 7; ++f) g.step(60000);
+    for (int f = 0; f < Governor::WIN_N - 1; ++f) g.step(60000);
     TEST_ASSERT_EQUAL_FLOAT(Governor::START, g.dist);
     g.step(60000);
-    TEST_ASSERT_EQUAL_FLOAT(Governor::START - 1.0f, g.dist);
-    for (int f = 0; f < 7; ++f) g.step(60000);
-    TEST_ASSERT_EQUAL_FLOAT(Governor::START - 1.0f, g.dist);  // a fresh window
+    TEST_ASSERT_EQUAL_FLOAT(Governor::START - 2.0f, g.dist);
+    for (int f = 0; f < Governor::WIN_N - 1; ++f) g.step(60000);
+    TEST_ASSERT_EQUAL_FLOAT(Governor::START - 2.0f, g.dist);  // a fresh window
     for (int f = 0; f < 1000; ++f) g.step(60000);
     TEST_ASSERT_EQUAL_FLOAT(Governor::FLOOR, g.dist);
     TEST_ASSERT_EQUAL_FLOAT(Governor::FLOOR, g.fog);
   }
-  // In between (45..50 ms) it holds still.
+  // One stalled frame (a save, two seconds) in a window of 50 ms frames costs
+  // MAX_DROPS cells, not the whole view.
   {
     Governor g;
-    for (int f = 0; f < 1000; ++f) g.step(47000);
+    for (int f = 0; f < Governor::WIN_N - 1; ++f) g.step(50000);
+    g.step(2000000);
+    TEST_ASSERT_EQUAL_FLOAT(Governor::START - (float)Governor::MAX_DROPS * Governor::DROP,
+                            g.dist);
+  }
+  // Inside the band (48.5..51.5 ms) it holds still.
+  {
+    Governor g;
+    for (int f = 0; f < 1000; ++f) g.step(f & 1 ? 49000 : 51000);
     TEST_ASSERT_EQUAL_FLOAT(Governor::START, g.dist);
   }
-  // Under 15 fps: three frames in a row over 62.5 ms drop two cells at once,
+  // A heavy scene: three frames in a row over 60 ms drop two cells at once,
   // without waiting for the window, and the fog closes to a cell past the stop.
   // Two such frames and a normal one do nothing.
   {
@@ -1199,6 +1375,89 @@ static void test_governor_policy(void) {
     g.step(70000);
     TEST_ASSERT_EQUAL_FLOAT(Governor::START - 2.0f, g.dist);
     TEST_ASSERT_TRUE(g.fog <= g.dist + 1.0f);
+  }
+}
+
+// The governor against a simulated board, 90 s of frames each. A frame is
+// 15 ms of present plus the drawing, plus up to 3 ms of noise either way
+// (uniform, fixed seed). The drawing comes from version 2 on the board: about
+// 23 ms at 10 cells and 27 ms at 17. Past that it is not measured, so three
+// shapes: straight on (31 cells at 50 ms), bending upward (26.5 cells), and
+// one that grows slowly enough to reach the ceiling under 50 ms. Two runs
+// then change the scene every 200 frames, the drawing scaled by 0.8 to 1.4,
+// for turning from a wall to open country.
+//
+// Prints where each settles and its worst stretch: the slowest second (20
+// frames) and the longest run of frames over 66.7 ms.
+static void test_governor_on_a_simulated_board(void) {
+  using render::Governor;
+  struct Board {
+    const char* name;
+    double a, b;          // drawing ms = 23 + a * (d - 10) + b * (d - 10)^2
+    bool scenes;
+    double settleLo, settleHi;   // where the mean after 30 s must land, ms
+  };
+  const Board kBoards[] = {
+    { "straight",        4.0 / 7.0, 0.00, false, 48.5, 51.5 },
+    { "bending",         0.40,      0.02, false, 48.5, 51.5 },
+    { "light",           0.25,      0.00, false, 40.0, 48.5 },
+    { "straight+scenes", 4.0 / 7.0, 0.00, true,  45.0, 51.5 },
+    { "bending+scenes",  0.40,      0.02, true,  45.0, 51.5 },
+  };
+  const double kScene[] = { 1.0, 1.25, 0.85, 1.4, 1.0, 0.8 };
+  for (const Board& bd : kBoards) {
+    Governor g;
+    uint32_t seed = 12345;
+    static double period[4096];
+    static float  distAt[4096];
+    int nf = 0;
+    double t = 0;
+    float lastFog = g.fog;
+    while (t < 90000.0 && nf < 4096) {
+      const double x = (double)g.dist - 10.0;
+      const double fac = bd.scenes ? kScene[(nf / 200) % 6] : 1.0;
+      seed = seed * 1664525u + 1013904223u;
+      const double noise = ((double)(seed >> 8) / 16777216.0 * 2.0 - 1.0) * 3.0;
+      const double p = 15.0 + (23.0 + bd.a * x + bd.b * x * x) * fac + noise;
+      period[nf] = p; distAt[nf] = g.dist;
+      g.step((uint32_t)(p * 1000.0));
+      TEST_ASSERT_TRUE(g.dist >= Governor::FLOOR && g.dist <= Governor::CEIL);
+      // The fog opens a quarter cell a frame at most; it may close in at once
+      // on a drop (fog closing in shows no cut edge).
+      TEST_ASSERT_TRUE(g.fog - lastFog <= 0.2501f);
+      TEST_ASSERT_TRUE(g.fog <= g.dist + 1.0f);
+      lastFog = g.fog;
+      t += p; ++nf;
+    }
+    double worst = 0, tail = 0, elapsed = 0;
+    int worstAt = 0, tailN = 0, run = 0, longest = 0, settled = 0;
+    for (int i = 0; i < nf; ++i) {
+      run = period[i] > 66.7 ? run + 1 : 0;
+      if (run > longest) longest = run;
+      if (i >= 19) {
+        double m = 0;
+        for (int k = i - 19; k <= i; ++k) m += period[k];
+        m /= 20.0;
+        if (m > worst) { worst = m; worstAt = i; }
+        // Settled from the last second that sits more than 2.5 ms off 50 ms
+        // with room left to move.
+        if ((m < 47.5 || m > 52.5) && distAt[i] < Governor::CEIL) settled = i + 1;
+      }
+      elapsed += period[i];
+      if (elapsed > 30000.0) { tail += period[i]; ++tailN; }
+    }
+    double settledS = 0;
+    for (int i = 0; i < settled; ++i) settledS += period[i];
+    const double mean = tail / tailN;
+    printf("GOVERNOR sim %-15s ends at %4.1f cells; mean after 30 s %4.1f ms (%4.1f fps);"
+           " slowest second %4.1f ms (%4.1f fps) at %4.1f cells; longest run over 66.7 ms"
+           " %d frames; last second off 50 ms ends at %4.1f s\n",
+           bd.name, (double)g.dist, mean, 1000.0 / mean, worst, 1000.0 / worst,
+           (double)distAt[worstAt], longest, settledS / 1000.0);
+    TEST_ASSERT_TRUE(mean >= bd.settleLo && mean <= bd.settleHi);
+    TEST_ASSERT_TRUE(worst < 66.7);          // no second under 15 fps
+    if (!bd.scenes) TEST_ASSERT_EQUAL_INT(0, longest);
+    else            TEST_ASSERT_TRUE(longest <= Governor::HARD_N + 3);
   }
 }
 
@@ -1257,6 +1516,16 @@ static void test_ui_draws_on_even_columns(void) {
     { "record",   [] { ui::deathCard(s_g, 12, true); } },
     { "shop",     [] { ui::shopRoom(); ui::shopCard(s_g, 6, nullptr); } },
     { "gone",     [] { ui::goneCard(); } },
+    { "pause",    [] {
+        static ui::MenuItem it[ui::Menu::MAX_ROWS];
+        static uint8_t r[ui::Menu::MAX_ROWS];
+        static ui::Menu m;
+        m.open("Paused", it, ui::pauseItems(it, r));
+        m.draw(nullptr);
+      } },
+    { "settings", [] { settingsCard(devView(), ui::SR_DIST); s_settingsMenu.draw(nullptr); } },
+    { "settings-web", [] { settingsCard(webView(), ui::SR_BACK); s_settingsMenu.draw(nullptr); } },
+    { "controls-touch", [] { sceneControlsTouch(); } },
   };
   int bad = 0;
   for (const Ui& u : kUi) {
@@ -1267,12 +1536,279 @@ static void test_ui_draws_on_even_columns(void) {
   TEST_ASSERT_EQUAL_INT_MESSAGE(0, bad, "a screen draws at an odd x or width");
 }
 
-// The credits' second line is one row on the 480 px canvas (UI_SPEC 4.5), with
-// a margin either side.
+// The credits' second line is one row on the 480 px canvas (UI_SPEC 4.5): the
+// exact words, brought inside 456 px by the gaps between them, centred. The
+// ink on the drawn card is measured as well as the width the code reports.
 static void test_credit_line_fits_one_row(void) {
-  const int w = render::textWidth(ui::kCreditLine);
-  printf("credit line: %d px\n", w);
-  TEST_ASSERT_TRUE_MESSAGE(w > 0 && w <= render::W - 16, "credit line wider than one row");
+  TEST_ASSERT_EQUAL_STRING("Designed by Bootdsc, encabulated by Claude.", ui::kCreditLine);
+  const int w = ui::creditLineWidth();
+  printf("credit line: %d px (%d px at the font's own spacing)\n", w,
+         render::textWidth(ui::kCreditLine));
+  TEST_ASSERT_TRUE_MESSAGE(w > 0 && w <= 456, "credit line wider than 456 px");
+  fields([] { ui::credits(); });
+  int lo = render::OUT_W, hi = -1;
+  for (int y = 146; y < 146 + 16; ++y)
+    for (int x = 0; x < render::OUT_W; ++x)
+      if (s_comp[(size_t)y * render::OUT_W + x] == ui::theme::TEXT) {
+        if (x < lo) lo = x;
+        if (x > hi) hi = x;
+      }
+  printf("credit ink: x %d..%d\n", lo, hi);
+  TEST_ASSERT_TRUE_MESSAGE(hi > lo, "no credit line on the card");
+  TEST_ASSERT_TRUE_MESSAGE(hi - lo + 1 <= 456, "credit ink wider than 456 px");
+  TEST_ASSERT_TRUE_MESSAGE(abs((lo + hi + 1) / 2 - render::OUT_W / 2) <= 4, "credit line off centre");
+}
+
+// The pause card's rows, top to bottom (UI_SPEC 4.6).
+static void test_pause_rows_in_order(void) {
+  ui::MenuItem items[ui::Menu::MAX_ROWS];
+  uint8_t rows[ui::Menu::MAX_ROWS];
+  const int n = ui::pauseItems(items, rows);
+  TEST_ASSERT_EQUAL_INT(ui::PAUSE_ROWS, n);
+  TEST_ASSERT_TRUE(n <= ui::Menu::MAX_ROWS);
+  static const char* const want[] = { "Resume", "Settings", "Mod menu", "Controls",
+                                      "New world", "Quit to title" };
+  static const uint8_t what[] = { ui::PR_RESUME, ui::PR_SETTINGS, ui::PR_MOD,
+                                  ui::PR_CONTROLS, ui::PR_NEW, ui::PR_QUIT };
+  for (int i = 0; i < n; ++i) {
+    TEST_ASSERT_EQUAL_STRING(want[i], items[i].label);
+    TEST_ASSERT_EQUAL_INT(what[i], rows[i]);
+    TEST_ASSERT_TRUE(items[i].enabled);
+    TEST_ASSERT_NULL(items[i].value);
+  }
+}
+
+// Draw distance and turn speed steps (UI_SPEC 4.6a): left and right stop at
+// the ends, OK goes round, and a distance the console set between two stops
+// steps to its neighbors.
+static void test_settings_steps(void) {
+  static const int stops[] = { 0, 12, 16, 20, 24, 28, 32, 40 };
+  for (int i = 0; i < ui::DIST_STEP_N; ++i) TEST_ASSERT_EQUAL_INT(stops[i], ui::distStepAt(i));
+  TEST_ASSERT_EQUAL_INT(12, ui::distStep(0, +1, false));
+  TEST_ASSERT_EQUAL_INT(0,  ui::distStep(12, -1, false));
+  TEST_ASSERT_EQUAL_INT(0,  ui::distStep(0, -1, false));
+  TEST_ASSERT_EQUAL_INT(40, ui::distStep(40, +1, false));
+  TEST_ASSERT_EQUAL_INT(0,  ui::distStep(40, +1, true));
+  TEST_ASSERT_EQUAL_INT(40, ui::distStep(0, -1, true));
+  TEST_ASSERT_EQUAL_INT(20, ui::distStep(18, +1, false));
+  TEST_ASSERT_EQUAL_INT(16, ui::distStep(18, -1, false));
+  TEST_ASSERT_EQUAL_INT(40, ui::distStep(64, -1, false));
+  TEST_ASSERT_EQUAL_INT(40, ui::distStep(64, +1, false));
+  TEST_ASSERT_EQUAL_INT(2, ui::turnStep(1, +1, false));
+  TEST_ASSERT_EQUAL_INT(2, ui::turnStep(2, +1, false));
+  TEST_ASSERT_EQUAL_INT(0, ui::turnStep(2, +1, true));
+  TEST_ASSERT_EQUAL_INT(0, ui::turnStep(0, -1, false));
+  TEST_ASSERT_EQUAL_INT(2, ui::turnStep(0, -1, true));
+  TEST_ASSERT_EQUAL_FLOAT(1.0f, ui::turnScale(ui::TURN_NORMAL));
+  TEST_ASSERT_TRUE(ui::turnScale(0) < 1.0f && ui::turnScale(2) > 1.0f);
+}
+
+// The Settings card's rows and values for each build (UI_SPEC 4.6a): the
+// board, the board's dev build, and the browser.
+static void expectSettings(const ui::SettingsView& v, const char* const* labels,
+                           const char* const* values, int count) {
+  ui::MenuItem items[ui::Menu::MAX_ROWS];
+  uint8_t rows[ui::Menu::MAX_ROWS];
+  const int n = ui::settingsItems(v, items, rows);
+  TEST_ASSERT_EQUAL_INT(count, n);
+  TEST_ASSERT_TRUE(n <= ui::Menu::MAX_ROWS);
+  for (int i = 0; i < n; ++i) {
+    TEST_ASSERT_EQUAL_STRING(labels[i], items[i].label);
+    if (values[i]) TEST_ASSERT_EQUAL_STRING(values[i], items[i].value);
+    else           TEST_ASSERT_NULL(items[i].value);
+  }
+}
+static void test_settings_rows(void) {
+  ui::SettingsView board;
+  static const char* const bl[] = { "Sound", "Music", "Draw distance", "Turn speed", "Back" };
+  static const char* const bv[] = { "On", "On", "Auto", "Normal", nullptr };
+  expectSettings(board, bl, bv, 5);
+
+  ui::SettingsView dev = devView();
+  dev.sound = false; dev.dist = 24; dev.turn = 0; dev.diag = true;
+  static const char* const dl[] = { "Sound", "Music", "Draw distance", "Turn speed",
+                                    "Diagnostics", "Back" };
+  static const char* const dv[] = { "Off", "On", "24", "Slow", "On", nullptr };
+  expectSettings(dev, dl, dv, 6);
+
+  ui::SettingsView web = webView();
+  web.music = false; web.turn = 2;
+  static const char* const wl[] = { "Sound", "Music", "Draw distance", "Turn speed",
+                                    "Your pictures", "Your music", "Back" };
+  static const char* const wv[] = { "On", "Off", "Auto", "Fast", "None", "Off", nullptr };
+  expectSettings(web, wl, wv, 7);
+  web.pictures = 3; web.tracks = 12;
+  static const char* const wv2[] = { "On", "Off", "Auto", "Fast", "3", "12", nullptr };
+  expectSettings(web, wl, wv2, 7);
+}
+
+// Every Settings row pressed with OK, left and right (UI_SPEC 4.6a).
+static void test_settings_press_every_row(void) {
+  using ui::settingsPress;
+  ui::SettingsView v = devView();
+  TEST_ASSERT_EQUAL_INT(ui::SA_NONE, settingsPress(v, ui::SR_SOUND, 0, false));
+
+  TEST_ASSERT_EQUAL_INT(ui::SA_CHANGED, settingsPress(v, ui::SR_SOUND, 0, true));
+  TEST_ASSERT_FALSE(v.sound);
+  TEST_ASSERT_EQUAL_INT(ui::SA_CHANGED, settingsPress(v, ui::SR_SOUND, -1, false));
+  TEST_ASSERT_TRUE(v.sound);
+  TEST_ASSERT_EQUAL_INT(ui::SA_CHANGED, settingsPress(v, ui::SR_SOUND, +1, false));
+  TEST_ASSERT_FALSE(v.sound);
+
+  TEST_ASSERT_EQUAL_INT(ui::SA_CHANGED, settingsPress(v, ui::SR_MUSIC, 0, true));
+  TEST_ASSERT_FALSE(v.music);
+  TEST_ASSERT_EQUAL_INT(ui::SA_CHANGED, settingsPress(v, ui::SR_MUSIC, +1, false));
+  TEST_ASSERT_TRUE(v.music);
+  TEST_ASSERT_EQUAL_INT(ui::SA_CHANGED, settingsPress(v, ui::SR_MUSIC, -1, false));
+  TEST_ASSERT_FALSE(v.music);
+
+  v.dist = 0;
+  TEST_ASSERT_EQUAL_INT(ui::SA_NONE, settingsPress(v, ui::SR_DIST, -1, false));
+  TEST_ASSERT_EQUAL_INT(0, v.dist);
+  TEST_ASSERT_EQUAL_INT(ui::SA_CHANGED, settingsPress(v, ui::SR_DIST, +1, false));
+  TEST_ASSERT_EQUAL_INT(12, v.dist);
+  TEST_ASSERT_EQUAL_INT(ui::SA_CHANGED, settingsPress(v, ui::SR_DIST, 0, true));
+  TEST_ASSERT_EQUAL_INT(16, v.dist);
+  v.dist = 40;
+  TEST_ASSERT_EQUAL_INT(ui::SA_NONE, settingsPress(v, ui::SR_DIST, +1, false));
+  TEST_ASSERT_EQUAL_INT(ui::SA_CHANGED, settingsPress(v, ui::SR_DIST, 0, true));
+  TEST_ASSERT_EQUAL_INT(0, v.dist);
+
+  v.turn = ui::TURN_NORMAL;
+  TEST_ASSERT_EQUAL_INT(ui::SA_CHANGED, settingsPress(v, ui::SR_TURN, +1, false));
+  TEST_ASSERT_EQUAL_INT(2, v.turn);
+  TEST_ASSERT_EQUAL_INT(ui::SA_NONE, settingsPress(v, ui::SR_TURN, +1, false));
+  TEST_ASSERT_EQUAL_INT(ui::SA_CHANGED, settingsPress(v, ui::SR_TURN, 0, true));
+  TEST_ASSERT_EQUAL_INT(0, v.turn);
+  TEST_ASSERT_EQUAL_INT(ui::SA_NONE, settingsPress(v, ui::SR_TURN, -1, false));
+  TEST_ASSERT_EQUAL_INT(ui::SA_CHANGED, settingsPress(v, ui::SR_TURN, +1, false));
+  TEST_ASSERT_EQUAL_INT(1, v.turn);
+
+  TEST_ASSERT_EQUAL_INT(ui::SA_CHANGED, settingsPress(v, ui::SR_DIAG, 0, true));
+  TEST_ASSERT_TRUE(v.diag);
+  TEST_ASSERT_EQUAL_INT(ui::SA_CHANGED, settingsPress(v, ui::SR_DIAG, -1, false));
+  TEST_ASSERT_FALSE(v.diag);
+  TEST_ASSERT_EQUAL_INT(ui::SA_CHANGED, settingsPress(v, ui::SR_DIAG, +1, false));
+  TEST_ASSERT_TRUE(v.diag);
+  ui::SettingsView board;
+  TEST_ASSERT_EQUAL_INT(ui::SA_NONE, settingsPress(board, ui::SR_DIAG, 0, true));
+  TEST_ASSERT_FALSE(board.diag);
+
+  ui::SettingsView web = webView();
+  TEST_ASSERT_EQUAL_INT(ui::SA_PICK_PICTURES, settingsPress(web, ui::SR_PICTURES, 0, true));
+  TEST_ASSERT_EQUAL_INT(ui::SA_NONE, settingsPress(web, ui::SR_PICTURES, -1, false));
+  TEST_ASSERT_EQUAL_INT(ui::SA_NONE, settingsPress(web, ui::SR_PICTURES, +1, false));
+  TEST_ASSERT_EQUAL_INT(ui::SA_PICK_MUSIC, settingsPress(web, ui::SR_OWN_MUSIC, 0, true));
+  TEST_ASSERT_EQUAL_INT(ui::SA_NONE, settingsPress(web, ui::SR_OWN_MUSIC, +1, false));
+  web.tracks = 5;
+  TEST_ASSERT_EQUAL_INT(ui::SA_MUSIC_OFF, settingsPress(web, ui::SR_OWN_MUSIC, 0, true));
+  TEST_ASSERT_EQUAL_INT(ui::SA_MUSIC_OFF, settingsPress(web, ui::SR_OWN_MUSIC, -1, false));
+
+  TEST_ASSERT_EQUAL_INT(ui::SA_BACK, settingsPress(v, ui::SR_BACK, 0, true));
+  TEST_ASSERT_EQUAL_INT(ui::SA_NONE, settingsPress(v, ui::SR_BACK, -1, false));
+  TEST_ASSERT_EQUAL_INT(ui::SA_NONE, settingsPress(v, ui::SR_BACK, +1, false));
+}
+
+// The Settings footer follows the selected row: [left/right] change on a value
+// row, [OK] choose on the others. A menu's own footer comes back with open().
+static uint64_t menuPicture(const ui::Menu& m) {
+  fields([&m] { render::fill(0); m.draw(nullptr); });
+  return fnv(s_comp.data(), s_comp.size() * 2);
+}
+static void test_settings_hints_follow_the_row(void) {
+  const hal::Caps& c = hal::caps();
+  for (uint8_t r : { ui::SR_SOUND, ui::SR_MUSIC, ui::SR_DIST, ui::SR_TURN, ui::SR_DIAG }) {
+    int n = 0;
+    const ui::Hint* h = ui::settingsHints(r, &n);
+    TEST_ASSERT_EQUAL_INT(2, n);
+    TEST_ASSERT_EQUAL_STRING(c.kMove, h[0].key);
+    TEST_ASSERT_EQUAL_STRING(c.kTurn, h[1].key);
+    TEST_ASSERT_EQUAL_STRING("change", h[1].action);
+  }
+  for (uint8_t r : { ui::SR_PICTURES, ui::SR_OWN_MUSIC, ui::SR_BACK }) {
+    int n = 0;
+    const ui::Hint* h = ui::settingsHints(r, &n);
+    TEST_ASSERT_EQUAL_INT(2, n);
+    TEST_ASSERT_EQUAL_STRING(c.kConfirm, h[1].key);
+    TEST_ASSERT_EQUAL_STRING("choose", h[1].action);
+  }
+  settingsCard(devView(), ui::SR_DIST);
+  const uint64_t dist = menuPicture(s_settingsMenu);
+  settingsCard(devView(), ui::SR_BACK);
+  const uint64_t back = menuPicture(s_settingsMenu);
+  TEST_ASSERT_TRUE_MESSAGE(dist != back, "the Settings card looks the same on two rows");
+
+  static const ui::MenuItem items[2] = { ui::MenuItem{ "One", nullptr, true, nullptr },
+                                         ui::MenuItem{ "Two", nullptr, true, nullptr } };
+  ui::Menu m;
+  m.open("Test", items, 2);
+  const uint64_t plain = menuPicture(m);
+  static const ui::Hint h[] = { { "\x1B\x1A", "change" } };
+  m.setHints(h, 1);
+  TEST_ASSERT_TRUE_MESSAGE(menuPicture(m) != plain, "setHints left the footer as it was");
+  m.open("Test", items, 2);
+  TEST_ASSERT_TRUE_MESSAGE(menuPicture(m) == plain, "open() kept the last menu's footer");
+}
+
+// The controls card names the pad's buttons on a touch screen (UI_SPEC 4.4),
+// and with either set of names every label stays inside the card.
+static int controlsRightmostLabel() {
+  int right = -1;
+  for (int y = 48; y < 258; ++y)
+    for (int x = 0; x < render::OUT_W; ++x)
+      if (s_comp[(size_t)y * render::OUT_W + x] == ui::theme::TEXT && x > right) right = x;
+  return right;
+}
+static void test_controls_card_follows_touch(void) {
+  fields([] { render::fill(0); ui::controlsCard(nullptr); });
+  const uint64_t keys = fnv(s_comp.data(), s_comp.size() * 2);
+  const int keysRight = controlsRightmostLabel();
+  sceneControlsTouch();
+  const uint64_t touch = fnv(s_comp.data(), s_comp.size() * 2);
+  const int touchRight = controlsRightmostLabel();
+  printf("controls labels end at x %d (keys), %d (touch)\n", keysRight, touchRight);
+  TEST_ASSERT_TRUE_MESSAGE(keys != touch, "the controls card is the same on a touch screen");
+  TEST_ASSERT_TRUE(&hal::caps() == &hal::kCaps);
+  TEST_ASSERT_TRUE_MESSAGE(keysRight < 456 && touchRight < 456, "a controls label runs off the card");
+}
+
+// The diagnostics plate's last row says whether a touch controller answered
+// (UI_SPEC 7): only that row's pixels are compared, the timings above it vary.
+constexpr int kDiagPlateW = 140;   // the plate: x 4, y 146, 140 x 116
+static void diagTouchRow(std::vector<uint16_t>& out) {
+  fresh(SEED_C); noon(s_g);
+  run(s_g, 1, {});
+  ui::setDiagnostics(true);
+  fields([] { playFrame(s_g); });
+  ui::setDiagnostics(false);
+  out.clear();
+  for (int y = 150 + 14 * 7 - 2; y < 146 + 116; ++y)
+    for (int x = 4; x < 4 + kDiagPlateW; ++x) out.push_back(s_comp[(size_t)y * render::OUT_W + x]);
+}
+// The gap between the label's last GRAY column and the value's first TEXT_HI
+// column, on the row just drawn.
+static int diagRowGap(const std::vector<uint16_t>& row) {
+  const int w = kDiagPlateW, rows = (int)row.size() / w;
+  int labelEnd = -1, valueStart = w;
+  for (int y = 0; y < rows; ++y)
+    for (int x = 0; x < w; ++x) {
+      const uint16_t p = row[(size_t)y * w + x];
+      if (p == ui::theme::GRAY && x > labelEnd) labelEnd = x;
+      if (p == ui::theme::TEXT_HI && x < valueStart) valueStart = x;
+    }
+  return valueStart - labelEnd - 1;
+}
+static void test_diagnostics_show_touch(void) {
+  std::vector<uint16_t> none, ready;
+  hal::s_touchReady = false;
+  diagTouchRow(none);
+  hal::s_touchReady = true;
+  diagTouchRow(ready);
+  hal::s_touchReady = false;
+  TEST_ASSERT_TRUE_MESSAGE(none != ready, "the touch row does not change with the controller");
+  printf("touch row gap: %d px (none), %d px (ready)\n", diagRowGap(none), diagRowGap(ready));
+  TEST_ASSERT_TRUE_MESSAGE(diagRowGap(none) >= 8 && diagRowGap(ready) >= 8,
+                           "the touch row's label runs into its value");
 }
 
 // Debris in flight when a run ends must not fall into the next world: every
@@ -1326,10 +1862,10 @@ static void test_governor_ignores_frames_without_the_world(void) {
   // Back in play: the period spanning the screen change is not learned.
   g.frame(500000u, true);
   TEST_ASSERT_EQUAL_INT(0, g.n);
-  for (int i = 0; i < Governor::SLOW_N - 1; ++i) g.frame(30000u, true);
+  for (int i = 0; i < Governor::WIN_N - 1; ++i) g.frame(30000u, true);
   TEST_ASSERT_EQUAL_FLOAT(Governor::START, g.dist);
   // Play frames still teach it.
-  for (int i = 0; i < Governor::FAST_N; ++i) g.frame(30000u, true);
+  g.frame(30000u, true);
   TEST_ASSERT_TRUE(g.dist > Governor::START);
 }
 
@@ -1432,13 +1968,455 @@ static void test_loading_names_a_stage(void) {
   TEST_ASSERT_EQUAL_STRING("Lighting", world::genStage(100));
 }
 
+// ---- sprites behind a wall ---------------------------------------------------
+//
+// A flat dirt yard around the spawn, nothing alive in it and nothing floating
+// over it, looked at along +x; with `wall`, a one-block stone wall across the
+// view 7 cells out. The sprite tests stand a mob or a drop just behind it.
+static int s_yardX = 0, s_yardY = 0;
+
+// A fresh noon world with nothing alive or dropped in it.
+static void emptyWorld() {
+  fresh(SEED_A); noon(s_g);
+  for (int i = 0; i < game::VILLAGERS; ++i) s_g.villagers[i].alive = false;
+  for (int i = 0; i < game::MAX_DROPS; ++i) s_g.drops[i].alive = false;
+  s_g.portalOn = false;
+  s_g.aimValid = false;
+}
+
+// Every column in x0..x1, y0..y1 made flat dirt at GROUND with nothing
+// floating over it. Returns the columns it could not flatten (lava cannot be
+// mined, and nothing is placed on a light source); the tries are bounded so
+// such a column fails the test instead of hanging it.
+static int flatten(int x0, int x1, int y0, int y1) {
+  int stuck = 0;
+  for (int y = y0; y <= y1; ++y)
+    for (int x = x0; x <= x1; ++x) {
+      if (world::isBorder(x, y)) continue;
+      uint8_t m, b;
+      for (int t = 0; t < 40 && world::height(x, y) > world::GROUND - 1; ++t)
+        world::mineTop(x, y, 100000, m, b);
+      for (int t = 0; t < 40 && world::height(x, y) < world::GROUND; ++t)
+        world::place(x, y, world::B_DIRT);
+      // Leaves and decks float over the ground run and mineTop leaves them.
+      for (int z = 31; z >= world::GROUND; --z)
+        for (int t = 0; t < 4 && (world::cellAt(x, y).solid >> z & 1u); ++t)
+          world::mine(x, y, z, 100000, m, b);
+      stuck += world::height(x, y) != world::GROUND;
+    }
+  return stuck;
+}
+
+static void wallYard(bool wall) {
+  emptyWorld();
+  // Clamped so the cleared area and the view down it stay inside the map.
+  s_yardX = (int)s_g.cam.px;
+  s_yardY = (int)s_g.cam.py;
+  if (s_yardX < 14) s_yardX = 14;
+  if (s_yardX > world::W - 40) s_yardX = world::W - 40;
+  if (s_yardY < 14) s_yardY = 14;
+  if (s_yardY > world::W - 14) s_yardY = world::W - 14;
+  TEST_ASSERT_EQUAL_INT_MESSAGE(0, flatten(s_yardX - 12, s_yardX + 20, s_yardY - 12, s_yardY + 12),
+                                "columns of the yard left unflattened");
+  if (wall)
+    for (int y = s_yardY - 3; y <= s_yardY + 3; ++y) world::place(s_yardX + 7, y, world::B_STONE);
+}
+
+// The camera f cells into the yard's first cell, lift blocks above standing
+// height, looking along +x: the wall's near face is 7 - f cells deep. Draws
+// the picture without and then with the sprite addSprite puts in, and counts
+// the pixels the sprite changed (changed) and, of those, the ones that landed
+// on stone nearer than `depth` (bad): stone in front of the sprite, which the
+// sprite must not cover.
+struct BehindWall { int changed, bad; };
+
+template <class Add>
+static BehindWall behindWall(float f, float lift, float depth, Add addSprite) {
+  raycast::Camera& cam = s_g.cam;
+  cam.px = (float)s_yardX + f;
+  cam.py = (float)s_yardY + 0.5f;
+  cam.z = (float)world::GROUND + raycast::EYE + lift;
+  s_g.angle = 0.0f;
+  raycast::setAngle(cam, 0.0f);
+  fields([] { scene::draw(s_g, false, false); });
+  const std::vector<uint16_t> before = s_comp;
+  addSprite();
+  fields([] { scene::draw(s_g, false, false); });
+  static raycast::Span spans[raycast::MAX_SPANS];
+  static raycast::ColumnResult res;
+  BehindWall out = { 0, 0 };
+  const int nearQ8 = (int)(depth * 256.0f) - 4;
+  for (int x = 0; x < render::OUT_W; ++x) {
+    int n = -1;
+    for (int y = 0; y < render::OUT_H; ++y) {
+      const size_t i = (size_t)y * render::OUT_W + x;
+      if (s_comp[i] == before[i]) continue;
+      ++out.changed;
+      if (n < 0)
+        n = raycast::castColumn(cam, (x >> render::XSHIFT) << render::XSHIFT,
+                                -1, -1, -1, spans, res);
+      for (int k = 0; k < n; ++k)
+        if (spans[k].mat == world::B_STONE && spans[k].distQ8 < nearQ8 &&
+            y >= spans[k].y0 && y < spans[k].y1) {
+          ++out.bad;
+          break;
+        }
+    }
+  }
+  return out;
+}
+
+// WORKLIST F8: a mob in the cell just behind a one-block wall drew over the
+// wall. Its occlusion sample was taken at a bucket edge in front of the wall,
+// so the wall was not in it. The camera stands high enough to see the mob's
+// head over the wall, so the mob shows, but only above it.
+static void test_a_mob_behind_a_one_block_wall_stays_behind_it(void) {
+  bringUp();
+  for (float g : { 0.35f, 0.55f, 0.75f })
+    for (float f : { 0.55f, 0.75f, 0.95f }) {
+      wallYard(true);
+      const float mx = (float)s_yardX + 8.0f + g;
+      const BehindWall r = behindWall(f, 0.0f, 8.0f + g - f, [&] {
+        game::Mob& m = s_g.mobs[0];
+        m = game::Mob{};
+        m.alive = true;
+        m.kind = game::MOB_ZOMBIE;
+        m.hp = 20;
+        m.x = mx;
+        m.y = (float)s_yardY + 0.5f;
+        m.z = (uint8_t)world::GROUND;
+        m.bestDist = 99.0f;
+      });
+      char msg[96];
+      snprintf(msg, sizeof msg, "mob %.2f behind, camera %.2f in: %d changed, %d over the wall",
+               (double)g, (double)f, r.changed, r.bad);
+      TEST_ASSERT_TRUE_MESSAGE(r.changed > 0, msg);
+      TEST_ASSERT_EQUAL_INT_MESSAGE(0, r.bad, msg);
+    }
+}
+
+// A drop lying just behind a one-block wall is wholly below the line of sight
+// over it, so nothing of it shows. Raised two and a half blocks, the camera
+// sees one farther back over the wall, and it shows without covering the wall.
+static void test_a_drop_behind_a_low_wall_stays_hidden(void) {
+  bringUp();
+  auto addDrop = [](float x) {
+    return [x] {
+      game::Drop& d = s_g.drops[0];
+      d = game::Drop{};
+      d.x = x;
+      d.y = (float)s_yardY + 0.5f;
+      d.z = (float)world::GROUND;
+      d.item = world::B_DIRT;
+      d.count = 1;
+      d.life = 600;
+      d.arm = 255;
+      d.alive = true;
+      d.rest = false;
+    };
+  };
+  wallYard(true);
+  BehindWall r = behindWall(0.75f, 0.0f, 7.6f, addDrop((float)s_yardX + 8.35f));
+  char msg[96];
+  snprintf(msg, sizeof msg, "drop 7.6 deep behind the wall: %d changed, %d over the wall",
+           r.changed, r.bad);
+  TEST_ASSERT_EQUAL_INT_MESSAGE(0, r.changed, msg);
+
+  wallYard(true);
+  r = behindWall(0.75f, 2.5f, 9.6f, addDrop((float)s_yardX + 10.35f));
+  snprintf(msg, sizeof msg, "drop 9.6 deep, camera 2.5 up: %d changed, %d over the wall",
+           r.changed, r.bad);
+  TEST_ASSERT_TRUE_MESSAGE(r.changed > 0, msg);
+  TEST_ASSERT_EQUAL_INT_MESSAGE(0, r.bad, msg);
+}
+
+// In the open yard nothing stands between the camera and anything on the
+// floor, so the occlusion tables must not take a pixel off any sprite: the
+// picture drawn against the walker's tables equals the one drawn with the
+// tables opened wide. The old buckets failed this: a sprite's sample was taken
+// past the near edge of the floor cell it stood in, so that cell's floor cut
+// its feet (WORKLIST F8, the denser near buckets that hid drops). Nine sprites,
+// fewer than ZB_PROBES, so each has its own edge.
+static void test_open_ground_hides_nothing(void) {
+  bringUp();
+  struct Pose { float f, lift, angle; };
+  for (const Pose p : { Pose{ 0.5f, 0.0f, 0.0f }, Pose{ 0.2f, 3.0f, 0.15f },
+                        Pose{ 0.85f, 0.0f, -0.2f } }) {
+    wallYard(false);
+    const float X = (float)s_yardX, Y = (float)s_yardY;
+    game::Villager& v = s_g.villagers[0];
+    v = game::Villager{};
+    v.x = X + 2.2f; v.y = Y + 0.9f; v.z = (uint8_t)world::GROUND;
+    v.hx = -1; v.alive = true;
+    const struct { uint8_t kind; float dx, dy; } mobs[] = {
+      { game::MOB_ZOMBIE, 3.6f, -0.8f },  { game::MOB_CREEPER, 5.1f, 1.7f },
+      { game::MOB_SKELETON, 7.45f, 0.2f }, { game::MOB_ZOMBIE, 11.3f, -2.6f },
+      { game::MOB_SKELETON, 15.8f, 3.1f },
+    };
+    int i = 0;
+    for (const auto& k : mobs) {
+      game::Mob& m = s_g.mobs[i++];
+      m = game::Mob{};
+      m.alive = true; m.kind = k.kind; m.hp = 20; m.bestDist = 99.0f;
+      m.x = X + k.dx; m.y = Y + k.dy; m.z = (uint8_t)world::GROUND;
+    }
+    const float drops[][2] = { { 1.9f, -0.4f }, { 4.4f, 0.6f }, { 9.7f, -1.1f } };
+    i = 0;
+    for (const auto& k : drops) {
+      game::Drop& d = s_g.drops[i++];
+      d = game::Drop{};
+      d.x = X + k[0]; d.y = Y + k[1]; d.z = (float)world::GROUND;
+      d.item = world::B_DIRT; d.count = 1; d.life = 600; d.arm = 255;
+      d.alive = true; d.rest = true;
+    }
+    raycast::Camera& cam = s_g.cam;
+    cam.px = X + p.f;
+    cam.py = Y + 0.5f;
+    cam.z = (float)world::GROUND + raycast::EYE + p.lift;
+    s_g.angle = p.angle;
+    raycast::setAngle(cam, p.angle);
+
+    // scene::draw without the hand and the overlays, with a hook between the
+    // world and the sprites.
+    static bool s_open = false, s_sprites = true;
+    auto frame = [] {
+      const raycast::Camera& c = s_g.cam;
+      render::setWorldGone(false);
+      render::shadeFor(game::daylight(s_g), c.horizon);
+      render::probeSprites(s_g, c);
+      render::drawWorld(c, -1, -1, -1);
+      render::drawSky(c, game::daylight(s_g));
+      if (s_open)
+        for (int col = 0; col < render::FB_W; ++col)
+          for (int b = 0; b < raycast::ZBUCKETS; ++b) {
+            render::s_limit[col][b]  = (uint16_t)render::H;
+            render::s_slabHi[col][b] = (uint16_t)render::H;
+            render::s_slabLo[col][b] = 0;
+          }
+      if (s_sprites) {
+        render::drawMobs(s_g, c);
+        render::drawDrops(s_g, c);
+      }
+    };
+    s_open = false; s_sprites = false;
+    fields(frame);
+    const std::vector<uint16_t> bare = s_comp;
+    s_sprites = true;
+    fields(frame);
+    const std::vector<uint16_t> tables = s_comp;
+    s_open = true;
+    fields(frame);
+    s_open = false;
+    int shown = 0, cut = 0;
+    for (size_t k = 0; k < s_comp.size(); ++k) {
+      shown += s_comp[k] != bare[k];
+      cut += s_comp[k] != tables[k];
+    }
+    char msg[112];
+    snprintf(msg, sizeof msg, "camera %.2f in, %.1f up, angle %.2f: %d sprite pixels, %d cut",
+             (double)p.f, (double)p.lift, (double)p.angle, shown, cut);
+    TEST_ASSERT_TRUE_MESSAGE(shown > 2000, msg);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, cut, msg);
+  }
+}
+
+// WORKLIST F8 (b): torch light moved a cell down the light-and-fog ramp, as if
+// it were nearer, and the fog came off the same ramp, so a lit cell was never
+// fully fogged and popped in at the far stop. Past the fog's end every face is
+// the fog colour, lit or not. A stone wall 39.5 cells out, half of it lit by a
+// torch behind it, the camera two blocks up over flat ground.
+static void test_torch_light_fogs_out_at_the_stop(void) {
+  bringUp();
+  const float keep = render::maxDist();
+  render::setMaxDist(raycast::MAX_DIST_CEIL);
+  const float fogEnd = render::fogDist() - 1.0f;
+  emptyWorld();
+  // Clear of the sunken patch near (44, 38) in SEED_A that flatten cannot fill.
+  const int x0 = 6, cy = 64;
+  TEST_ASSERT_EQUAL_INT_MESSAGE(0, flatten(x0 - 2, x0 + 42, cy - 20, cy + 20),
+                                "columns of the run left unflattened");
+  for (int y = cy - 16; y <= cy + 16; ++y)
+    for (int k = 0; k < 6; ++k) world::place(x0 + 40, y, world::B_STONE);
+  TEST_ASSERT_TRUE(world::place(x0 + 41, cy, world::B_TORCH));
+  TEST_ASSERT_TRUE(world::light(x0 + 40, cy) > 0);
+  raycast::Camera& cam = s_g.cam;
+  cam.px = (float)x0 + 0.5f;
+  cam.py = (float)cy + 0.5f;
+  cam.z = (float)world::GROUND + raycast::EYE + 2.0f;
+  s_g.angle = 0.0f;
+  raycast::setAngle(cam, 0.0f);
+  fields([] { scene::draw(s_g, false, false); });
+
+  static raycast::Span spans[raycast::MAX_SPANS];
+  static raycast::ColumnResult res;
+  const int farQ8 = (int)(fogEnd * 256.0f) + 1;
+  int litPix = 0, darkPix = 0, off = 0, ref = -1;
+  for (int pass = 0; pass < 2; ++pass)          // unlit first, for the fog colour
+    for (int c = 0; c < render::FB_W; ++c) {
+      const int x = c << render::XSHIFT;
+      const int n = raycast::castColumn(cam, x, -1, -1, -1, spans, res);
+      for (int k = 0; k < n; ++k) {
+        const raycast::Span& sp = spans[k];
+        if (sp.mat != world::B_STONE || sp.distQ8 < farQ8) continue;
+        if ((sp.lit > 0) != (pass == 1)) continue;
+        for (int y = sp.y0; y < sp.y1; ++y) {
+          const uint16_t px = s_comp[(size_t)y * render::OUT_W + x];
+          if (ref < 0) ref = px;
+          (pass ? litPix : darkPix) += 1;
+          off += px != ref;
+        }
+      }
+    }
+  render::setMaxDist(keep);
+  char msg[112];
+  snprintf(msg, sizeof msg, "past %.1f cells: %d unlit and %d lit stone pixels, %d not the fog",
+           (double)fogEnd, darkPix, litPix, off);
+  TEST_ASSERT_TRUE_MESSAGE(darkPix > 200 && litPix > 200, msg);
+  TEST_ASSERT_EQUAL_INT_MESSAGE(0, off, msg);
+}
+
+// WORKLIST F8 (d): the top of a wood block was its bark, so a felled trunk or
+// a log floor read as bark lying flat. Its top is end grain now (textures.h,
+// the wood top tile). A pad of logs one block high, seen from a little above:
+// its top faces must differ from the same picture drawn with the bark tile on
+// top, which is what the old tables drew. With DW_DUMP set the picture is
+// written as wood-top.png, for eyes.
+static void test_wood_top_shows_end_grain(void) {
+  bringUp();
+  wallYard(false);
+  for (int x = s_yardX + 3; x <= s_yardX + 6; ++x)
+    for (int y = s_yardY - 2; y <= s_yardY + 2; ++y)
+      TEST_ASSERT_TRUE(world::place(x, y, world::B_WOOD));
+  raycast::Camera& cam = s_g.cam;
+  cam.px = (float)s_yardX + 0.5f;
+  cam.py = (float)s_yardY + 0.5f;
+  cam.z = (float)world::GROUND + raycast::EYE + 1.0f;
+  s_g.angle = 0.0f;
+  raycast::setAngle(cam, 0.0f);
+  fields([] { scene::draw(s_g, false, false); });
+  const std::vector<uint16_t> grain = s_comp;
+  if (const char* dump = getenv("DW_DUMP")) {
+    char path[512];
+    snprintf(path, sizeof path, "%s/wood-top.png", dump);
+    writePng(path, grain.data(), render::OUT_W, render::OUT_H);
+  }
+  const uint8_t* keep = render::s_topFor[world::B_WOOD];
+  render::s_topFor[world::B_WOOD] = &render::s_tex[world::B_WOOD][0][0];
+  fields([] { scene::draw(s_g, false, false); });
+  render::s_topFor[world::B_WOOD] = keep;
+
+  static raycast::Span spans[raycast::MAX_SPANS];
+  static raycast::ColumnResult res;
+  int top = 0, differ = 0;
+  for (int c = 0; c < render::FB_W; ++c) {
+    const int x = c << render::XSHIFT;
+    const int n = raycast::castColumn(cam, x, -1, -1, -1, spans, res);
+    for (int k = 0; k < n; ++k) {
+      const raycast::Span& sp = spans[k];
+      if (sp.mat != world::B_WOOD || sp.face != raycast::F_TOP) continue;
+      for (int y = sp.y0; y < sp.y1; ++y) {
+        const size_t i = (size_t)y * render::OUT_W + x;
+        ++top;
+        differ += grain[i] != s_comp[i];
+      }
+    }
+  }
+  char msg[96];
+  snprintf(msg, sizeof msg, "%d top pixels of the logs, %d differ from bark", top, differ);
+  TEST_ASSERT_TRUE_MESSAGE(top > 2000, msg);
+  TEST_ASSERT_TRUE_MESSAGE(differ * 4 > top, msg);
+}
+
+// WORKLIST F8 (e): at the bottom of the sword's strike (kSwing frame 7) the fist
+// sank into the hotbar's rows and the bar drew over it for that frame. Every
+// frame of the swing, for the sword and the pickaxe: what the hand layer adds
+// to the picture (the picture with the hand less the picture without) may not
+// put a fist or item pixel under the bar. The sleeve and cuff may: the arm
+// leaves the panel past the bar's right end, and at rest the sleeve already
+// passes behind the last slot's corner. They are told apart by colour, the
+// hand palette's cuff and sleeve entries shaded as hand.cpp shades them. And
+// the strike still has to go down: its lowest fist or item row must be below
+// the rest pose's. With DW_DUMP set each sword frame is written as
+// sword-NN.png with the HUD, for eyes.
+static void test_the_swing_stays_above_the_hotbar(void) {
+  bringUp();
+  const uint8_t kinds[2] = { game::TK_SWORD, game::TK_PICK };
+  const int bx0 = ui::BAR_X - 2, bx1 = ui::BAR_X + ui::BAR_W + 2;
+  const int by0 = ui::BAR_Y - 2, by1 = ui::BAR_Y + ui::BAR_SLOT + 2;
+  char msg[2][160];
+  bool ok[2];
+  for (int t = 0; t < 2; ++t) {
+    fresh(SEED_A); noon(s_g);
+    giveTool(s_g, kinds[t]);
+    run(s_g, 1, {});
+    int worst = 0, worstAt = 0, restLow = -1, strikeLow = -1;
+    for (int p = 0; p < game::TOOL_ANIM; ++p) {
+      s_g.toolPhase = (uint8_t)p;
+      fields([] { scene::draw(s_g, false, false); });
+      const std::vector<uint16_t> bare = s_comp;
+      fields([] { scene::draw(s_g, true, false); });
+      // The cuff and sleeve (hand palette 5..9), lit as drawTool lights them.
+      int lit = (int)world::light((int)floorf(s_g.cam.px), (int)floorf(s_g.cam.py)) + 2;
+      if (lit > world::LIGHT_MAX) lit = world::LIGHT_MAX;
+      uint16_t arm[5];
+      for (int k = 0; k < 5; ++k) {
+        const uint8_t* c = sprites::kHandPal[5 + k];
+        arm[k] = render::shadeMob(c[0], c[1], c[2], 0, lit);
+      }
+      int under = 0, held = 0, low = -1;
+      for (int y = 0; y < render::OUT_H; ++y)
+        for (int x = 0; x < render::OUT_W; ++x) {
+          const size_t i = (size_t)y * render::OUT_W + x;
+          if (bare[i] == s_comp[i]) continue;
+          bool isArm = false;
+          for (int k = 0; k < 5; ++k) isArm |= s_comp[i] == arm[k];
+          if (isArm) {
+            if (x >= bx0 && x < bx1 && y >= by0 && y < by1) ++under;
+            continue;
+          }
+          if (y > low) low = y;
+          if (x >= bx0 && x < bx1 && y >= by0 && y < by1) ++held;
+        }
+      printf("SWING %s frame %2d: %4d fist or item pixels under the bar, %4d sleeve, "
+             "lowest fist or item row %d\n", t ? "pick " : "sword", p, held, under, low);
+      if (p == 0) restLow = low;
+      if (low > strikeLow) strikeLow = low;
+      if (held > worst) { worst = held; worstAt = p; }
+      if (t == 0) {
+        if (const char* dump = getenv("DW_DUMP")) {
+          fields([] { playFrame(s_g); });
+          char path[512];
+          snprintf(path, sizeof path, "%s/sword-%02d.png", dump, p);
+          writePng(path, s_comp.data(), render::OUT_W, render::OUT_H);
+        }
+      }
+    }
+    s_g.toolPhase = 0;
+    snprintf(msg[t], sizeof msg[t],
+             "%s: %d fist or item pixels under the bar at frame %d; lowest row %d, %d at rest",
+             t ? "pickaxe" : "sword", worst, worstAt, strikeLow, restLow);
+    ok[t] = worst == 0 && strikeLow > restLow;
+  }
+  // Both measured before either fails, so one run reports both tools.
+  TEST_ASSERT_TRUE_MESSAGE(ok[0], msg[0]);
+  TEST_ASSERT_TRUE_MESSAGE(ok[1], msg[1]);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_a_new_world_starts_with_no_particles);
   RUN_TEST(test_governor_policy);
+  RUN_TEST(test_governor_on_a_simulated_board);
   RUN_TEST(test_measure_distance_scaling);
   RUN_TEST(test_framebuffer_model);
   RUN_TEST(test_credit_line_fits_one_row);
+  RUN_TEST(test_pause_rows_in_order);
+  RUN_TEST(test_settings_steps);
+  RUN_TEST(test_settings_rows);
+  RUN_TEST(test_settings_press_every_row);
+  RUN_TEST(test_settings_hints_follow_the_row);
+  RUN_TEST(test_controls_card_follows_touch);
+  RUN_TEST(test_diagnostics_show_touch);
   RUN_TEST(test_ui_draws_on_even_columns);
   RUN_TEST(test_scenes_match_golden);
   RUN_TEST(test_present_reproduces_the_picture);
@@ -1446,6 +2424,7 @@ int main(int, char**) {
   RUN_TEST(test_color12_reproduces_the_picture);
   RUN_TEST(test_hud_geometry);
   RUN_TEST(test_measure_draw_stages);
+  RUN_TEST(test_measure_world_pass);
   RUN_TEST(test_frozen_world_does_not_shake);
   RUN_TEST(test_governor_ignores_frames_without_the_world);
   RUN_TEST(test_governor_release_is_clamped);
@@ -1453,5 +2432,11 @@ int main(int, char**) {
   RUN_TEST(test_loading_names_a_stage);
   RUN_TEST(test_death_card_offers_the_bed);
   RUN_TEST(test_craft_card_shows_only_hearts_and_hotbar);
+  RUN_TEST(test_a_mob_behind_a_one_block_wall_stays_behind_it);
+  RUN_TEST(test_a_drop_behind_a_low_wall_stays_hidden);
+  RUN_TEST(test_open_ground_hides_nothing);
+  RUN_TEST(test_wood_top_shows_end_grain);
+  RUN_TEST(test_torch_light_fogs_out_at_the_stop);
+  RUN_TEST(test_the_swing_stays_above_the_hotbar);
   return UNITY_END();
 }

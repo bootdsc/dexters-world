@@ -119,6 +119,34 @@ static void drawBubble(uint16_t* base, int cx, int bottom, int bw, int bh, int t
   }
 }
 
+// The depth of every sprite this frame will draw, culled as drawMobs,
+// drawDrops and drawPortal cull, and off-screen ones left out (a billboard is
+// under a cell wide; the margin is 1.5 cells either side), handed to the
+// walker so each one's occlusion sample is taken just in front of it.
+void probeSprites(const game::State& s, const raycast::Camera& cam) {
+  const float det = cam.planeX * cam.dy - cam.dx * cam.planeY;
+  if (fabsf(det) < 1e-6f) { raycast::setZbucketProbes(nullptr, 0); return; }
+  const float invDet = 1.0f / det;
+  float depth[game::VILLAGERS + game::MAX_MOBS + game::MAX_DROPS + 1];
+  int n = 0;
+  auto add = [&](float x, float y, float nearest) {
+    const float spx = x - cam.px, spy = y - cam.py;
+    const float tx = invDet * (cam.dy * spx - cam.dx * spy);
+    const float ty = invDet * (-cam.planeY * spx + cam.planeX * spy);
+    if (ty < nearest || ty > raycast::g_maxDist) return;
+    if (fabsf(tx) > ty + 1.5f) return;
+    depth[n++] = ty;
+  };
+  for (int i = 0; i < game::VILLAGERS; ++i)
+    if (s.villagers[i].alive) add(s.villagers[i].x, s.villagers[i].y, 0.15f);
+  for (int i = 0; i < game::MAX_MOBS; ++i)
+    if (s.mobs[i].alive) add(s.mobs[i].x, s.mobs[i].y, 0.15f);
+  for (int i = 0; i < game::MAX_DROPS; ++i)
+    if (s.drops[i].alive) add(s.drops[i].x, s.drops[i].y, 0.20f);
+  if (s.portalOn) add((float)s.portalX + 0.5f, (float)s.portalY + 0.5f, 0.20f);
+  raycast::setZbucketProbes(depth, n);
+}
+
 void drawMobs(const game::State& s, const raycast::Camera& cam) {
 #ifdef DEV_SERIAL
   const uint32_t t0 = micros();
@@ -239,8 +267,9 @@ void drawMobs(const game::State& s, const raycast::Camera& cam) {
     int band = distQ8Of(d.depth);   // 8.8 cells, for shadeMob
     if (band < 0) band = 0;
 
-    // Which occlusion sample applies at this distance. The table is filled
-    // front to back, so the bucket at or below the mob is the conservative one.
+    // Which occlusion sample applies at this distance: the last edge at or
+    // before the mob, which is its own probe 1/64 cell in front of it
+    // (probeSprites) unless more than ZB_PROBES sprites are in view.
     const int bucket = raycast::zbucketOf(d.depth);
 
     // Feet on the terrain, not on the horizon: a mob on top of a wall has to
@@ -508,39 +537,15 @@ void drawDrops(const game::State& s, const raycast::Camera& cam) {
 
     const int bucket = raycast::zbucketOf(ty);
 
-    // The drop's own floor must not hide it. A bucket's ground cut holds every
-    // cell the ray entered before the bucket edge, so when the drop's cell
-    // straddles that edge, its own floor, rising toward the horizon behind the
-    // drop, cut the drop off at its top rows: a block drop 2 cells ahead was a
-    // 3-row sliver, and the modeled item art (clear top rows) not there at all.
-    // So a cut no higher than that floor can reach (ownTop) may be the floor,
-    // and is retaken from the bucket where the ray enters the cell (nearB),
-    // which cannot hold it; a cut above ownTop is a real wall and stands.
-    // Depth is linear, so the cell's corners bound every column's entry and
-    // exit, padded by half the billboard. Worked example, eye 1.6 over the
-    // floor, cell from 1.3 to 2.7 deep, drop at 2.0: the floor reaches up to
-    // 1.6 * PROJ / 2.9 below the horizon at most; a cut lower than that is
-    // retaken from the bucket at depth 1.1.
-    float cellNear = ty, cellFar = ty;
-    {
-      const float fx = floorf(d.x) - cam.px, fy = floorf(d.y) - cam.py;
-      for (int k = 0; k < 4; ++k) {
-        const float ex = fx + (float)(k & 1), ey = fy + (float)(k >> 1);
-        const float dk = invDet * (-cam.planeY * ex + cam.planeX * ey);
-        if (dk < cellNear) cellNear = dk;
-        if (dk > cellFar) cellFar = dk;
-      }
-      cellNear -= 0.2f;
-      cellFar += 0.2f;
-    }
-    const int nearB = raycast::zbucketOf(cellNear);
-    const float eye = cam.z - d.z;   // d.z is the floor, or above it in flight
-    const float ownD = eye >= 0.0f ? cellFar : (cellNear > 0.05f ? cellNear : 0.05f);
-    const int ownTop = (int)((float)cam.horizon + eye * (float)raycast::PROJ / ownD);
-    auto groundCut = [&](int c) {
-      const int lim = (int)s_limit[c][bucket];
-      return lim >= ownTop ? (int)s_limit[c][nearB] : lim;
-    };
+    // The drop's own floor does not hide it: probeSprites gave this drop an
+    // edge 1/64 cell in front of it, and the walker's sample at an edge holds
+    // only the part of the crossing cell in front of the edge, so the floor
+    // under the drop reaches at most to the drop's bottom row. Everything
+    // between the camera and the drop is in it, a low wall included. Before
+    // 2026-12-02 the sample was taken a bucket edge short of the drop and a
+    // cut no higher than the drop's own floor was retaken from a nearer
+    // bucket, which let a low wall through (_retired/2026-12-02-groundcut).
+    auto groundCut = [&](int c) { return (int)s_limit[c][bucket]; };
 
     int sz = (int)(0.32f * invD);
     if (sz < 2) sz = 2;

@@ -28,6 +28,7 @@ void draw(const game::State& s, bool hand, bool live) {
 
   render::setWorldGone(s.worldGone);
   render::shadeFor(game::daylight(s), cam.horizon);
+  render::probeSprites(s, cam);
   render::drawWorld(cam,
                     s.aimValid ? s.aimX : -1,
                     s.aimValid ? s.aimY : -1,

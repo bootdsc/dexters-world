@@ -48,43 +48,59 @@
 #pragma once
 
 #include <stdint.h>
+//
+// Re-recorded 2026-12-02 for version 3: the pause card's new rows, the
+// Settings card (9 new scenes), 12x12 recipe art, the wider diagnostics plate,
+// credit word gaps, and the skeleton that stood inside a block in the night
+// scene no longer spawns there. Each changed scene was checked by eye.
+// Then the renderer fixes: a sprite is no longer cut by its own floor cell
+// (feet show), and the strike lifts the hand and tool onto the hotbar's top.
 
 static const uint64_t kGolden[] = {
-  0xA7BAB6DF0D53B08Full,  // spawn
+  0x5A9591FCD392EC7Bull,  // spawn
   0xBF0B452403D91D27ull,  // walk
-  0x164664945DDB82A7ull,  // mine
+  0x7D5259F439BF1083ull,  // mine
   0x32DE4ECCC0294EB3ull,  // sky
-  0xE6D5F8D31B0C4187ull,  // night
-  0xD0C5C9E5A977889Full,  // dusk
-  0xEA4230F2DD1250ABull,  // bridge
-  0x2E331402CE9C432Full,  // sword
-  0xCBC2AC4290A594F7ull,  // hurt
-  0xDA2D2B67E6319F93ull,  // drops
+  0xD0708C1EA23D3023ull,  // night
+  0x1EB3BF6369F3039Full,  // dusk
+  0xF49B974AA86DC5E3ull,  // bridge
+  0x21B4A21788DBF3B7ull,  // sword
+  0xBD09F04A0EB1046Bull,  // hurt
+  0x72BC1579573140CFull,  // drops
   0xB34873FC5EBDF0CBull,  // title
   0x8C22C91A82631BE7ull,  // craft
-  0x018B5D24A0B97107ull,  // recipes
-  0x7BEF713CFEB9D4FBull,  // pause
-  0x5F62E15D931C22C3ull,  // controls
+  0xBC08FB09FA6A782Full,  // recipes
+  0x585ECADBCD4F6A2Full,  // pause
+  0xF2D0B97BC228A603ull,  // controls
   0x9B96366D4754DDCFull,  // dead
-  0x3F6E44743F182D37ull,  // goods
-  0x3D45E7FFA24DA7D3ull,  // hud-hurt
-  0x1DE376D32EFA1DF7ull,  // hud-chat
-  0x75A01874AE77C963ull,  // hud-toast
-  0x14AD1C61F14E24F7ull,  // hud-diag
-  0x6BF63AF05DD1317Bull,  // hud-quest
+  0xDB464B1EEBA0EFA3ull,  // goods
+  0x8D3447A07DBF411Full,  // hud-hurt
+  0x76F01F2D57830483ull,  // hud-chat
+  0x92A7A1FD4197F9F7ull,  // hud-toast
+  0xE0C35167F6EE591Full,  // hud-diag
+  0x0CDDD0BCA437A257ull,  // hud-quest
   0xB1496A1CF81C7BC7ull,  // hud-compass
-  0xF0D819FF9FC0765Bull,  // hud-console
-  0xB2546E5BF70DF297ull,  // console
-  0xDE3D7B95138B5B7Full,  // console-new
+  0x2B4DF8BADE17FD7Bull,  // hud-console
+  0x142ECC90B00D4E1Full,  // console
+  0x6F33D5033E30F817ull,  // console-new
   0x4F3FDFA0D738F4AFull,  // boot
   0xDBF3256CEEBE835Bull,  // loading
-  0x45EE9585C00C1ABFull,  // credits
-  0xB0B53ACBFF4287C3ull,  // held-pick
-  0xBA06608E20A9C7AFull,  // held-block
-  0xAFD97889ABCBE33Bull,  // held-torch
-  0xAA5A727FEE83710Bull,  // held-creator
-  0xC7857B29E5140433ull,  // held-eraser
-  0x6F6780803E626173ull,  // held-bread
-  0xE69575BC55D7389Full,  // held-xlpick
+  0xC86D47B5E82DD8BFull,  // credits
+  0xD77EA5EA9D8DCCDFull,  // held-pick
+  0xE23F6AEDCC0F55FBull,  // held-block
+  0xB8390D2B7D5926A7ull,  // held-torch
+  0x0489162111C96407ull,  // held-creator
+  0xB1F99728EB46EC57ull,  // held-eraser
+  0x40CE076211E209AFull,  // held-bread
+  0xCE03054DB1C9AE2Bull,  // held-xlpick
+  0xD4CCCEC3EA5C677Full,  // settings-sound
+  0x9A9BD2DC9541C717ull,  // settings-music
+  0x3D898AC53F06CF9Bull,  // settings-dist
+  0x5BA1D17EC7B27107ull,  // settings-turn
+  0x86A949C44DC76537ull,  // settings-diag
+  0xE845FE48DF9491FBull,  // settings-back
+  0x1C30668691F65DAFull,  // settings-pictures
+  0xA4BE65336CA248B7ull,  // settings-own-music
+  0xD5A1E6D449FD96D3ull,  // controls-touch
 };
 constexpr int GOLDEN_N = (int)(sizeof(kGolden) / sizeof(kGolden[0]));

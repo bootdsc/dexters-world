@@ -330,7 +330,7 @@ static const uint8_t kTexel[16][TEX_N][TEX_N] = {
 // serves both. Sparse on purpose: a second tile for every material would
 // double the texel table, and the texels live in SRAM because reading them
 // from flash cost milliseconds a frame.
-constexpr int TOP_N    = 1;
+constexpr int TOP_N    = 2;
 constexpr uint8_t TOP_NONE = 255;
 static const uint8_t kTopTexel[TOP_N][TEX_N][TEX_N] = {
   {  // grass
@@ -351,8 +351,26 @@ static const uint8_t kTopTexel[TOP_N][TEX_N][TEX_N] = {
     { 1,1,1,1,0,0,1,0,0,2,0,0,0,1,1,1 },
     { 1,1,1,1,0,0,0,0,0,2,3,0,1,1,1,1 },
   },
+  {  // wood
+    { 3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,1 },
+    { 3,0,6,6,0,0,0,6,6,6,0,0,6,6,6,1 },
+    { 3,6,6,0,6,6,6,6,6,6,6,6,0,0,6,1 },
+    { 3,6,0,6,6,0,0,3,3,0,0,6,6,0,6,1 },
+    { 3,0,6,6,0,5,5,5,5,5,5,0,6,6,0,1 },
+    { 3,0,6,0,5,5,3,3,3,3,5,5,0,6,0,1 },
+    { 3,0,6,0,5,3,5,5,5,5,3,5,0,6,0,1 },
+    { 3,0,6,3,5,3,5,3,3,5,3,5,3,6,0,1 },
+    { 3,0,6,0,5,3,5,3,3,5,3,5,3,6,0,1 },
+    { 3,0,6,0,5,3,1,5,5,5,3,5,0,6,0,1 },
+    { 3,0,6,0,5,1,3,2,3,3,5,5,0,6,0,1 },
+    { 3,0,6,6,1,5,4,5,5,5,5,0,6,6,0,1 },
+    { 3,6,0,6,6,3,0,3,3,3,0,6,6,0,6,1 },
+    { 3,6,6,0,6,6,6,6,6,6,6,6,0,0,6,1 },
+    { 3,0,6,6,0,0,0,6,6,6,0,0,6,6,6,1 },
+    { 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1 },
+  },
 };
-static const uint8_t kTopOf[16] = { 0, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE };
+static const uint8_t kTopOf[16] = { 0, TOP_NONE, TOP_NONE, 1, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE, TOP_NONE };
 
 // The mean colour of each face, over its 256 texels: a far level of detail
 // for a renderer that draws distant blocks as one colour. Entry 0 of the
@@ -377,6 +395,7 @@ static const uint8_t kTexAvg[16][3] = {
 };
 static const uint8_t kTopAvg[TOP_N][3] = {
   {  80, 163,  60 },   // grass (top)
+  { 102,  68,  40 },   // wood (top)
 };
 
 }  // namespace textures

@@ -21,6 +21,7 @@
 
 #include "console.h"
 #include "content/special_art.h"
+#include "hal/hal.h"
 #include "raycast.h"
 #include "render.h"
 #include "sprites.h"
@@ -739,6 +740,9 @@ static void drawSlot(const game::State& s, int i) {
 
 static void stepDiagnostics(uint32_t now) {
   const render::FrameStats& f = render::frameStats();
+  // A period over a second spans a still screen that sent nothing (main.cpp
+  // skips present() there), not a frame: left out of the averages.
+  if (f.periodUs > 1000000u) return;
   g_m.dPeriod += f.periodUs;
   g_m.dDraw   += f.drawUs;
   g_m.dWire   += f.presentUs;
@@ -761,14 +765,15 @@ static void stepDiagnostics(uint32_t now) {
 
 // "--" where this build does not measure (frame times off the board, heap
 // on the host and in the browser).
+// Values end at x 136, which leaves "touch" and "ready" 10 px apart.
 static void diagRow(int k, const char* label, const char* value, uint16_t c) {
-  const int y = 150 + 15 * k;
+  const int y = 150 + 14 * k;
   tplain(12, y, label, C_GRAY);
-  tright(100, y, value, c, false);
+  tright(136, y, value, c, false);
 }
 
 static void drawDiagnostics() {
-  rdim(4, 146, 104, 113, 64);
+  rdim(4, 146, 140, 116, 64);
   char v[24];
   uint16_t c = C_TEXT_HI;
   if (g_m.vPeriod) {
@@ -787,7 +792,9 @@ static void drawDiagnostics() {
   diagRow(1, "draw", v, C_TEXT_HI);
   if (g_m.vWire) snprintf(v, sizeof v, "%lu ms", (unsigned long)((g_m.vWire + 500) / 1000));
   else snprintf(v, sizeof v, "--");
-  diagRow(2, "wire", v, C_TEXT_HI);
+  // How long present() blocked: the wait for the previous field's transfer to
+  // finish, not the transfer itself, which runs beside the next frame's drawing.
+  diagRow(2, "wait", v, C_TEXT_HI);
   snprintf(v, sizeof v, "%u", (unsigned)g_m.vField);
   diagRow(3, "field", v, C_TEXT_HI);
   snprintf(v, sizeof v, "%u", (unsigned)g_m.vTail);
@@ -797,6 +804,7 @@ static void drawDiagnostics() {
   diagRow(5, "heap", v, C_TEXT_HI);
   snprintf(v, sizeof v, "%d", (int)floorf(render::maxDist() + 0.5f));
   diagRow(6, "dist", v, C_TEXT_HI);
+  diagRow(7, "touch", hal::touchReady() ? "ready" : "none", C_TEXT_HI);
 }
 
 // ---- the HUD ----------------------------------------------------------------------
