@@ -84,6 +84,19 @@ void textShadow(int x, int y, const char* s, uint16_t c, int scale) {
   text(x, y, s, c, scale);
 }
 
+void textOutline(int x, int y, const char* s, uint16_t c, int scale) {
+  // A black ring, one stored column left and right and one row up and down,
+  // plus the drop shadow corner: text over the night sky or a cloud stays
+  // readable, where a one-side shadow let stars sit inside the letters.
+  const int u = s_unit;
+  s_unit = 1;
+  static const int8_t kOff[5][2] = {{-2, 0}, {2, 0}, {0, -1}, {0, 1}, {2, 1}};
+  for (const auto& o : kOff)
+    text(x * u + o[0], y * u + o[1], s, pack(0, 0, 0), scale * u);
+  s_unit = u;
+  text(x, y, s, c, scale);
+}
+
 void rect(int x, int y, int w, int h, uint16_t c) {
   if (((x | w) * s_unit) & 1) ++s_odd;
   Box b;

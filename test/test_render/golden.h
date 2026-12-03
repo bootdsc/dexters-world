@@ -62,42 +62,42 @@
 // it changed; each was checked by eye first (DW_DUMP).
 
 static const uint64_t kGolden[] = {
-  0xC39C9C6105FD109Full,  // spawn
-  0xAF717D63AE79D2A7ull,  // walk
-  0xF213D7AED44D032Full,  // mine
-  0x29E9755A2655A637ull,  // sky
-  0x5ACCF013B86E0B5Bull,  // night
-  0xB2A60086A1E15F73ull,  // dusk
-  0x8E7143927B77F3F3ull,  // bridge
-  0x54982C64E1B1C583ull,  // sword
-  0x7F15FFA515C44353ull,  // hurt
-  0xA4C1EE76DD615E0Bull,  // drops
+  0xB232BB125EF30C27ull,  // spawn
+  0x3A1DBC9B3E09824Full,  // walk
+  0x4B1FB7E85653EBA3ull,  // mine
+  0x440BBD7D063D8D23ull,  // sky
+  0x538DD69F6BF0BD1Bull,  // night
+  0x5743678B59C8E677ull,  // dusk
+  0xD3459E5FF4657A6Bull,  // bridge
+  0xAA478B6EED80016Bull,  // sword
+  0xC1DBFF465F46CCEFull,  // hurt
+  0x08A617E780288E7Full,  // drops
   0xB34873FC5EBDF0CBull,  // title
-  0x6CAF1C7B896F700Bull,  // craft
-  0x5C0E4AC0D2B9D3AFull,  // recipes
+  0xE8A9CE1B3E04B2B7ull,  // craft
+  0x8EF2A23F91832F2Bull,  // recipes
   0x669A111FC33C625Full,  // pause
   0x45B8E1D0DC21B163ull,  // controls
   0x0ABF88FD01C2C8EBull,  // dead
-  0x1350B64C1E6BA4EFull,  // goods
-  0xACA415E3D94E7CE3ull,  // hud-hurt
-  0x3EEC8495C0BF1F53ull,  // hud-chat
-  0x007BAE329E73760Bull,  // hud-toast
-  0xEB8F1F8AFEFD7253ull,  // hud-diag
-  0xECC35832C822071Bull,  // hud-quest
-  0x4763F9C6B0330663ull,  // hud-compass
-  0xF47C1BF26C7CA69Full,  // hud-console
-  0x92506695EC393DB7ull,  // console
+  0x54DA0BF0D99AB52Full,  // goods
+  0x5CD317435BDAA643ull,  // hud-hurt
+  0x031AA41A5949EA1Full,  // hud-chat
+  0xCE6A06E586E50CB3ull,  // hud-toast
+  0x1CB34611008476EBull,  // hud-diag
+  0xA462622862569DF3ull,  // hud-quest
+  0xE93AE197EB8E53A7ull,  // hud-compass
+  0x23B8ED485C49C793ull,  // hud-console
+  0xF39AAA48BE0CC5CFull,  // console
   0x4F2CD04F8B8AFD9Full,  // console-new
   0x4F3FDFA0D738F4AFull,  // boot
   0xDBF3256CEEBE835Bull,  // loading
   0xC86D47B5E82DD8BFull,  // credits
-  0xFA41FD4FCDAB6D5Full,  // held-pick
-  0xD5FC1C772B26C9EFull,  // held-block
-  0x5BA5A8C7BB719383ull,  // held-torch
-  0x2790D3358700C8EFull,  // held-creator
-  0x424F89C64D21017Bull,  // held-eraser
-  0x2A4753A15D285C9Bull,  // held-bread
-  0x85EE52E6657FA71Bull,  // held-xlpick
+  0x74872CB6EF696327ull,  // held-pick
+  0x0057693A809ACCFBull,  // held-block
+  0xDC1E7EA4649AFF27ull,  // held-torch
+  0x3283EA27C2B584D7ull,  // held-creator
+  0x7E15BB5F0D7BBFA3ull,  // held-eraser
+  0x2A33FAA21CEB0DEBull,  // held-bread
+  0x41D059C07195B52Bull,  // held-xlpick
   0x33D807DAEB043507ull,  // settings-sound
   0x482DE1E5DE84959Full,  // settings-music
   0xB1832AC475B9A3A3ull,  // settings-dist

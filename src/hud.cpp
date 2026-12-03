@@ -96,8 +96,9 @@ static int  tw(const char* s) { return render::textWidth(s, tscale()); }
 static void tplain(int x, int y, const char* s, uint16_t c) {
   render::text(even(x), y, s, c, tscale());
 }
+// HUD text sits over the world and the sky, so it is ringed, not just shadowed.
 static void tshadow(int x, int y, const char* s, uint16_t c) {
-  render::textShadow(even(x), y, s, c, tscale());
+  render::textOutline(even(x), y, s, c, tscale());
 }
 // Right-aligned so the text ends at rx.
 static void tright(int rx, int y, const char* s, uint16_t c, bool shadow = true) {

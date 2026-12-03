@@ -203,6 +203,8 @@ void dim(int x, int y, int w, int h, int keep);
 // Text with a one-pixel dark shadow down and right, readable over sky and
 // snow without a plate behind it.
 void textShadow(int x, int y, const char* s, uint16_t c, int scale = 1);
+// The same with a black ring all round, for text drawn over the open world.
+void textOutline(int x, int y, const char* s, uint16_t c, int scale = 1);
 
 // ---- block art outside the 3D pass ------------------------------------------
 //
