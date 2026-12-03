@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0a0a0a">
+<title>Dexter's World</title>
+<style>
+  /* House palette: one green family plus neutrals, state carried by
+     lightness and words, never by hue alone. */
+  :root {
+    --bg: #0a0a0a; --panel: #141414; --line: #3a3a3a; --text: #d0d0d0;
+    --gray-lt: #b0b0b0; --green: #5cb85c; --green-dk: #2d5a2d; --active: #1e331e;
+    --yellow: #ffe066;
+  }
+  html, body {
+    margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    overflow: hidden; touch-action: none; overscroll-behavior: none;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    font: 600 14px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  canvas {
+    image-rendering: pixelated; image-rendering: crisp-edges;
+    background: #000; display: block;
+  }
+  #msg {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    text-align: center; padding: 24px; font-size: 18px; pointer-events: none;
+  }
+  #msg.err { color: var(--yellow); }
+
+  /* Touch controls. Shown on touch screens only; keys always work. */
+  #pad { display: none; }
+  body.touch #pad { display: block; }
+  .btn {
+    position: fixed; box-sizing: border-box;
+    display: flex; align-items: center; justify-content: center; flex-direction: column;
+    background: rgba(20, 20, 20, 0.62); border: 2px solid var(--line); border-radius: 4px;
+    color: var(--text); font-size: 13px; letter-spacing: 0.02em;
+    touch-action: none;
+  }
+  .btn small { font-size: 10px; color: var(--gray-lt); font-weight: 500; margin-top: 2px; }
+  .btn.on { background: rgba(30, 51, 30, 0.92); border-color: var(--green); color: #fff; }
+  .btn.big { font-size: 16px; }
+
+  /* Sizes come from the shorter screen side so a phone and an iPad both get
+     buttons a thumb can find without looking. */
+  :root { --u: min(11vmin, 84px); --gap: calc(var(--u) * 0.12); }
+  .dpad { width: var(--u); height: var(--u); font-size: 20px; }
+  .act  { width: calc(var(--u) * 1.25); height: calc(var(--u) * 1.05); }
+  .small { width: calc(var(--u) * 1.05); height: calc(var(--u) * 0.62); font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="screen" width="480" height="320" aria-label="Dexter's World"></canvas></div>
+<div id="msg">Loading</div>
+
+<!-- The mod console's text field: never seen, focused whenever the console opens
+     on a touch screen so the on-screen keyboard comes up. One sentinel space
+     keeps Backspace firing. -->
+<input id="con-in" type="text" value=" " autocapitalize="off" autocomplete="off"
+       autocorrect="off" spellcheck="false" aria-label="Console input"
+       style="position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;border:0;padding:0;font-size:16px">
+
+<!-- The player's own pictures and music: never seen, opened by the Settings
+     card's rows (hal::pickPictures, hal::pickMusic). Off screen rather than
+     display:none, which older iOS would not open. -->
+<input id="pic-in" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true"
+       style="position:fixed;left:-100px;top:0;width:1px;height:1px;opacity:0">
+<input id="mus-in" type="file" accept="audio/*" multiple tabindex="-1" aria-hidden="true"
+       style="position:fixed;left:-100px;top:0;width:1px;height:1px;opacity:0">
+
+<div id="pad" aria-hidden="true">
+  <div class="btn small" data-key="11" id="b-pause">PAUSE<small>ESC</small></div>
+  <div class="btn small" data-key="12" id="b-craft">CRAFT<small>TAB</small></div>
+  <div class="btn small" data-key="6"  id="b-drop">DROP<small>Q</small></div>
+
+  <div class="btn dpad" data-key="2" id="b-up">&#9650;</div>
+  <div class="btn dpad" data-key="0" id="b-left">&#9664;</div>
+  <div class="btn dpad" data-key="1" id="b-right">&#9654;</div>
+  <div class="btn dpad" data-key="3" id="b-down">&#9660;</div>
+
+  <div class="btn small" data-key="7" id="b-lup">LOOK UP<small>E</small></div>
+  <div class="btn small" data-key="8" id="b-ldn">LOOK DOWN<small>S</small></div>
+  <div class="btn act big" data-key="4"  id="b-mine">MINE<small>W</small></div>
+  <div class="btn act big" data-key="5"  id="b-build">BUILD<small>A</small></div>
+  <div class="btn act"     data-key="10" id="b-jump">JUMP<small>SPACE</small></div>
+  <div class="btn act"     data-key="9"  id="b-ok">OK<small>ENTER</small></div>
+</div>
+
+<script>
+'use strict';
+// Key ids: the Key enum in web/hal_web.cpp. Append only.
+const K = { LEFT:0, RIGHT:1, FWD:2, BACK:3, ACT:4, BUILD:5, DROP:6, LUP:7, LDOWN:8,
+            ENTER:9, JUMP:10, ESC:11, TAB:12, D1:13, CON:22,
+            D0:23, SHIFT:24, F:25, Z:26, MINUS:27, PLUS:28 };
+// Typed codes for the mod console: console.h's T_* values. Printable ASCII is
+// itself. test_console checks this table against console.h.
+const TYPED = {Backspace:8, Tab:9, Enter:13, Escape:27, Delete:127, ArrowLeft:128, ArrowRight:129,
+               ArrowUp:130, ArrowDown:131, Home:132, End:133, PageUp:134, PageDown:135};
+const CODES = {
+  ArrowLeft:K.LEFT, ArrowRight:K.RIGHT, ArrowUp:K.FWD, ArrowDown:K.BACK,
+  // The Cardputer's own arrow cluster, for hands that learned it there.
+  Comma:K.LEFT, Slash:K.RIGHT, Semicolon:K.FWD, Period:K.BACK,
+  KeyW:K.ACT, KeyA:K.BUILD, KeyQ:K.DROP, KeyE:K.LUP, KeyS:K.LDOWN,
+  Enter:K.ENTER, NumpadEnter:K.ENTER, Space:K.JUMP,
+  Escape:K.ESC, Backquote:K.ESC, Tab:K.TAB, KeyT:K.CON,
+  Digit0:K.D0, Numpad0:K.D0, ShiftLeft:K.SHIFT, ShiftRight:K.SHIFT, KeyF:K.F, KeyZ:K.Z,
+  Minus:K.MINUS, NumpadSubtract:K.MINUS, Equal:K.PLUS, NumpadAdd:K.PLUS,
+};
+for (let i = 0; i < 9; ++i) { CODES['Digit' + (i + 1)] = K.D1 + i; CODES['Numpad' + (i + 1)] = K.D1 + i; }
+
+const canvas = document.getElementById('screen');
+const ctx2d = canvas.getContext('2d', { alpha: false });
+const msg = document.getElementById('msg');
+const W = 240, H = 160;
+
+// ---- layout: the biggest exact-ratio picture the window holds --------------
+function layout() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const touch = document.body.classList.contains('touch');
+  const portrait = vh > vw;
+  // In portrait the controls sit under the picture, so it gives up the space.
+  const availH = touch && portrait ? vh * 0.58 : vh;
+  let s = Math.min(vw / W, availH / H);
+  // A whole multiple of the canvas stays perfectly even; take it when it costs
+  // little room. The canvas is the game's pixels (480x320 in this build), and
+  // W, H the 240x160 layout the HUD and the taps are in.
+  const px = canvas.width / W;
+  let k = s / px;
+  if (k >= 1 && k - Math.floor(k) < 0.2) k = Math.floor(k);
+  s = k * px;
+  canvas.style.width = Math.floor(W * s) + 'px';
+  canvas.style.height = Math.floor(H * s) + 'px';
+  const stage = document.getElementById('stage');
+  stage.style.alignItems = touch && portrait ? 'flex-start' : 'center';
+  stage.style.paddingTop = touch && portrait ? 'env(safe-area-inset-top)' : '0';
+  placePad(vw, vh, portrait, Math.floor(H * s));
+}
+
+function put(id, x, y) {
+  const e = document.getElementById(id);
+  e.style.left = x + 'px'; e.style.top = y + 'px';
+}
+
+function placePad(vw, vh, portrait, picH) {
+  if (!document.body.classList.contains('touch')) return;
+  const u = Math.min(Math.min(vw, vh) * 0.11, 84), g = u * 0.12, m = Math.max(10, u * 0.2);
+  const small = { w: u * 1.05, h: u * 0.62 }, act = { w: u * 1.25, h: u * 1.05 };
+  // The cross and the action buttons: bottom corners in portrait, under the
+  // picture; middle height in landscape, clear of the hotbar along the bottom.
+  const crossH = u * 3 + g * 2, actH = act.h * 2 + g + small.h + g;
+  const top = portrait ? Math.max(picH + m, vh - Math.max(crossH, actH) - m - small.h - g)
+                       : (vh - crossH) / 2;
+  const cx = m, cy = top;
+  put('b-up',    cx + u + g, cy);
+  put('b-left',  cx, cy + u + g);
+  put('b-right', cx + 2 * (u + g), cy + u + g);
+  put('b-down',  cx + u + g, cy + 2 * (u + g));
+  const rx = vw - m - (act.w * 2 + g);
+  const ry = portrait ? top : (vh - actH) / 2;
+  put('b-lup', rx, ry);
+  put('b-ldn', rx + act.w + g, ry);
+  put('b-mine',  rx, ry + small.h + g);
+  put('b-build', rx + act.w + g, ry + small.h + g);
+  put('b-jump',  rx, ry + small.h + g + act.h + g);
+  put('b-ok',    rx + act.w + g, ry + small.h + g + act.h + g);
+  // Menus over the cross: pause on the left, craft and drop on the right. In
+  // landscape too, so they stay off the HUD's top band (chat, points, quest,
+  // compass: canvas rows 0 to 67).
+  const ty = Math.max(m, top - small.h - g);
+  put('b-pause', m, ty);
+  put('b-craft', vw - m - small.w * 2 - g, ty);
+  put('b-drop',  vw - m - small.w, ty);
+}
+
+window.addEventListener('resize', layout);
+
+// ---- sound ------------------------------------------------------------------
+// Web Audio may only start from a press, on iPad most of all, so the context is
+// made on the first key or touch.
+const audio = {
+  ac: null, master: null, waves: null, rawTables: null, len: 16, ch: [], cache: new Map(),
+  unlock() {
+    if (!this.ac) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ac = new AC();
+      this.master = this.ac.createGain();
+      this.master.gain.value = 0.55;   // the Cardputer's speaker volume, 140 of 255
+      this.master.connect(this.ac.destination);
+      if (this.rawTables) this.buildWaves();
+    }
+    if (this.ac.state !== 'running') this.ac.resume();
+  },
+  tables(bytes, len) { this.rawTables = bytes; this.len = len; if (this.ac) this.buildWaves(); },
+  buildWaves() {
+    this.waves = [];
+    for (let w = 0; w < 4; ++w) {
+      const b = this.ac.createBuffer(1, this.len, this.ac.sampleRate);
+      const d = b.getChannelData(0);
+      for (let i = 0; i < this.len; ++i) d[i] = (this.rawTables[w * this.len + i] - 128) / 128;
+      this.waves.push(b);
+    }
+  },
+  cut(ch) {
+    const n = this.ch[ch];
+    if (n) { try { n.stop(); } catch (e) {} this.ch[ch] = null; }
+  },
+  play(ch, src, vol, seconds) {
+    const g = this.ac.createGain();
+    g.gain.value = vol / 255;
+    src.connect(g); g.connect(this.master);
+    this.cut(ch);
+    this.ch[ch] = src;
+    src.start();
+    if (seconds) src.stop(this.ac.currentTime + seconds);
+  },
+  voice(ch, hz, ms, wave, vol) {
+    if (!this.ac || this.ac.state !== 'running' || !this.waves || hz <= 0) return;
+    const s = this.ac.createBufferSource();
+    s.buffer = this.waves[wave & 3];
+    s.loop = true;
+    s.playbackRate.value = hz * this.len / this.ac.sampleRate;
+    this.play(ch, s, vol, ms / 1000);
+  },
+  sample(ch, ptr, pcm, rate, vol) {
+    if (!this.ac || this.ac.state !== 'running') return;
+    // One buffer per sound, kept at the rate it was first played at; the
+    // pitch jitter between plays is a playback rate on top of it.
+    let e = this.cache.get(ptr);
+    if (!e || e.n !== pcm.length) {
+      const b = this.ac.createBuffer(1, pcm.length, rate);
+      const d = b.getChannelData(0);
+      for (let i = 0; i < pcm.length; ++i) d[i] = pcm[i] / 128;
+      e = { b, rate, n: pcm.length };
+      this.cache.set(ptr, e);
+    }
+    const s = this.ac.createBufferSource();
+    s.buffer = e.b;
+    s.playbackRate.value = rate / e.rate;
+    this.play(ch, s, vol, 0);
+  },
+  silence() { for (let c = 0; c < this.ch.length; ++c) this.cut(c); },
+};
+
+// ---- input ------------------------------------------------------------------
+let ready = false;
+function key(k, down) { if (ready) Module._dw_key(k, down ? 1 : 0); }
+
+// The console's text: every keydown also queues its typed code (the game drops
+// them while the console is closed). In the hidden field, characters and
+// Backspace come from its input event instead, so they are not typed twice.
+const conIn = document.getElementById('con-in');
+function type(c) { if (ready && c > 0 && c < 256) Module._dw_type(c); }
+window.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const inField = e.target === conIn;
+  let t = e.key.length === 1 ? ascii(e.key) : TYPED[e.key];
+  if (e.code === 'Backquote' && !e.shiftKey) t = TYPED.Escape;   // the Cardputer's ESC
+  if (inField && e.code !== 'Backquote' && (e.key.length === 1 || e.key === 'Backspace')) t = undefined;
+  if (t !== undefined) { type(t); e.preventDefault(); }
+}, { capture: true });
+// Printable ASCII, with the iPad's curly quotes made straight; 0 otherwise.
+function ascii(ch) {
+  const c = ch.charCodeAt(0);
+  if (c >= 0x20 && c <= 0x7E) return c;
+  if (c === 0x2018 || c === 0x2019) return 0x27;
+  if (c === 0x201C || c === 0x201D) return 0x22;
+  return undefined;
+}
+conIn.addEventListener('input', () => {
+  const v = conIn.value;
+  if (v.length === 0) type(TYPED.Backspace);
+  for (let i = 1; i < v.length; ++i) { const c = ascii(v[i]); if (c) type(c); }
+  conIn.value = ' ';
+  conIn.setSelectionRange(1, 1);
+});
+function conOpen() { return ready && Module._dw_console_open() !== 0; }
+function conFocus() { conIn.value = ' '; conIn.focus({ preventScroll: true }); conIn.setSelectionRange(1, 1); }
+// PAUSE and OK also type Esc and Enter, which the game drops while the console
+// is closed: PAUSE closes it, OK runs the line.
+const PAD_TYPED = { 11: TYPED.Escape, 9: TYPED.Enter };
+
+// ---- the console's keyboard, on a touch screen --------------------------------
+// However the console opens (T, the pause card's Mod menu row), the page
+// raises the on-screen keyboard by focusing the hidden field, and lowers it
+// when the console closes. iOS raises it only for a focus made inside a
+// press's own handler, and not at all for a field that already has focus. So
+// a console that opened while a finger was down is focused on that finger's
+// up, and a focus made outside a press is made again on the next one.
+const fingers = new Set();          // touch and pen pointers down now
+let lastWasKey = false;             // the last press was a key, not a finger
+let conWasOpen = false;
+let kbdInPress = false;             // the field's focus was made inside a press
+let conClosing = false;             // PAUSE typed Esc into the open console
+function conWatch() {               // once a frame, from dwBlit
+  const open = conOpen();
+  if (open && !conWasOpen && document.body.classList.contains('touch') && fingers.size === 0) {
+    conFocus();
+    kbdInPress = lastWasKey;
+  }
+  if (!open) {
+    conClosing = false;
+    // Closed (Enter on a closing command, Esc): the keyboard goes.
+    if (document.activeElement === conIn) conIn.blur();
+  }
+  conWasOpen = open;
+}
+function conPressUp() {
+  if (conClosing || !document.body.classList.contains('touch') || !conOpen()) return;
+  if (document.activeElement === conIn && kbdInPress) return;
+  conIn.blur();
+  conFocus();
+  kbdInPress = true;
+}
+
+// ---- the player's own pictures and music ----------------------------------------
+// hal::pickPictures and hal::pickMusic land here. What he picks stays in this
+// page's memory, never in any browser storage: a reload forgets it.
+//
+// A file chooser opens only inside the page's user activation. Chromium grants
+// one on a key down (not Esc), a mouse down and a finger's up, and keeps it
+// 5 s; the game reads a key or tap in the frame after it, well inside that. A
+// finger's down grants none, so a pick asked for while the finger is still on
+// the glass, or after the activation ran out, waits for his next press and
+// opens in that press's own handler. One not opened within 5 s is dropped.
+const picIn = document.getElementById('pic-in'), musIn = document.getElementById('mus-in');
+const music = {
+  el: new Audio(), urls: [], order: [], at: 0, fails: 0, blocked: false,
+  start(list) {
+    this.stop();
+    this.urls = list.map((f) => URL.createObjectURL(f));
+    this.order = this.shuffled(-1);
+    this.play();
+  },
+  // A fresh order each time round the list; the track just heard never
+  // comes straight back.
+  shuffled(last) {
+    const o = this.urls.map((u, i) => i);
+    for (let i = o.length - 1; i > 0; --i) { const j = Math.floor(Math.random() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; }
+    if (o.length > 1 && o[0] === last) [o[0], o[1]] = [o[1], o[0]];
+    return o;
+  },
+  play() {
+    this.el.src = this.urls[this.order[this.at]];
+    // Refused without a press behind it (autoplay): tried again on his next.
+    this.el.play().then(() => { this.blocked = false; },
+                        (e) => { if (e.name === 'NotAllowedError') this.blocked = true; });
+  },
+  next() {
+    if (!this.urls.length) return;
+    if (++this.at >= this.order.length) { this.order = this.shuffled(this.order[this.at - 1]); this.at = 0; }
+    this.play();
+  },
+  stop() {
+    this.el.pause();
+    this.el.removeAttribute('src');
+    this.el.load();
+    for (const u of this.urls) URL.revokeObjectURL(u);
+    this.urls = []; this.order = []; this.at = 0; this.fails = 0; this.blocked = false;
+  },
+};
+// The level the game's own sound goes out at (audio.master), so its effects
+// stay heard over his music.
+music.el.volume = 0.55;
+music.el.addEventListener('ended', () => music.next());
+music.el.addEventListener('playing', () => { music.fails = 0; });
+// A file the browser cannot play is passed over; a list with none it can stops.
+music.el.addEventListener('error', () => {
+  if (!music.urls.length) return;
+  if (++music.fails >= music.urls.length) music.stop(); else music.next();
+});
+
+const files = {
+  waiting: null, waitUntil: 0, waits: 0,
+  pick(what) {
+    const input = what ? musIn : picIn;
+    const ua = navigator.userActivation;
+    if (ua ? ua.isActive : fingers.size === 0) { this.open(input); return; }
+    this.waiting = input;
+    this.waitUntil = performance.now() + 5000;
+    ++this.waits;
+  },
+  open(input) { this.waiting = null; input.value = ''; input.click(); },
+  // From every press's handler: a waiting picker, and music the browser
+  // would not start on its own.
+  pressed() {
+    if (music.blocked) { music.blocked = false; music.el.play().catch(() => { music.blocked = true; }); }
+    if (!this.waiting) return;
+    if (performance.now() > this.waitUntil) { this.waiting = null; return; }
+    const ua = navigator.userActivation;
+    if (!ua || ua.isActive) this.open(this.waiting);
+  },
+  // hal.h: 0 tracks held, 1 his music on (between tracks too, so the day
+  // music does not cut in), 2 stop and forget the list.
+  music(what) {
+    if (what === 2) { music.stop(); return 0; }
+    return what === 1 ? (music.urls.length > 0 ? 1 : 0) : music.urls.length;
+  },
+};
+picIn.addEventListener('change', async () => {
+  const list = [...picIn.files];
+  picIn.value = '';
+  if (!list.length || !ready) return;
+  const side = Module._dw_picture_side(), slots = Module._dw_picture_slots();
+  const pics = [];
+  for (const f of list) {
+    if (pics.length >= slots) break;
+    try { pics.push(await squarePicture(f, side)); } catch (e) {}   // not a picture this browser reads
+  }
+  Module.dwPics = pics;
+  Module._dw_pictures_picked(pics.length);
+  Module.dwPics = null;
+});
+musIn.addEventListener('change', () => {
+  const list = [...musIn.files];
+  musIn.value = '';
+  if (list.length) music.start(list);
+});
+// The middle square of the picture, scaled to side x side by the browser's
+// best filter, as RGB rows top first: render::setPicture's format. Clear
+// parts read black.
+async function squarePicture(file, side) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const cut = Math.min(bmp.width, bmp.height);
+  const sx = (bmp.width - cut) >> 1, sy = (bmp.height - cut) >> 1;
+  const c = document.createElement('canvas');
+  c.width = c.height = side;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, side, side);
+  let small = null;
+  try { small = await createImageBitmap(bmp, sx, sy, cut, cut, { resizeWidth: side, resizeHeight: side, resizeQuality: 'high' }); } catch (e) {}
+  if (small) { g.drawImage(small, 0, 0); small.close(); }
+  else { g.imageSmoothingQuality = 'high'; g.drawImage(bmp, sx, sy, cut, cut, 0, 0, side, side); }
+  bmp.close();
+  const d = g.getImageData(0, 0, side, side).data;
+  const rgb = new Uint8Array(side * side * 3);
+  for (let i = 0, j = 0; i < d.length; i += 4, j += 3) { rgb[j] = d[i]; rgb[j + 1] = d[i + 1]; rgb[j + 2] = d[i + 2]; }
+  return rgb;
+}
+
+window.addEventListener('keydown', (e) => {
+  audio.unlock();
+  lastWasKey = true;
+  files.pressed();
+  // Keys typed into the console field keep their default insertion, so they
+  // reach its input event; cancelling them here lost w a q e s t, digits...
+  if (e.target === conIn) return;
+  const k = CODES[e.code];
+  if (k === undefined) return;
+  e.preventDefault();
+  if (!e.repeat) key(k, true);
+});
+window.addEventListener('keyup', (e) => {
+  const k = CODES[e.code];
+  if (k === undefined) return;
+  e.preventDefault();
+  key(k, false);
+});
+window.addEventListener('blur', () => { if (ready) Module._dw_release_all(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && ready) Module._dw_release_all(); });
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// Touch buttons: fingers tracked in one place. A finger presses the button it
+// lands on; sliding onto another button moves the press there, and sliding off
+// every button lets go. Only the button a finger first lands on types (PAUSE,
+// OK).
+const padBtns = new Map();     // button -> { fingers, update }
+const fingerAt = new Map();    // pointerId -> the button under it, or null
+for (const el of document.querySelectorAll('#pad .btn')) {
+  const k = +el.dataset.key;
+  const fingers = new Set();
+  const update = () => { const on = fingers.size > 0; el.classList.toggle('on', on); key(k, on); };
+  padBtns.set(el, { k, fingers, update });
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); audio.unlock();
+    if (k === K.ESC && conOpen()) conClosing = true;
+    if (PAD_TYPED[k]) type(PAD_TYPED[k]);
+    // Touch pointers are captured implicitly; let go so the finger's moves
+    // can be followed onto another button.
+    if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+    fingerAt.set(e.pointerId, el); fingers.add(e.pointerId); update();
+  });
+}
+function padLeave(id, el) {
+  if (!el) return;
+  const b = padBtns.get(el);
+  if (b.fingers.delete(id)) b.update();
+}
+window.addEventListener('pointermove', (e) => {
+  if (!fingerAt.has(e.pointerId)) return;
+  const old = fingerAt.get(e.pointerId);
+  const hit = document.elementFromPoint(e.clientX, e.clientY);
+  const now = hit ? hit.closest('#pad .btn') : null;
+  if (now === old) return;
+  padLeave(e.pointerId, old);
+  fingerAt.set(e.pointerId, now);
+  if (now) { const b = padBtns.get(now); b.fingers.add(e.pointerId); b.update(); }
+});
+const padUp = (e) => {
+  if (!fingerAt.has(e.pointerId)) return;
+  padLeave(e.pointerId, fingerAt.get(e.pointerId));
+  fingerAt.delete(e.pointerId);
+};
+window.addEventListener('pointerup', padUp);
+window.addEventListener('pointercancel', padUp);
+
+// A tap on the picture: the hotbar picks a slot.
+canvas.addEventListener('pointerdown', (e) => {
+  e.preventDefault(); audio.unlock();
+  if (!ready) return;
+  const r = canvas.getBoundingClientRect();
+  // In framebuffer pixels, which is what the HUD lays out in.
+  const x = Math.floor((e.clientX - r.left) * canvas.width / r.width);
+  const y = Math.floor((e.clientY - r.top) * canvas.height / r.height);
+  Module._dw_tap(x, y);
+});
+
+// Every press, before the buttons' own handlers: fingers counted for the
+// console's keyboard and the pickers, which the ups serve (see above).
+window.addEventListener('pointerdown', (e) => {
+  audio.unlock();
+  lastWasKey = false;
+  if (e.pointerType === 'mouse') files.pressed();
+  else fingers.add(e.pointerId);
+}, { capture: true });
+const fingerUp = (e) => {
+  if (e.pointerType === 'mouse') return;
+  fingers.delete(e.pointerId);
+  if (e.type === 'pointerup') { conPressUp(); files.pressed(); }
+};
+window.addEventListener('pointerup', fingerUp, { capture: true });
+window.addEventListener('pointercancel', fingerUp, { capture: true });
+// iOS counts a touchend as a press where it may not count a pointerup.
+window.addEventListener('touchend', () => { conPressUp(); files.pressed(); }, { capture: true });
+window.addEventListener('touchstart', () => {
+  if (!document.body.classList.contains('touch')) { document.body.classList.add('touch'); layout(); }
+}, { passive: true, capture: true });
+if (navigator.maxTouchPoints > 0 && window.matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
+
+// ---- the module ---------------------------------------------------------------
+var Module = {
+  dwAudio: audio,
+  dwFiles: files,
+  dwBlit(bytes, w, h) {
+    if (canvas.width !== w) { canvas.width = w; canvas.height = h; }
+    const img = new ImageData(new Uint8ClampedArray(bytes.buffer, bytes.byteOffset, bytes.length), w, h);
+    ctx2d.putImageData(img, 0, 0);
+    conWatch();
+  },
+  dwFatal(text) { msg.textContent = 'ERROR ' + text; msg.classList.add('err'); },
+  onRuntimeInitialized() { ready = true; msg.textContent = ''; layout(); },
+  print(t) { console.log(t); },
+  printErr(t) { console.warn(t); },
+};
+layout();
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

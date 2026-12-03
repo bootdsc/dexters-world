@@ -1,0 +1,82 @@
+// =============================================================================
+//  app_internal.h — the app's state, for app.cpp and the dev tools
+//
+//  Nothing else includes this. The dev tools drive the screens over USB the
+//  same way the keyboard does, so they need the same handles.
+// =============================================================================
+#pragma once
+
+#include <stdint.h>
+
+#include "game.h"
+#include "ui.h"
+
+namespace app {
+
+// New screens go at the end: the web test reads these numbers.
+enum Screen : uint8_t { SCR_TITLE, SCR_PLAY, SCR_PAUSE, SCR_CRAFT, SCR_RECIPES,
+                        SCR_CONTROLS, SCR_DEAD, SCR_SHOP, SCR_GONE,
+                        SCR_BOOT, SCR_LOADING, SCR_CREDITS, SCR_COUNT };
+
+// How long the empty grid is shown before the sign goes up, in frames.
+constexpr int GONE_FRAMES = 90;
+
+constexpr uint32_t TICK_US        = 1000000u / game::TICK_HZ;
+constexpr int      MAX_CATCHUP    = 4;   // never simulate more than this per frame
+constexpr int      LOCKOUT_FRAMES = 8;   // swallow the key that dismissed a card
+
+struct Ctx {
+  Screen      scr = SCR_BOOT;
+  game::State game;
+  uint32_t    tickAccum = 0;
+  uint32_t    lastUs = 0;
+  int         lockout = 0;
+  // ENTER (lookCentre) still held from the press that changed screens: play
+  // ignores it until it is let go, so Resume held past the lockout cannot
+  // recentre the pitch.
+  bool        enterStale = false;
+
+  // The book's cursor, the title's, and where the controls card goes back to:
+  // it is reachable from two places, and "back" has to mean the one it was
+  // opened from.
+  int         book = 0;
+  int         titleSel = 0;
+  Screen      ctrlFrom = SCR_TITLE;
+
+  // The shop's cursor, and the frames since the world ender went off.
+  int         shopSel = 0;
+  int         goneFrames = 0;
+
+  // The old frame counter's switch. Nothing draws it now (the HUD engineer's
+  // diagnostics overlay replaces it); the dev tools still flip it.
+  bool        showFps = false;
+
+  // The boot splash's start, in ms.
+  uint32_t    bootMs = 0;
+
+  // The loading screen: the run it starts, its phase (0 showing 0%, 1 about to
+  // generate, 2 holding 100%), frames shown, progress, stage (-1: none; the
+  // world::genStage names it from the percent) and tip. loadKeepTunes: the
+  // console's newworld keeps the console tunables; every other new run resets them.
+  uint32_t    loadSeed = 0;
+  uint8_t     loadPhase = 0;
+  uint8_t     loadFrames = 0;
+  int         loadPct = 0;
+  int         loadStage = -1;
+  bool        loadKeepTunes = false;
+  int         loadTip = 0;
+  uint32_t    loadDoneMs = 0;
+};
+
+extern Ctx g;
+
+// A new run on a fresh seed, through the loading screen.
+void startRun();
+// A new run on this seed, through the loading screen.
+void startRunSeed(uint32_t seed);
+void resume();
+void openPauseMenu();
+// Every screen change goes through here: it swallows input for LOCKOUT_FRAMES.
+void go(Screen s);
+
+}  // namespace app

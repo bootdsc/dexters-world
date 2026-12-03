@@ -1,0 +1,44 @@
+The touch pad's CMD button, taken out of web/shell.html on 2026-12-02 (version 3).
+The owner chose a Mod menu row on the pause card instead. What it did for
+typing stays: the page raises the on-screen keyboard whenever the console
+opens on a touch screen, by any route, and lowers it when the console closes.
+The T key (K.CON, key id 22) still opens the console from a keyboard.
+
+---- markup, in #pad -------------------------------------------------------------
+
+<!-- The mod console's text field: never seen, focused by the CMD button so the
+     iPad raises its keyboard. One sentinel space keeps Backspace firing. -->
+
+  <div class="btn small" data-key="22" id="b-con">CMD<small>T</small></div>
+
+---- placePad ----------------------------------------------------------------------
+
+  // CMD beside PAUSE under the picture; in landscape below it, off the chat line.
+  put('b-con',   portrait ? m + small.w + g : m, portrait ? ty : ty + small.h + g);
+
+---- script ------------------------------------------------------------------------
+
+// Touch: CMD opens the console and raises the keyboard, or closes it; PAUSE
+// and OK also type Esc and Enter, which the game drops while it is closed.
+const PAD_TYPED = { 11: TYPED.Escape, 9: TYPED.Enter };
+
+// Touch buttons: fingers tracked in one place. A finger presses the button it
+// lands on; sliding onto another button moves the press there, and sliding off
+// every button lets go. Only the button a finger first lands on types (PAUSE,
+// OK) or opens the console (CMD); CMD is never pressed by a slide.
+
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); audio.unlock();
+    if (k === K.CON && conOpen()) { type(TYPED.Escape); conIn.blur(); return; }
+    if (PAD_TYPED[k]) type(PAD_TYPED[k]);
+    // Touch pointers are captured implicitly; let go so the finger's moves
+    // can be followed onto another button.
+    if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+    fingerAt.set(e.pointerId, el); fingers.add(e.pointerId); update();
+    if (k === K.CON) conFocus();
+  });
+  // iOS raises the keyboard only inside a user gesture; the up is one too.
+  if (k === K.CON) el.addEventListener('pointerup', () => { if (conOpen()) conFocus(); });
+
+  // in the window's pointermove:
+  if (now && padBtns.get(now).k === K.CON) now = null;

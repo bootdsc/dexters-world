@@ -1,0 +1,15 @@
+.pio/
+build/
+.vscode/
+.DS_Store
+__pycache__/
+*.pyc
+
+# generated sound previews — the committed header is the build input
+tools/sfx-preview/
+
+# drafts of public text, see the writing rules; also test shots and profiles
+dev/
+
+# the browser build's output; web/build.py remakes it
+web/dist/

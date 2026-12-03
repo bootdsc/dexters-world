@@ -1,0 +1,374 @@
+# Dexter's World notes
+
+Working notes for whoever picks this up next. Started 2026-11-14 as a copy of
+D:\GLM\card-craft-tft (Card Craft 1.0.0 by REZOR, MIT, on the 3.5" panel),
+which stays frozen as the known-good build.
+
+## State
+
+| Item | State |
+|---|---|
+| Host tests, console/game/life/raycast/soak/world | 306 of 306 pass (env native, at the board's scale) |
+| Host render tests | 36 scenes match golden.h (re-recorded 2026-12-02 for version 2, every scene checked by eye first), composed from both fields; model, governor policy, even-column UI, credit width, HUD geometry, field output at every tail layout, wire and 12-bit tests pass (env native-render) |
+| Firmware | dexter and dexter-dev build, no warnings from src |
+| Browser | version 2 built 2026-12-02 20:54; the headless test passes (web/test_web.mjs). play-pc.cmd opens web/dist/index.html in an app window (vsr-play Chromium, profile in dev/play-profile); opened 2026-12-02 19:5x, so the open window shows version 2 after a reload |
+| On the board | Version 2, 2026-12-02 21:0x: dexter-dev flashed on COM31, hash verified. In play (11 telemetry lines over 90 s): 21 to 25 fps, mean 22.1 (period 39.7 to 45.5 ms, draw 23.9 to 29.7 ms); the governor held distance 17 and rose to 18.5, still climbing when the read ended. Version 1, 2026-12-02 19:4x: dexter-dev flashed on COM31, hash verified, boots and plays. Title 31 fps (draw 3.7 ms, present 28.1 ms). Village by day, no mobs: the governor took the distance from 17 to its floor of 10 within seconds and holds 23 to 25 fps there (period 37.7 to 41.6 ms, draw 21.9 to 25.8 ms, present 15.8 ms) |
+
+First board numbers (2026-12-02): at the floor distance the world pass
+alone is 22 to 26 ms, so 24 fps holds only at distance 10. Both serial reads
+that day began on the title screen; whether opening COM31 restarts the board
+is not known.
+
+Version 3 in progress (2026-12-02 21:2x, WORKLIST G items 8 to 14): four jobs
+in per-job copies of this folder under D:\GLM\.dw3 (R renderer, U pause and
+Settings, W browser pictures and music, T board touch; base is the starting
+point for three-way merges). Shared hooks written first in this folder:
+hal.h touchReady and the player's own files (pickers, ownMusicOn), stubs on
+the board, browser and host tests, src/touchpad.* (draws nothing yet), and
+the day music off while hal::ownMusicOn(). Merge back file by file with git
+merge-file against .dw3/base.
+
+Walk-through glitch (owner report 2026-12-02 21:23), fixed in this folder, not
+yet on the board: airborne bodies now test head-height blocks (game.cpp
+headClear and roomFor), the flight and jump head bonk tests the whole radius,
+and a wedged body eases out (ring search up to UNWEDGE_REACH 3, else lifted to
+the column top); mobs and villagers get the same unwedge. Two new tests in
+test_game (141 of 141). A stuck key on the board came from the library's
+keyboard reader taking one event per frame from a 10-deep FIFO and losing
+releases on overflow: hal_cardputer.cpp DrainingTca8418Reader drains the
+FIFO each frame and clears on overflow; hal::update polls it by hand since
+M5Cardputer.begin(cfg, false). dexter-dev builds clean with it (21:5x); the
+flash waits for the version 3 merge. The "horror skeleton" is the Birchling:
+its eye hollows and teal glow became brown eyes with a white sparkle in
+tools/make-sprites.py (sprites.h regenerated, only those two colors moved).
+Research for version 4: docs/research-v4-mods-juice.md.
+
+Own pictures (browser, version 3): Settings "Your pictures" opens a hidden file
+input (image/*, multiple). The page center-crops each image to a square, scales
+it to 64x64 RGB (shell.html squarePicture) and passes it through
+dw_pictures_picked (main_web.cpp) into render's slots; a new pick replaces the
+set and puts the frame on the bar, and the frame comes back at each run start
+while pictures are held. DW_PICTURE_SLOTS is 64 (768 KB of the 32 MB heap).
+Frames are lit like their block, so a shaded face shows a picture darker.
+Memory only; a reload forgets them.
+Own music (browser): Settings "Your music" opens a hidden input (audio/*,
+multiple); tracks play shuffled from object URLs through one audio element and
+loop. While it plays hal::ownMusicOn() is true and the day music is off; sound
+effects still play. musicOff stops, forgets the list and revokes the URLs.
+User activation: Chromium opens a file chooser only inside a key press or a
+finger lift, within 5 s; a pick that arrives while a finger is down waits for
+the lift, and one not opened within 5 s is dropped.
+Console on touch: the CMD button is gone (markup in
+_retired/2026-12-02-cmd-button). The page polls dw_console_open each frame;
+when the console opens after a finger input it focuses the hidden con-in field
+to raise the on-screen keyboard (again on the next lift), blurs it on close,
+and PAUSE closes it. T still opens it from a keyboard.
+Test hooks (test build only): dw_test_arm(1, 2 or 3) makes the next ENTER open
+the picture picker, the music picker or the console; dw_test_music_off;
+dw_test_wall builds a stone wall three cells ahead. Unverified on iOS Safari:
+the keyboard rising after a lift, the chooser from the frame loop, music
+starting from the input's change event.
+
+Touch on the board does nothing (2026-12-02): board touch is not built, and the
+CTP lines are unwired. Item 1 of the running list, docs/WORKLIST.md section G.
+
+## Work order
+
+docs/WORKLIST.md: speed on the board, the browser version, the nephew's
+mod, polish. It also holds why the 3.5" build is slow.
+
+## The browser version
+
+    python web/build.py                       one page: web/dist/index.html
+    D:\GLM\.tools\node22\node.exe web/test_web.mjs   headless, verdict last
+
+The same game sources, compiled with Emscripten (D:\GLM\.tools\emsdk,
+installed 2026-11-27) and web/hal_web.cpp as the board. The page draws the
+framebuffer itself, so the panel streamer is not used there. Keys
+match the Cardputer's, plus the arrow keys; touch screens get buttons, and a
+tap on the hotbar picks a slot. Settings and the best night live in memory
+only: the browser keeps nothing between visits. web/stubs stands in for
+Arduino.h and Preferences.h.
+
+The browser and the board draw the same logical 480x320 canvas (next
+section); the browser stores all of it (web/build.py passes -D DW_XSHIFT=0
+-D DW_FIELDS=0). Screens, cards and the HUD lay out in those logical pixels
+(draw2d's unit is 1, hud.h HUD_UNIT is 1), with every x and width even so
+the board's stored columns split nothing. A tap is in canvas pixels and
+hit-tests hud.h BAR_* directly.
+
+The hotbar cells (hud.h BAR_*) and the sound
+wavetables (hal/wavetables.h) are shared, not copied, so the two builds
+cannot drift apart there.
+
+## The framebuffer model (2026-12-01)
+
+One logical canvas, 480x320, the panel's own pixels, on every build:
+raycast VIEW_W x VIEW_H at DW_VIEW_SCALE 2. What is stored is set by two
+switches in render.h:
+
+| Switch | Board | Browser | Effect when 1 |
+|---|---|---|---|
+| DW_XSHIFT | 1 | 0 | every other logical column stored: FB_W = 240, stored column c is logical x = 2c |
+| DW_FIELDS | 1 | 0 | interlaced: a frame draws only the rows of one parity, the field, into FB_ROWS = 160 stored rows (row r is logical 2r + field) |
+
+The board's field buffer is 240 x 160 x 2 = 76.8 KB, the RAM of the old
+framebuffer. beginFrame() flips the field each frame (main.cpp calls it
+before app::frame). The world pass casts one ray per stored column at its
+logical x and paints only the field's rows, two logical rows per stored row
+(texture steps doubled, no per-pixel parity test). Everything else draws in
+logical coordinates through colOf(x) (x >> XSHIFT) and rowPtr(y) (nullptr off
+the field); the occlusion tables are per stored column, uint16_t, logical
+rows. frame.cpp sends stored row r as panel row 2r + field, one 480 px row
+with each stored pixel doubled across, a window per row: 153,600 bytes a
+field, half the old frame, for twice the old vertical resolution once both
+fields are on the glass. The tail and DW_INLINE_OUTPUT work as before;
+12-bit dithers over the doubled pixel pair and the field's row parity. The
+old dirty-row skipping and alternate-lines switch are gone: consecutive
+fields hold different rows, so neither could be exactly right.
+
+Per frame the board draws what it drew before (240 columns, 160 rows) and
+sends half. Static RAM grew about 11.5 KB (the occlusion tables went to
+uint16_t, the inverse row table, the sky gradient and the camera table
+doubled), which comes out of the tail. A still picture on the board is whole
+after two frames; a fast turn combs at the field rate. The portal turns once
+a picture (field 0), so its two fields agree.
+
+render::setMaxDist / maxDist move the walker's far stop (clamped 2..64);
+the fog follows it (next section). render::frameStats() holds the last
+frame's period, drawing, present, tail and field on the board; the dev
+telemetry prints them (f_period_us ...).
+
+## The picture: shading, distance, governor (2026-12-01)
+
+Light and fog are one ramp in rungs of 16 steps (render/internal.h): rungs
+0..6 are brighter than the hour's ambient (torch light and the player's glow
+pull a block down the ramp, as if it were closer), and from rung 6 the fog
+closes, squared, over 8 rungs that span the fog distance less one cell. Each
+span is shaded at its own position on the ramp: 128 steps from clear to shut,
+no bands and no dither anywhere in the world pass.
+
+The shading is a per-span palette (world_pass.cpp spanShade). A span has one
+distance, so its light, fog and far detail come down to three weights, and
+each of the material's eight colours is one multiply-add per channel on
+packed Q8 channels (r and b in one word), straight to RGB565. A textured wall
+or a tall floor span shades all eight once and paints from them; a short
+floor span or a sliver shades only the one colour it shows. The old
+[material][face][rung][grain] tables (s_shade 16 KB, s_edge and s_bevel 2 KB
+each, s_shadeSel 1 KB, s_picShade 0.5 KB) are gone; what is left is the
+hour's tinted colours, 1 KB. The highlight under the crosshair is the same
+weights lifted (c * 0.7 + 76.5), the rules (lit top edge, contact shadow)
+come from colour 0 and fade with the fog, and pictures in frames take the
+same light and fog.
+
+Far detail: from 4 cells (a texel 5 logical px tall) to 20 cells (1 px) the
+texels give way linearly to the face's mean colour (textures.h kTexAvg,
+kTopAvg for grass tops), folded into the same weights, so it costs nothing
+per pixel and cannot pop.
+
+The sky gradient is exact per row and dithered to 565 by a 2x2 Bayer over
+(row parity, stored column parity): s_bg holds two colours a row. Stars are
+2 x 2 logical px (a single row was in one field only and twinkled at the
+field rate); the sun and moon climb a third of the panel.
+
+Draw distance: the walker stops at render::maxDist(), its step cap scaled to
+match (72 at 17 cells, raycast::STEPS_PER_CELL). The fog shuts one cell
+before render::fogDist(). The ceiling is raycast::MAX_DIST_CEIL, 40 cells
+since 2026-12-02 (was 28); render::setMaxDist clamps to MAX_DIST_CAP, 64.
+The occlusion buckets stretch to 40/12 cells to reach it with no RAM added.
+
+The governor (render/governor.h, board only; build with -D DW_GOVERNOR=1 to
+force it on elsewhere, =0 to force it off): the stop starts at 17. Since
+2026-12-02 it aims at the owner's 20 fps average with 15 as the floor (it
+held 24 before). Mean period over 8 frames above 50 ms (20 fps): the stop
+drops 1 cell (floor 10) and the window starts again. 3 frames in a row over
+62.5 ms (16 fps): it drops 2 at once. 16 frames in a row under 45 ms
+(22 fps): it rises half a cell (ceiling 40). The fog distance moves toward the stop by at most a quarter
+cell a frame. beginFrame runs it from frameStats().periodUs, but it learns
+only from play frames (scene::draw live marks them, Governor::frame): loading,
+menus, cards, the console and the first play frame after any of them leave
+the stop alone and the fog settles. A new world keeps the stop the last play
+frames set (the board's learned stop), not START. On the host and in the
+browser the stop is fixed at 40 and the fog is the stop.
+test_render test_governor_policy drives it with a fake clock;
+test_governor_ignores_frames_without_the_world and
+test_governor_release_is_clamped cover the gating and dist auto.
+
+Cost on the host, the scripted minute of test_measure_draw_stages (600
+frames, DW_MEASURE=1, render::drawCounts), per frame:
+
+| Stop | Cells walked | Spans | Stored px painted | Colours shaded |
+|---|---|---|---|---|
+| 17 | 2439 | 1022 | 32343 | 6926 |
+| 22 | 2901 | 1038 | 32462 | 7027 |
+| 28 | 3441 | 1058 | 32666 | 7169 |
+
+From 17 to 28 the walk grows 41%, spans 3.5%, pixels 1%. The 6926 shaded
+colours replace a compare and a select on every dithered pixel. Nothing of
+this is measured on the board yet: the governor is what holds 24 fps there.
+
+Board RAM (xtensa-esp32s3-elf-size -A, env dexter): .dram0.bss 167,136
+bytes (163.2 KB) after this change, against 187.4 KB at the 00:52 build;
+.dram0.data 16,060. The heap now starts at 0x3FCC13A0, 19.9 KB lower than
+0x3FCC6158, which is that much more frame tail.
+
+## Screens, HUD and the mod console (2026-12-01)
+
+docs/UI_SPEC.md is the layout, with a checklist at its end; the mockups are
+in dev/shots/design. ui.cpp draws the screens and cards (boot, loading,
+title, controls, credits, pause, death, craft, recipes, shop, the world
+ender's sign) from a small theme and three building blocks. hud.cpp draws
+play: hotbar, hearts while hurt, coin points, chat (newest at the bottom,
+long lines wrapped once), milestone toasts, the quest tracker, the compass
+bearing home and the diagnostics plate. app.cpp calls ui::hudReset() and
+render::clearParticles() on every new world.
+
+The mod console: T opens it over play (the game stands still while it is
+open), ` or Esc closes it. console.cpp is the line editor, log, history and
+command registry; console_cmds.cpp the 17 commands (help lists them, Tab
+completes); console_view.cpp draws it. On the board, hal_cardputer.cpp reads
+the key matrix for typed text (Shift, Fn arrows, repeat) and the game keys by
+their unshifted keycaps, so a held Shift no longer kills them. Both are
+written from the M5Cardputer library source and unverified on the hardware.
+In the browser the page's hidden input feeds dw_type.
+
+The draw distance command (dist N) sets render::setDistOverride, and the
+governor then leaves the stop where it was put; dist auto hands it back at
+once, clamped to 10..40 (Governor::release), or at 40 without the governor.
+
+## Run, flight and the two guns (2026-12-02, version 2)
+
+Shift runs at 1.6 times walking speed (game.h RUN_MUL). F toggles flight:
+Space climbs, Z sinks, no gravity, up to FLY_TOP 34; flight stays on after
+landing and lava does not burn while flying. Board keys in
+hal_cardputer.cpp, browser keys in web/hal_web.cpp, both listed by the
+controls card from hal::Caps kRun, kFly, kDown.
+
+The bar has ten slots (SLOT_N 10, keys 1 to 9 and 0). A fresh run puts the
+creation gun on 8, the eraser gun on 9 and the shop on 0. Minus and plus
+step the creation gun's block when it is in hand, else the selected slot
+(game::stepHeld). The guns reach 40 cells (GUN_REACH) at about 6 shots a
+second (GUN_TICKS): the creator lays its block against the aimed face, the
+eraser takes the aimed block; the build key with the creator in hand picks
+the aimed material. Gun building is free and earns no points, quests or
+milestones. The beam (render/hand.cpp drawBeam) is solid for the creator
+and dashed for the eraser, so the two differ by pattern as well as colour;
+the gun kicks back on each shot.
+
+## Block items and the hand (2026-12-02, version 2)
+
+The grid stays blocks, since building needs it; the look moved to the faces
+and the items. Block textures carry relief lit from the top left
+(tools/make-textures.py), and raycast.cpp runs u left to right on every face
+so that light reads the same on all four sides. Each block has a 16x16 item
+drawn like the goods (tools/make-sprites.py, sprites::blockItem*): drops,
+the bar, the cards and the hand all use it.
+
+render/hand.cpp places a held item by its grip texel (sprites::blockItemGrip,
+mostly bottom center; torch 7,10, leaves 2,15, bedrock 9,15) at BLOCK_X,
+BLOCK_Y, and the guns at GUN_X, GUN_Y. The hand's rows below FIST_ROWS (26)
+are drawn again over the item, so the fingers close round it. The old cube
+drawn in the hand is in _retired/2026-12-02-held-cube/. Render scenes
+held-pick to held-xlpick show every kind; the sword's peak-strike frame
+still drops the hand behind the bar for one frame.
+
+Left for later: wood has no top texture, the recipe book's swatches
+(ui.cpp, stretchTex) still show flat textures, and a drop can show through a
+wall whose top edge is no higher than the drop's floor (sprites.cpp
+groundCut).
+
+## Flash and look
+
+    tools\pio.cmd run -e dexter-dev -t upload --upload-port COM31
+
+COM31 was the Cardputer on 2026-11-14 (the only Espressif port then). COM28
+is the Spectra 6 bench: never flash it. If the auto reset does not take, put
+the Cardputer in download mode first.
+
+In the dev build, pause then Diagnostics turns on the plate: fps, draw and
+wire time, field, tail (how many stored rows of a field the frame tail got),
+free heap and draw distance.
+
+Over USB (115200, any terminal): a [mem] and [board] line at boot, then a
+telemetry line every 30 frames with fps, present_us, wait_us, tx_rows, tail
+and the frame stats. 'b' starts the fixed-seed benchmark. The screenshot
+responder sends the stored field (240x160, f0 or f1). The other keys are in
+src/devtools.cpp. Opening the port on Windows with DTR and RTS low read
+nothing on 2026-11-14; untested with them high.
+
+## Layout
+
+| Path | What |
+|---|---|
+| src/main.cpp | setup and the frame loop, nothing else |
+| src/app.cpp, app_internal.h | screen flow, timestep, sound events, settings |
+| src/ui.cpp, hud.cpp | the screens and cards; the in-play HUD |
+| src/console.cpp, console_cmds.cpp, console_view.cpp | the mod console: editor, commands, overlay |
+| src/devtools.cpp | dev build only: telemetry, benchmark, serial commands |
+| src/scene.cpp | the world drawn for a frame (shared with the host tests) |
+| src/content/ | the numbers: blocks, player and mob tuning, tools, recipes. Start customising here |
+| src/game.cpp, world.cpp, raycast.cpp | simulation and walker, as upstream |
+| src/render/ | the renderer, split by stage; internal.h is what the parts share |
+| src/render/frame.cpp | framebuffer and the panel streamer |
+| src/hal/ | Cardputer ADV keyboard and speaker, ST7796 panel |
+| web/ | the browser board, page, build script and headless test |
+| test/test_render | golden-image harness; test/stubs fakes the ESP-IDF headers |
+
+src/unity.cpp compiles the frame's path as one translation unit on the board.
+The host compiles the same files separately, so a part leaning on another's
+file-local state fails to link there.
+
+## The frame and the wire
+
+A whole picture on the panel is 307,200 bytes: 61.4 ms at 40 MHz. Card Craft
+sent it with the CPU waiting. Now a frame is one field (above), 30.7 ms of
+wire, and most of it overlaps the drawing of the next field.
+
+render/frame.cpp keeps a copy of some stored rows of the field (the frame
+tail, sized from free heap at boot, 16 KB left to the libraries). Rows not in
+the tail go out first while the drawing task waits; then the drawing task
+gets the buffer back and the tail goes out of the copy during the next frame.
+A full tail (160 rows, 76.8 KB) would overlap the whole transfer.
+
+The streamer is a task on core 0 at priority 3, above the column worker. It
+sleeps on an esp_timer for each strip rather than spinning, so the worker
+keeps the core between strips. A strip is one panel row (960 bytes).
+
+12-bit color: off by default; build with -D DW_COLOR12=1 or toggle with 'o'
+in the dev build (the telemetry line shows c12=). COLMOD 0x33, two pixels in
+three bytes, dithered 2x2 (Bayer 0 2 / 3 1) over the doubled pixel pair and
+the field's row parity, so the mean keeps the 565 value to within an eighth
+of a 4-bit level: 23.0 ms a field. The streamer sets the depth, since it
+owns the bus. Unverified that this ST7796 takes 12 bits over SPI: if the
+glass shows garbage with 'o', that is the answer.
+
+Timing was never measured on the board: each field row costs a window
+command there, which the host does not see.
+
+Drawing, by stage (work list A4, test_measure_draw_stages; run with
+DW_MEASURE=1 and PLATFORMIO_BUILD_FLAGS=-O3 -DDEV_SERIAL). On this PC a play
+frame draws in about 0.17 ms, of which the world pass is about 90%; the
+mobs, sky, particles, hand and HUD share the rest. Inside the world pass,
+walking the grid is 69% and painting the columns 31%. In the browser
+(test build, headless) app::frame is about 0.6 ms. Only the shares carry
+over to the board, and roughly: the board splits the world pass over two
+cores from internal RAM. No cut was made: the board's own telemetry (A1)
+decides which, and the grid walk was already tuned in Card Craft.
+
+The host goldens hold for the default host build only. At -O1 and above,
+a few dozen floor texels per scene land one texel over (float rounding in
+the floor spans, seen in a diff image), so the golden test fails there by
+design; UBSan and a pattern-filled locals build are clean.
+
+Free heap at boot was never read on this board. Card Craft's own comments put
+about 38 KB free after its two 64.8 KB framebuffers on the stock build.
+
+## Open
+
+- The SPI clock stays at 40 MHz: that is the ESP32-S3 ceiling here (the
+  owner, 2026-11-15). The wire is 61.4 ms a frame, and only sending less shortens it.
+- 12-bit color is in behind a switch (above); whether the ST7796S takes it
+  on SPI is still unverified.
+- Tearing: no TE line on the header.
+- If the streamer misbehaves on the board, build with -D DW_INLINE_OUTPUT:
+  no task, present() sends everything itself (the host path).
