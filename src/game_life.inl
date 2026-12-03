@@ -73,6 +73,7 @@ enum ChatId : uint8_t {
   CL_Q_DEFEAT2, CL_Q_DEFEAT6, CL_Q_DIRT8, CL_Q_STONE10, CL_Q_PLACE30,
   CL_THANKS, CL_NOT_YET,
   CL_BED_DAY, CL_BED_MOBS, CL_BED_OK, CL_FULL,
+  CL_EDITS_FULL,
   CL_COUNT
 };
 
@@ -118,6 +119,7 @@ static const char* const kChat[CL_COUNT] = {
   "Monsters are near!",
   "You slept till dawn.",
   "Health is full.",
+  "Far edits forgotten.",      // a big world's edit store ran out of room
 };
 
 static const char* const kVillagerNames[VILLAGERS] = { "Bram", "Ola", "Pip", "Wren" };
@@ -292,6 +294,8 @@ static uint32_t useBed(State& s) {
   s.hasBed = true;
   s.bedX = s.cam.px;
   s.bedY = s.cam.py;
+  s.bedWX = world::worldPX(s.cam.px);
+  s.bedWY = world::worldPY(s.cam.py);
   const uint32_t ev = dawnBreaks(s);
   sayLine(s, WHO_GAME, CL_BED_OK);
   return ev;
@@ -317,6 +321,14 @@ static uint32_t useGood(State& s, uint8_t kind) {
 // ---- home -----------------------------------------------------------------------------
 
 static void homePoint(const State& s, float& hx, float& hy) {
+  if (world::windowed()) {
+    // The world's middle, as the shortest way round from where he stands: the
+    // window does not hold it once he is more than 48 cells out.
+    const float mid = (float)(world::worldCells() / 2) + 0.5f;
+    hx = s.cam.px + world::worldDelta(world::worldPX(s.cam.px), mid);
+    hy = s.cam.py + world::worldDelta(world::worldPY(s.cam.py), mid);
+    return;
+  }
   if (s.vilX >= 0) { hx = (float)s.vilX + 0.5f; hy = (float)s.vilY + 0.5f; }
   else { hx = (float)(world::W / 2) + 0.5f; hy = (float)(world::H / 2) + 0.5f; }
 }
@@ -684,6 +696,13 @@ bool respawn(State& s) {
   s.phase = PH_DAY;
   s.phaseTick = 0;
   s.sealedTicks = 0;
+  if (world::windowed()) {
+    if (!teleportWorld(s, s.bedWX, s.bedWY)) {
+      const float mid = (float)(world::worldCells() / 2) + 0.5f;
+      teleportWorld(s, mid, mid);
+    }
+    return true;
+  }
   if (!teleport(s, s.bedX, s.bedY)) {
     float hx, hy;
     homePoint(s, hx, hy);

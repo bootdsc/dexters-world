@@ -85,6 +85,26 @@ static inline void setLight(int i, uint8_t v) {
   g_cell[i] = (uint8_t)((g_cell[i] & SMAT_MASK) | (uint8_t)(v << LIGHT_SHIFT));
 }
 
+// ---- the window onto a big world --------------------------------------------
+//
+// The rest is src/world_window.inl. These few are here because code above the
+// include reads them. Each delta is world minus local, and every one is zero on
+// Small, so a zero-initialised table is already the identity and a Small world
+// reads exactly as it did before the window existed.
+static bool    s_windowed = false;
+static int16_t s_colDX[W];      // world column = local column + s_colDX[local]
+static int16_t s_rowDY[H];      // world row    = local row    + s_rowDY[local]
+static int     s_parkN = 0;     // frames parked outside the window
+
+// A column as it read before an edit, so the edit store learns what changed.
+struct ColSnap { uint32_t solid; uint8_t mat[MAX_H]; };
+static void snapCol(int i, ColSnap& sn);
+static void noteCol(int i, const ColSnap& sn);
+static void windowReset();
+static bool generateBig(uint32_t seed);
+static uint8_t bigBiome(int wx, int wy);
+static void windowDestroyed();
+
 // ---- material markers -------------------------------------------------------
 //
 // Everything the depth profile cannot derive -- a trunk, a canopy, a brick
@@ -473,6 +493,15 @@ void generate(uint32_t seed, GenProgress cb, void* ctx) {
   marksInit();
   s_mineX = s_mineY = s_mineZ = -1;
   s_effort = 0;
+  // Small unless a bigger size was chosen; a big world is a window and is
+  // built by world_window.inl, not by the loop below.
+  windowReset();
+  if (generateBig(seed)) {
+    progress(100);
+    s_progress = nullptr;
+    s_progressCtx = nullptr;
+    return;
+  }
 
   for (int y = 0; y < H; ++y) {
     if ((y & 15) == 15) progress(2 + 38 * (y + 1) / H);   // terrain: 2..40
@@ -1529,7 +1558,10 @@ static uint8_t matAtIdx(int i, int z) {
   const int depth = (int)g_surf[i] - 1 - z;
   if (depth <= 0) return smatOf(i);
   if (depth == 1) return B_DIRT;
-  const int x = i % W, y = i / W;
+  // World coordinates, so ore in a big world belongs to the world cell and not
+  // to whichever local cell the window happens to hold it in. Zero on Small.
+  const int lx = i % W, ly = i / W;
+  const int x = lx + s_colDX[lx], y = ly + s_rowDY[ly];
   // Diamond, before the ore bands and after the two depth branches above. Both
   // positions are load-bearing. After, because a column whose ground sits low
   // -- a desert floor, the bottom of a quarry -- has its surface and its dirt
@@ -1649,7 +1681,11 @@ static void setSlab(int x, int y, int base, int top, uint8_t mat) {
 }
 
 void devSlab(int x, int y, int base, int top, uint8_t mat) {
+  ColSnap sn;
+  const int i = idx(x, y);
+  if (s_windowed) snapCol(i, sn);
   setSlab(x, y, base, top, mat);
+  if (s_windowed) noteCol(i, sn);
 }
 
 uint8_t topMat(int x, int y) {
@@ -1671,7 +1707,16 @@ static float biomeNoise(int x, int y) {
   return valueNoise(wrapX(x), wrapY(y), BIOME_PERIOD, g_seed ^ 0xB10E5u);
 }
 
+static uint8_t biomeOfNoise(float n) {
+  if (n < 0.38f) return BIOME_DESERT;
+  if (n > 0.66f) return BIOME_TUNDRA;
+  return (n > 0.52f) ? BIOME_FOREST : BIOME_PLAINS;
+}
+
+// Local coordinates in, as everywhere else; a big world answers for the world
+// cell the window holds there.
 uint8_t biomeAt(int x, int y) {
+  if (s_windowed) return bigBiome(worldX(wrapX(x)), worldY(wrapY(y)));
   const float n = biomeNoise(x, y);
   if (n < 0.38f) return BIOME_DESERT;
   if (n > 0.66f) return BIOME_TUNDRA;
@@ -1867,8 +1912,11 @@ MineResult mine(int x, int y, int z, int effort,
   // the upper piece's soil anchor across -- was bookkeeping the two-part
   // representation forced on it. Geometry is one bit and material is untouched,
   // so a mined block is exactly this:
+  ColSnap sn;
+  if (s_windowed) snapCol(i, sn);
   solidClear(i, z, z + 1);
   markNormalise(i);
+  if (s_windowed) noteCol(i, sn);
 
   s_mineX = s_mineY = s_mineZ = -1;
   s_effort = 0;
@@ -1937,8 +1985,11 @@ PlaceResult place(int x, int y, int z, uint8_t mat) {
   // no solid block. Written the other way round the marker describes air for
   // the instant it exists, is collected on the spot, and the block comes out as
   // whatever the soil profile says instead of what was placed.
+  ColSnap sn;
+  if (s_windowed) snapCol(i, sn);
   solidFill(i, z, z + 1);
   if (!markSetRange(i, z, z + 1, mat)) { solidClear(i, z, z + 1); return PLACE_NO_ROOM; }
+  if (s_windowed) noteCol(i, sn);
 
   if (emission(mat)) rebuildLight();
   return PLACE_OK;
@@ -1975,8 +2026,11 @@ int explode(int cx, int cy, int radius) {
       // Count what really came out: the bedrock layer never does, so a
       // column dug to the bottom gives one less than it was asked for.
       const int had = __builtin_popcount(g_solid[i]);
+      ColSnap sn;
+      if (s_windowed) snapCol(i, sn);
       solidClear(i, ghAt(i) - take, ghAt(i));
       markNormalise(i);
+      if (s_windowed) noteCol(i, sn);
       n += had - __builtin_popcount(g_solid[i]);
     }
   }
@@ -2003,7 +2057,10 @@ int quenchLava(int cx, int cy, int radius) {
       // mask, so this is a material change and nothing else.
       int lo = h - 1;
       while (lo > 1 && matAtIdx(i, lo - 1) == B_LAVA) --lo;
+      ColSnap sn;
+      if (s_windowed) snapCol(i, sn);
       if (!markSetRange(i, lo, h, B_STONE)) continue;
+      if (s_windowed) noteCol(i, sn);
       ++n;
     }
   }
@@ -2040,7 +2097,8 @@ bool addFrame(int x, int y, int z, int side, uint16_t seq) {
   x = wrapX(x); y = wrapY(y);
   int i = frameAt(x, y, z, side);
   if (i < 0) {
-    if (s_frameN >= FRAMES_MAX) return false;
+    // Frames parked outside a big world's window still hold their places.
+    if (s_frameN + s_parkN >= FRAMES_MAX) return false;
     i = s_frameN++;
   }
   s_frames[i] = Frame{(int16_t)x, (int16_t)y, (uint8_t)z, (uint8_t)side, seq};
@@ -2071,9 +2129,14 @@ int destroyAll() {
     for (int x = 0; x < W; ++x) setTerrain(x, y, 1, B_BEDROCK);
   s_mineX = s_mineY = s_mineZ = -1;
   s_effort = 0;
+  // A big world is gone everywhere, not just in the window: every strip
+  // regenerated from here on is the bedrock course too.
+  if (s_windowed) windowDestroyed();
   rebuildLight();
   return n;
 }
+
+#include "world_window.inl"
 
 // ---- live play on the PC ------------------------------------------------------
 //
@@ -2099,12 +2162,28 @@ int liveParts(LivePart* out) {
   out[k++] = { &s_vilY, sizeof s_vilY };
   out[k++] = { s_frames, sizeof s_frames };
   out[k++] = { &s_frameN, sizeof s_frameN };
+  // A big world's window, its parked frames and its edits.
+  out[k++] = { &s_windowed, sizeof s_windowed };
+  out[k++] = { s_colDX, sizeof s_colDX };
+  out[k++] = { s_rowDY, sizeof s_rowDY };
+  out[k++] = { &s_size, sizeof s_size };
+  out[k++] = { &s_lx0, sizeof s_lx0 };
+  out[k++] = { &s_ly0, sizeof s_ly0 };
+  out[k++] = { &s_wx0, sizeof s_wx0 };
+  out[k++] = { &s_wy0, sizeof s_wy0 };
+  out[k++] = { &s_destroyed, sizeof s_destroyed };
+  out[k++] = { s_park, sizeof s_park };
+  out[k++] = { &s_parkN, sizeof s_parkN };
+  out[k++] = { s_editKey, sizeof s_editKey };
+  out[k++] = { s_editVal, sizeof s_editVal };
+  out[k++] = { &s_editN, sizeof s_editN };
+  out[k++] = { &s_editDrop, sizeof s_editDrop };
   return k;
 }
 }  // namespace
 
 size_t liveBytes() {
-  LivePart p[16];
+  LivePart p[40];
   const int k = liveParts(p);
   size_t n = 2 * sizeof(uint32_t);
   for (int i = 0; i < k; ++i) n += p[i].n;
@@ -2112,7 +2191,7 @@ size_t liveBytes() {
 }
 
 void liveSave(uint8_t* out) {
-  LivePart p[16];
+  LivePart p[40];
   const int k = liveParts(p);
   const uint32_t head[2] = { LIVE_MAGIC, (uint32_t)liveBytes() };
   memcpy(out, head, sizeof head);
@@ -2126,10 +2205,11 @@ bool liveLoad(const uint8_t* in, size_t n) {
   memcpy(head, in, sizeof head);
   if (head[0] != LIVE_MAGIC || head[1] != (uint32_t)n) return false;
   in += sizeof head;
-  LivePart p[16];
+  LivePart p[40];
   const int k = liveParts(p);
   for (int i = 0; i < k; ++i) { memcpy(p[i].p, in, p[i].n); in += p[i].n; }
   if (s_frameN < 0 || s_frameN > FRAMES_MAX) s_frameN = 0;
+  windowAfterLoad();
   rebuildFrameBloom();
   s_mineX = s_mineY = s_mineZ = -1;
   s_effort = 0;

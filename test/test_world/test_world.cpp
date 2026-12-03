@@ -1161,6 +1161,8 @@ static void test_a_refused_placement_changes_nothing(void) {
   TEST_ASSERT_EQUAL_INT(0, marksFree());
 }
 
+void runWorldSizeTests();   // test_world_sizes.cpp
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_generate_is_deterministic);
@@ -1215,5 +1217,6 @@ int main(int, char**) {
   RUN_TEST(test_a_torch_off_the_ground_top_gives_light);
   RUN_TEST(test_a_torch_keeps_its_light_when_its_support_goes);
   RUN_TEST(test_a_refused_placement_changes_nothing);
+  runWorldSizeTests();
   return UNITY_END();
 }

@@ -453,6 +453,58 @@ inline uint64_t frameBit(int x, int y) {
 }
 inline bool framesNear(int x, int y) { return (g_frameBloom & frameBit(x, y)) != 0; }
 
+// ---- world sizes (src/world_window.inl) -----------------------------------------
+//
+// Small is the 96x96 torus above, stored whole, and stays the default: every
+// test and golden render is a Small world. The larger sizes wrap both ways too,
+// but are never stored whole. The 96x96 grid is a window onto them, a cache of
+// the cells around the player, and every cell in it is a pure function of
+// (seed, world x, world y) plus the edit store. As the player walks the window
+// follows by one 8-cell strip at a time (windowFollow), regenerating only the
+// strip on the far side, so local coordinates of everything that stays in the
+// window never change: the floating origin is the strip, not a shift of the
+// player.
+//
+// What a big world does not have, against Small: no village, castles, quarries,
+// caves or arches. Houses, ruins, towers, trees, cacti, snags, boulders and
+// spires are all there, one building at most per 16x16 region.
+enum WorldSize : uint8_t { WS_SMALL, WS_MEDIUM, WS_LARGE, WS_GLOBE, WS_COUNT };
+int         sizeCells(WorldSize ws);       // 96, 256, 640, 2240
+const char* sizeName(WorldSize ws);        // "Small", "Medium", "Large", "Globe"
+// The size the next generate() builds. Small until set; it stays set.
+void        setNextSize(WorldSize ws);
+WorldSize   nextSize();
+// The size of the world generate() last built, and its side in cells.
+WorldSize   worldSize();
+int         worldCells();
+bool        windowed();                    // true for every size but Small
+// World column of a local column, world row of a local row. Identity on Small.
+int  worldX(int lx);
+int  worldY(int ly);
+// The local cell holding world cell (wx, wy), if the window holds it now.
+bool localOf(int wx, int wy, int& lx, int& ly);
+// Moves the window toward a body at local (px, py): at most one 8-cell strip
+// per call. Returns true if a strip was regenerated. Nothing on Small.
+bool windowFollow(float px, float py);
+// True where a local position is within `margin` cells of the window's far
+// seam, the place a strip has just been or is about to be regenerated.
+bool nearWindowEdge(float lx, float ly, int margin);
+// Rebuilds the whole window around world position (wx, wy) and says where that
+// position now is locally. For a teleport or a respawn across a big world.
+void recenter(float wx, float wy, float& lx, float& ly);
+// World position of a local one, as floats; identity on Small.
+float worldPX(float lx);
+float worldPY(float ly);
+// The shortest signed way from world coordinate a to b on this world's ring.
+float worldDelta(float a, float b);
+// Blocks mined or placed outside what a fresh window would generate, kept so a
+// strip regenerated later still shows them. The store holds editCap(); past
+// that edits outside the window are evicted, and editsDropped() counts every
+// edit lost that way or refused for want of room.
+int editCount();
+int editCap();
+int editsDropped();
+
 // The loading screen's stage line for a progress percent, by the marks
 // generate() reports (world.cpp progress calls): terrain 2..40, the village
 // 48, castles, ruins and caves to 70, boulders, snags and trees to 90, then

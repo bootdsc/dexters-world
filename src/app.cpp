@@ -62,6 +62,7 @@ ui::MenuItem s_items[ui::Menu::MAX_ROWS];
 uint8_t      s_rows[ui::Menu::MAX_ROWS];
 int          s_rowN = 0;
 bool         s_inSettings = false;       // the pause screen is showing Settings
+bool         s_inSize = false;           // the pause screen is showing World size
 bool         s_consoleFromPause = false; // the console was opened from the pause card
 
 // Still screens (UI_SPEC 8): a key over what the screen shows, and how many
@@ -222,6 +223,22 @@ void openSettings() {
   s_inSettings = true;
   s_menu.setIndex(0);   // arrival selects Sound
   buildSettings();
+}
+
+// The World size card after New world: Small, Medium, Large, Globe, each with
+// its cells across. The cursor starts on this world's size.
+char s_sizeValue[world::WS_COUNT][8];
+void openSizeCard() {
+  s_inSettings = false;
+  s_inSize = true;
+  for (int i = 0; i < world::WS_COUNT; ++i) {
+    snprintf(s_sizeValue[i], sizeof s_sizeValue[i], "%d", world::sizeCells((world::WorldSize)i));
+    s_items[i] = ui::MenuItem{ world::sizeName((world::WorldSize)i), nullptr, true, s_sizeValue[i] };
+    s_rows[i] = (uint8_t)i;
+  }
+  s_rowN = world::WS_COUNT;
+  s_menu.open("World size", s_items, s_rowN);
+  s_menu.setIndex((int)world::worldSize());
 }
 
 // The pause card again, its cursor on row (a ui::PauseRow).
@@ -587,6 +604,14 @@ void screenPause(bool confirm, bool cancel) {
     settingsInput(b, confirm, cancel);
     return;
   }
+  if (s_inSize) {
+    if (cancel) { backToPause(ui::PR_NEW); return; }
+    if (!confirm) return;
+    world::setNextSize((world::WorldSize)s_rows[s_menu.index()]);
+    s_inSize = false;
+    startRun();
+    return;
+  }
   if (cancel) { resume(); return; }
   if (!confirm) return;
   switch (s_rows[s_menu.index()]) {
@@ -604,7 +629,10 @@ void screenPause(bool confirm, bool cancel) {
       g.ctrlFrom = SCR_PAUSE;
       go(SCR_CONTROLS);
       break;
-    case ui::PR_NEW: startRun(); break;
+    case ui::PR_NEW:
+      openSizeCard();
+      sfx::play(sfx::kMenuMove);
+      break;
     case ui::PR_QUIT:
       s_menu.close();
       go(SCR_TITLE);
@@ -679,6 +707,7 @@ uint32_t stillKey(const hal::Buttons& b) {
   uint32_t h = 2166136261u;
   h = fnv(h, (uint32_t)g.scr | (uint32_t)g.ctrlFrom << 8 | (uint32_t)g.titleSel << 16);
   h = fnv(h, s_menu.isOpen() ? (uint32_t)s_menu.index() + 1 : 0);
+  h = fnv(h, (uint32_t)s_inSize << 31);
   h = fnv(h, (uint32_t)s_inSettings | (uint32_t)s_sound << 1 | (uint32_t)s_music << 2 |
              (uint32_t)ui::diagnostics() << 3 | (uint32_t)render::distOverride() << 4 |
              (uint32_t)s_record << 5 | (uint32_t)g.game.hasBed << 6 |
@@ -718,6 +747,7 @@ void go(Screen s) {
 
 void openPauseMenu() {
   s_inSettings = false;
+  s_inSize = false;
   s_rowN = ui::pauseItems(s_items, s_rows);
   s_menu.open("Paused", s_items, s_rowN);
 }
