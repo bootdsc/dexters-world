@@ -57,7 +57,40 @@ static State arenaRun(int w, int h) {
     State s = freshRun(seed);
     if (flatPatch(s, w, h)) return s;
   }
-  TEST_FAIL_MESSAGE("no flat patch in 64 seeds");
+  // No seed has one (a town can take the open ground): level one on the first,
+  // down to the lowest column only, since mining needs no marker and a town can
+  // leave the marker pool too short to place dirt.
+  State s = freshRun(4242);
+  // The first spot with no slab over it: a tree's leaf ring is not mined by mineTop.
+  int x0 = -1, y0 = -1;
+  for (int y = 4; y + h + 4 < world::H && x0 < 0; ++y)
+    for (int x = 4; x + w + 4 < world::W && x0 < 0; ++x) {
+      bool clear = true;
+      for (int j = -1; j <= h && clear; ++j)
+        for (int i = -1; i <= w && clear; ++i) clear = !world::hasSlab(x + i, y + j);
+      if (clear) { x0 = x; y0 = y; }
+    }
+  if (x0 < 0) TEST_FAIL_MESSAGE("no slab-free spot to level");
+  int g = 255;
+  for (int j = -1; j <= h; ++j)
+    for (int i = -1; i <= w; ++i)
+      if (world::height(x0 + i, y0 + j) < g) g = world::height(x0 + i, y0 + j);
+  for (int j = -1; j <= h; ++j)
+    for (int i = -1; i <= w; ++i) {
+      const int cx = x0 + i, cy = y0 + j;
+      uint8_t dm, db;
+      for (int k = 0; k < 64; ++k) {
+        if (world::height(cx, cy) > g) world::mineTop(cx, cy, 100000, dm, db);
+        else break;
+      }
+    }
+  // Its floor may be pavement, which flatPatch refuses; stand him on it here.
+  if (teleport(s, (float)x0 + 1.5f, (float)y0 + (float)(h / 2) + 0.5f)) {
+    quiet(s);
+    s.angle = 0.0f; raycast::setAngle(s.cam, s.angle);
+    return s;
+  }
+  TEST_FAIL_MESSAGE("no flat patch, and levelling one failed");
   return State();
 }
 
