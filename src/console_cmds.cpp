@@ -90,6 +90,19 @@ const ItemName kItems[] = {
   {"frame", game::specialId(game::SI_FRAME)},
   {"creator", game::specialId(game::SI_CREATOR)},
   {"eraser", game::specialId(game::SI_ERASER)},
+  {"speed_juice", game::specialId(game::SI_JUICE_SPEED)},
+  {"jump_juice", game::specialId(game::SI_JUICE_JUMP)},
+  {"glow_juice", game::specialId(game::SI_JUICE_GLOW)},
+  {"big_juice", game::specialId(game::SI_JUICE_BIG)},
+  {"tiny_juice", game::specialId(game::SI_JUICE_TINY)},
+  {"bouncy_juice", game::specialId(game::SI_JUICE_BOUNCY)},
+  {"plunger", game::specialId(game::SI_PLUNGER)},
+  {"bubble_wand", game::specialId(game::SI_BUBBLE_WAND)},
+  {"ball_cannon", game::specialId(game::SI_BALL_CANNON)},
+  {"waystone", game::specialId(game::SI_WAYSTONE)},
+  {"map_compass", game::specialId(game::SI_MAP_COMPASS)},
+  {"hat_box", game::specialId(game::SI_HAT_BOX)},
+  {"pet_rock", game::specialId(game::SI_PET_ROCK)},
 };
 constexpr int ITEM_N = (int)(sizeof(kItems) / sizeof(kItems[0]));
 // Every block but lava and bedrock, every good, tool and shop item: a new one

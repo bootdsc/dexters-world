@@ -388,8 +388,8 @@ static void homePoint(const State& s, float& hx, float& hy) {
 
 float homeBearing(const State& s) {
   float hx, hy;
-  homePoint(s, hx, hy);
-  const float dx = hx - s.cam.px, dy = hy - s.cam.py;
+  compassPoint(s, hx, hy);   // home unless the map compass picked another place
+  const float dx = world::deltaX(s.cam.px, hx), dy = world::deltaY(s.cam.py, hy);
   if (dx * dx + dy * dy < 1e-8f) return 0.0f;
   constexpr float PI = 3.14159265f, TAU = 6.28318531f;
   float b = fmodf(atan2f(dy, dx) - s.angle, TAU);   // (-TAU, TAU)
@@ -401,8 +401,8 @@ float homeBearing(const State& s) {
 
 float homeDistance(const State& s) {
   float hx, hy;
-  homePoint(s, hx, hy);
-  const float dx = hx - s.cam.px, dy = hy - s.cam.py;
+  compassPoint(s, hx, hy);
+  const float dx = world::deltaX(s.cam.px, hx), dy = world::deltaY(s.cam.py, hy);
   return sqrtf(dx * dx + dy * dy);
 }
 

@@ -61,11 +61,6 @@
 // 720 stars and the day sky 22 block clouds. Every scene with the world in
 // it changed; each was checked by eye first (DW_DUMP).
 
-// Re-recorded 2026-12-03 for Neo Tokyo (v4 job B): the town is a block of
-// dark glass towers with neon bands and signs round a paved yard, and the
-// villagers are company men. Every scene with the world in it changed; each
-// was checked by eye first (DW_DUMP).
-
 static const uint64_t kGolden[] = {
   0xC39C9C6105FD109Full,  // spawn
   0xAF717D63AE79D2A7ull,  // walk
@@ -88,8 +83,8 @@ static const uint64_t kGolden[] = {
   0x3EEC8495C0BF1F53ull,  // hud-chat
   0x007BAE329E73760Bull,  // hud-toast
   0xEB8F1F8AFEFD7253ull,  // hud-diag
-  0x56D40C68BF914D6Bull,  // hud-quest
-  0xE1408D7898D4A1C3ull,  // hud-compass
+  0xECC35832C822071Bull,  // hud-quest
+  0x4763F9C6B0330663ull,  // hud-compass
   0xF47C1BF26C7CA69Full,  // hud-console
   0x92506695EC393DB7ull,  // console
   0x4F2CD04F8B8AFD9Full,  // console-new
@@ -103,14 +98,14 @@ static const uint64_t kGolden[] = {
   0x424F89C64D21017Bull,  // held-eraser
   0x2A4753A15D285C9Bull,  // held-bread
   0x85EE52E6657FA71Bull,  // held-xlpick
-  0xE7346BD3DD05177Full,  // settings-sound
-  0x7FAC6463B45178B7ull,  // settings-music
-  0x06C983657D7CD2ABull,  // settings-dist
-  0x7F5D8AF2E20475C7ull,  // settings-turn
-  0x1787D3C72164CF17ull,  // settings-diag
-  0xEF2C774B89D471CBull,  // settings-back
-  0x62FDDF3AD9463D63ull,  // settings-pictures
-  0x5B0131D9A3C2272Bull,  // settings-own-music
+  0x33D807DAEB043507ull,  // settings-sound
+  0x482DE1E5DE84959Full,  // settings-music
+  0xB1832AC475B9A3A3ull,  // settings-dist
+  0x908EEA8DAE2202FFull,  // settings-turn
+  0xC2677215B0CDA71Full,  // settings-diag
+  0x69B82B3FB3213D03ull,  // settings-back
+  0x1A45381715510747ull,  // settings-pictures
+  0xD431D14F4B10F89Full,  // settings-own-music
   0xD5A1E6D449FD96D3ull,  // controls-touch
 };
 constexpr int GOLDEN_N = (int)(sizeof(kGolden) / sizeof(kGolden[0]));

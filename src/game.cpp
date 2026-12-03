@@ -1719,7 +1719,7 @@ static bool bodyOccupies(float bx, float by, int bz, float r,
 // can reach into a third cell and is tested that tall.
 static bool cellTaken(const State& s, int tx, int ty, int tz) {
   const bool part = s.flying && s.footZ > floorf(s.footZ);
-  if (bodyOccupies(s.cam.px, s.cam.py, (int)s.feetZ, PLAYER_RADIUS, tx, ty, tz,
+  if (bodyOccupies(s.cam.px, s.cam.py, (int)s.feetZ, s.bodyR, tx, ty, tz,
                    world::HEADROOM + (part ? 1 : 0)))
     return true;
   for (int i = 0; i < MAX_MOBS; ++i) {
@@ -1799,6 +1799,8 @@ void stepHeld(State& s, int delta) {
   s.sel = (uint8_t)n;
 }
 
+static void gunPattern(State& s, int tx, int ty, int tz);   // game_juice.inl
+
 static uint32_t gunFire(State& s, uint8_t kind) {
   raycast::Hit hit;
   if (!raycast::pick(s.cam, GUN_REACH, hit) || world::isBedrock(hit.x, hit.y))
@@ -1821,6 +1823,7 @@ static uint32_t gunFire(State& s, uint8_t kind) {
     }
     s.sfxDigMat = s.gunMat;
     s_flowAge = FLOW_PERIOD;
+    if (s.gunMode != GM_SINGLE) gunPattern(s, tx, ty, tz);   // line or wall
     return EV_PLACE;
   }
 
@@ -1849,12 +1852,20 @@ static void gunTakeMat(State& s) {
 static uint32_t villagerStep(State& s);
 static void reachMilestone(State& s, uint8_t m);
 static uint32_t noteMined(State& s, uint8_t mat);
+// game_juice.inl, below: the v4 toys (juices, plunger, bubbles, balls,
+// waystones, the map compass, hats, the pet rock, the gun modes).
+static uint32_t juiceUse(State& s, uint8_t kind);
+static uint32_t juiceBuild(State& s, uint8_t kind);
+static uint32_t juiceStep(State& s);
+static float juiceWalkMul(const State& s);
+static float juiceJumpMul(const State& s);
 
 #include "game_mod.inl"
 #include "game_life.inl"
 #include "game_fell.inl"
 #include "game_window.inl"
 #include "game_keepwalk.inl"
+#include "game_juice.inl"
 
 static uint32_t playerAct(State& s) {
   uint32_t ev = 0;
@@ -2105,7 +2116,7 @@ uint32_t tick(State& s, const Input& inHeld) {
   if (in.jump && !s.jumpHeld && !s.airborne) {
     s.airborne = true;
     s.footZ    = (float)s.feetZ;
-    s.jumpVel  = jumpSpeed() / (float)TICK_HZ;
+    s.jumpVel  = jumpSpeed() * juiceJumpMul(s) / (float)TICK_HZ;
     // Fixed here and never re-read: the arc carries forward on its own, which
     // is the whole point of one key meaning up AND forward.
     s.airDX    = s.cam.dx * JUMP_FWD / (float)TICK_HZ;
@@ -2131,14 +2142,14 @@ uint32_t tick(State& s, const Input& inHeld) {
   const float run = in.run ? RUN_MUL : 1.0f;
   float mx = 0.0f, my = 0.0f;
   if (fwd != 0.0f) {
-    const float v = fwd * ctl * run * walkSpeed() / (float)TICK_HZ;
+    const float v = fwd * ctl * run * walkSpeed() * juiceWalkMul(s) / (float)TICK_HZ;
     mx += s.cam.dx * v;
     my += s.cam.dy * v;
   }
   if (s.airborne && !s.flying) { mx += s.airDX; my += s.airDY; }
   // Every tick, standing still included: a body found wedged gets itself out
   // without needing a key pressed first.
-  if (!slide(s.cam.px, s.cam.py, mx, my, PLAYER_RADIUS, fromH,
+  if (!slide(s.cam.px, s.cam.py, mx, my, s.bodyR, fromH,
              s.airborne ? s.footZ : -1.0f)) {
     // Wedged, with no open space within reach: up and out onto the top of
     // the column it is in, as the grounded branch below does for a pillar
@@ -2174,7 +2185,7 @@ uint32_t tick(State& s, const Input& inHeld) {
       // The same head test as the jump below.
       const float head = s.footZ + (float)world::HEADROOM;
       const int   hz   = (int)floorf(head);
-      if (hz < world::MAX_H && overBody(s.cam.px, s.cam.py, PLAYER_RADIUS, hz))
+      if (hz < world::MAX_H && overBody(s.cam.px, s.cam.py, s.bodyR, hz))
         s.footZ = (float)hz - (float)world::HEADROOM;
     }
     // Resting on whatever is under the body, as the jump does on landing.
@@ -2207,7 +2218,7 @@ uint32_t tick(State& s, const Input& inHeld) {
       // how a player rises through a floor by a fraction of a block.
       const float head = s.footZ + (float)world::HEADROOM;
       const int   hz   = (int)floorf(head);
-      if (overBody(s.cam.px, s.cam.py, PLAYER_RADIUS, hz)) {
+      if (overBody(s.cam.px, s.cam.py, s.bodyR, hz)) {
         s.footZ   = (float)hz - (float)world::HEADROOM;
         s.jumpVel = 0.0f;
       }
@@ -2278,6 +2289,9 @@ uint32_t tick(State& s, const Input& inHeld) {
   // -- a big world's window follows him, and keepwalk counts the step
   keepWalkAfter(s, walkFromX, walkFromY);
   windowStep(s);
+  // Big and Tiny juice move the eye; eased in game_juice.inl, applied here so
+  // the crosshair and the picture agree.
+  s.cam.z = s.eyeZ + s.eyeExtra;
 
   // -- what the crosshair is on
   raycast::Hit hit;
@@ -2327,6 +2341,8 @@ uint32_t tick(State& s, const Input& inHeld) {
   } else if (tapItem) {
     if (actEdge || (buildEdge && specialKind(heldNow) == SI_SHOP))
       ev |= modUse(s, specialKind(heldNow));
+    else if (buildEdge)
+      ev |= juiceBuild(s, specialKind(heldNow));   // the map compass picks
   } else if (in.act) {
     ev |= playerAct(s);
   } else if (s.aimValid) {
@@ -2374,6 +2390,11 @@ uint32_t tick(State& s, const Input& inHeld) {
     s.dropTimer = 0;
   } else if (s.dropTimer) {
     --s.dropTimer;
+  } else if (heldNow == specialId(SI_CREATOR)) {
+    // The creation gun is never dropped; the drop key steps its mode
+    // instead (single, line, wall). Held, it steps once every half second.
+    s.gunMode = (uint8_t)((s.gunMode + 1) % GM_COUNT);
+    s.dropTimer = (uint8_t)(TICK_HZ / 2);
   } else {
     if (dropOne(s)) ev |= EV_DROP;
     s.dropTimer = (uint8_t)DROP_PERIOD;
@@ -2381,6 +2402,7 @@ uint32_t tick(State& s, const Input& inHeld) {
 
   ev |= updateDrops(s);
   ev |= modStep(s);
+  ev |= juiceStep(s);
 
   // -- standing in the fire
   // Lava is unbreakable, so the only answers are to bridge over it or to get

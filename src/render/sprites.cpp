@@ -129,7 +129,8 @@ void probeSprites(const game::State& s, const raycast::Camera& cam) {
   const float det = cam.planeX * cam.dy - cam.dx * cam.planeY;
   if (fabsf(det) < 1e-6f) { raycast::setZbucketProbes(nullptr, 0); return; }
   const float invDet = 1.0f / det;
-  float depth[game::VILLAGERS + game::MAX_MOBS + game::MAX_DROPS + 1];
+  float depth[game::VILLAGERS + game::MAX_MOBS + game::MAX_DROPS + 1
+              + game::WAY_N + game::TOY_N + 1];
   int n = 0;
   auto add = [&](float x, float y, float nearest) {
     const float spx = world::deltaX(cam.px, x), spy = world::deltaY(cam.py, y);
@@ -146,6 +147,12 @@ void probeSprites(const game::State& s, const raycast::Camera& cam) {
   for (int i = 0; i < game::MAX_DROPS; ++i)
     if (s.drops[i].alive) add(s.drops[i].x, s.drops[i].y, 0.20f);
   if (s.portalOn) add((float)s.portalX + 0.5f, (float)s.portalY + 0.5f, 0.20f);
+  // The v4 toys (sprites_juice.inl).
+  for (int i = 0; i < game::WAY_N; ++i)
+    if (s.ways[i].on) add((float)s.ways[i].x + 0.5f, (float)s.ways[i].y + 0.5f, 0.20f);
+  for (int i = 0; i < game::TOY_N; ++i)
+    if (s.toys[i].life) add(s.toys[i].x, s.toys[i].y, 0.20f);
+  if (s.petOut) add(s.petX, s.petY, 0.20f);
   raycast::setZbucketProbes(depth, n);
 }
 
@@ -731,5 +738,7 @@ void drawDrops(const game::State& s, const raycast::Camera& cam) {
     }
   }
 }
+
+#include "sprites_juice.inl"
 
 }  // namespace render

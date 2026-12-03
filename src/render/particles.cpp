@@ -102,6 +102,18 @@ void emit(const game::Spark& sp) {
           r = 170; g = 110; b = 250;
           count = 5; spread = 0.8f; rise = 0.6f; ttl = 30.0f; size = 2;
           break;
+        case game::TR_BUBBLE:   // the bubble wand: pale, slow, rising
+          r = 200; g = 235; b = 255;
+          count = 4; spread = 0.6f; rise = 0.9f; ttl = 26.0f; size = 2;
+          break;
+        case game::TR_BALL:     // the ball cannon and bouncy juice: bright
+          r = 255; g = 120; b = 190;
+          count = 5; spread = 1.0f; rise = 1.0f; ttl = 18.0f; size = 2;
+          break;
+        case game::TR_SPARKLE:  // juices, waystones, the map mark
+          r = 255; g = 245; b = 170;
+          count = 6; spread = 0.9f; rise = 1.1f; ttl = 24.0f; size = 1;
+          break;
         default:   // TR_FIRE
           r = 255; g = 150; b = 50;
           count = 4; spread = 0.5f; rise = 0.8f; ttl = 22.0f; size = 2;

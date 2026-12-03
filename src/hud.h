@@ -105,4 +105,15 @@ inline bool& diagnosticsFlag() {
 inline void setDiagnostics(bool on) { diagnosticsFlag() = on; }
 inline bool diagnostics() { return diagnosticsFlag(); }
 
+// ---- the minimap (DESIGN-v4 section 6) ----------------------------------------
+//
+// A 32 by 32 cell map of the land around the player in the corner, north up.
+// Off by default; the Settings card's Minimap row turns it on (pref "map").
+inline bool& minimapFlag() {
+  static bool on = false;
+  return on;
+}
+inline void setMinimap(bool on) { minimapFlag() = on; }
+inline bool minimap() { return minimapFlag(); }
+
 }  // namespace ui

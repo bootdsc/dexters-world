@@ -136,12 +136,15 @@ constexpr int BOOK_ROWS = 6;
 
 // The shop: a room of its own, items five to a row, a detail card under them.
 constexpr int SHOP_TOP = 5;                       // items per row
+// Two rows a page: with the v4 toys there are more goods than fit. A stopgap
+// until the shop room with stands replaces this screen.
+constexpr int SHOP_PAGE = 2 * SHOP_TOP;
 constexpr int SHOP_Y = 34;                        // top of the first row
 constexpr int SHOP_CELL_W = 80, SHOP_CELL_H = 76; // a cell; rows are 84 apart
 void shopRoom();
 void shopCard(const game::State& s, int sel, const char* footer);
-// Where shop item i is drawn (the cell's top-left), for the cursor and a touch
-// screen alike.
+// Where shop item i is drawn (the cell's top-left) on its page, for the cursor
+// and a touch screen alike.
 void shopCell(int i, int& x, int& y);
 // What the shop says about one item: "Enter to buy", "Need 40 more points"...
 const char* shopStatus(const game::State& s, uint8_t kind, char* buf, int n);
@@ -162,7 +165,7 @@ struct MenuItem {
 // cursor; the screen that opened it reads input and acts.
 class Menu {
  public:
-  static constexpr int MAX_ROWS = 7;
+  static constexpr int MAX_ROWS = 8;   // 8 rows draw a little tighter
 
   void open(const char* title, const MenuItem* items, int count);
   void close() { items_ = nullptr; }
@@ -212,7 +215,7 @@ float turnScale(int i);                 // the factor on the turn tune's default
 int   turnStep(int i, int delta, bool wrap);
 
 enum SettingRow : uint8_t { SR_SOUND, SR_MUSIC, SR_DIST, SR_TURN, SR_DIAG, SR_PICTURES,
-                            SR_OWN_MUSIC, SR_BACK };
+                            SR_OWN_MUSIC, SR_BACK, SR_MINIMAP };
 // What the Settings card shows. dist in cells, 0 for Auto; turn an index below
 // TURN_STEP_N. showDiag: a dev build (the Diagnostics row). files: the page can
 // open the player's own files (the browser), so the two rows for them show.
@@ -221,6 +224,7 @@ struct SettingsView {
   int  dist = 0;
   int  turn = TURN_NORMAL;
   bool showDiag = false, diag = false;
+  bool map = false;                // the corner minimap
   bool files = false;
   int  pictures = 0, tracks = 0;
 };

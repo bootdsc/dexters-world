@@ -277,6 +277,7 @@ struct GameView {
   bool     compass = false;              // a compass is carried
   float    bearing = 0.0f;               // radians to home, positive right
   float    distance = 0.0f;              // cells to home
+  const char* target = "Home";          // what the compass points at
   uint32_t milestones = 0;               // bit per milestone reached this run
 };
 }  // namespace
@@ -304,6 +305,7 @@ static void readGame(const game::State& s, GameView& v) {
   if (v.compass) {
     v.bearing  = game::homeBearing(s);
     v.distance = game::homeDistance(s);
+    v.target   = game::compassTargetName(s);
   }
   v.milestones = s.milestones;
 }
@@ -406,6 +408,7 @@ struct Memory {
   bool     primed = false;        // a frame has been seen since the reset
   uint8_t  lastSel = 0;
   uint8_t  lastGunMat = 0;        // the creation gun's block, to show a change
+  uint8_t  lastGunMode = 0;       // and its single, line or wall mode
   uint32_t selAt = 0;             // when the selection last changed
   bool     selShown = false;
   bool     wasHurt = false;
@@ -604,8 +607,9 @@ static void drawCompass(const GameView& v) {
     k = ((k % 8) + 8) % 8;
     compassArrow(k);
   }
-  char buf[16];
-  snprintf(buf, sizeof buf, "%d m", (int)floorf(v.distance + 0.5f));
+  // The target by name, so a mark and home are never told apart by the arrow.
+  char buf[24];
+  snprintf(buf, sizeof buf, "%s %d m", v.target, (int)floorf(v.distance + 0.5f));
   tright(442, 49, buf, C_GRAY_LT);
 }
 
@@ -682,8 +686,13 @@ static void drawItemName(const game::State& s, uint32_t now) {
   char nb[40], name[48];
   if (it == game::specialId(game::SI_CREATOR)) {
     // The gun's name carries the block it lays, so minus and plus read back.
-    snprintf(name, sizeof name, "Creation gun: %s",
-             sentence(world::info(s.gunMat).name, nb, sizeof nb));
+    // Its mode too, when it is not one block at a time (drop steps it).
+    if (s.gunMode != game::GM_SINGLE)
+      snprintf(name, sizeof name, "Creation gun, %s: %s", game::gunModeName(s.gunMode),
+               sentence(world::info(s.gunMat).name, nb, sizeof nb));
+    else
+      snprintf(name, sizeof name, "Creation gun: %s",
+               sentence(world::info(s.gunMat).name, nb, sizeof nb));
   } else {
     snprintf(name, sizeof name, "%s", sentence(itemName(it), nb, sizeof nb));
   }
@@ -726,6 +735,11 @@ static void drawSlot(const game::State& s, int i) {
       const world::BlockInfo& m = world::info(s.gunMat);
       render::rect(sx + 17, BAR_Y + 16, 14, 14, C_SHADOW);
       render::rect(sx + 18, BAR_Y + 18, 12, 10, pack(m.r, m.g, m.b));
+      // L or W for the line and wall modes, at the other corner.
+      if (s.gunMode != game::GM_SINGLE) {
+        const char tag[2] = { game::gunModeName(s.gunMode)[0], 0 };
+        tshadow(sx + 3, 296, tag, C_TEXT_HI);
+      }
     } else if (game::isSpecial(it)) {
       // The pickaxes share a shape, so each wears its letter as well.
       const char b = special_art::badge(game::specialKind(it));
@@ -744,6 +758,8 @@ static void drawSlot(const game::State& s, int i) {
   }
   if (i == s.sel) frameR4(sx - 2, BAR_Y - 2, BAR_SLOT + 4, BAR_SLOT + 4, C_TEXT_HI, 2);
 }
+
+#include "hud_juice.inl"
 
 // ---- diagnostics ------------------------------------------------------------------
 
@@ -829,7 +845,7 @@ static uint32_t stepHud(const game::State& s, GameView& v, bool shown) {
   const bool hurt = s.hp < s.maxHp;
   if (g_m.primed) {
     if (s.sel != g_m.lastSel) { g_m.selAt = now; g_m.selShown = true; }
-    if (s.gunMat != g_m.lastGunMat &&
+    if ((s.gunMat != g_m.lastGunMat || s.gunMode != g_m.lastGunMode) &&
         s.slot[s.sel] == game::specialId(game::SI_CREATOR)) {
       g_m.selAt = now; g_m.selShown = true;
     }
@@ -839,6 +855,7 @@ static uint32_t stepHud(const game::State& s, GameView& v, bool shown) {
   g_m.primed = true;
   g_m.lastSel = s.sel;
   g_m.lastGunMat = s.gunMat;
+  g_m.lastGunMode = s.gunMode;
   g_m.wasHurt = hurt;
 
   if (diagnostics()) {
@@ -867,6 +884,9 @@ void hud(const game::State& s) {
     drawToast();
   }
 
+  if (!console::isOpen()) drawMinimap(s);
+  drawJuices(s);
+  drawHat(s);
   drawItemName(s, now);
   drawHearts(s, now);
   for (int i = 0; i < game::SLOT_N; ++i) drawSlot(s, i);
