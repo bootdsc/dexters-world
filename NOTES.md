@@ -190,6 +190,25 @@ tap on the hotbar picks a slot. Settings and the best night live in memory
 only: the browser keeps nothing between visits. web/stubs stands in for
 Arduino.h and Preferences.h.
 
+### The browser's sound (2026-12-08)
+
+The owner heard the day tune crackle on the live page. Measured, not guessed:
+web/test_sound.mjs records the page at its own master volume in headless
+Chromium and counts steps between samples. Before: 19 clicks in 16 s of the
+tune, each a step as tall as the tune itself (0.15 of full level), because
+shell.html started every tone at full level on the wave's lowest point and
+stopped it dead. Now a tone rises over 4 ms and falls over 12 ms after its
+time, and a sound that loses its channel is faded, not stopped: 0 clicks. The
+board's speaker code is untouched. The test hears what the page asks for, not
+one machine's sound card; the ear is still the owner's.
+
+Also 2026-12-08, from his play on the live page: flight follows the view
+(game.cpp, the slope of the view from its resting place; the view at rest
+flies level), two presses of the run key within RUN_DOUBLE_MS are ultra speed
+(app.cpp; Input::ultra, ULTRA_MUL; a long move is tested in MOVE_STEP parts so
+it stops at a wall), and the browser's look keys are S and D (the board keeps
+R and D, and S to jump).
+
 ### The save file (2026-12-08)
 
 The browser build only (hal::canPickFiles): the pause card has Save game and

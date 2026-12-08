@@ -98,8 +98,8 @@
   <div class="btn dpad" data-key="1" id="b-right">&#9654;</div>
   <div class="btn dpad" data-key="3" id="b-down">&#9660;</div>
 
-  <div class="btn small" data-key="7" id="b-lup">LOOK UP<small>E</small></div>
-  <div class="btn small" data-key="8" id="b-ldn">LOOK DOWN<small>S</small></div>
+  <div class="btn small" data-key="7" id="b-lup">LOOK UP<small>S</small></div>
+  <div class="btn small" data-key="8" id="b-ldn">LOOK DOWN<small>D</small></div>
   <div class="btn act big" data-key="4"  id="b-mine">MINE<small>W</small></div>
   <div class="btn act big" data-key="5"  id="b-build">BUILD<small>A</small></div>
   <div class="btn act"     data-key="10" id="b-jump">JUMP<small>SPACE</small></div>
@@ -120,7 +120,7 @@ const CODES = {
   ArrowLeft:K.LEFT, ArrowRight:K.RIGHT, ArrowUp:K.FWD, ArrowDown:K.BACK,
   // The Cardputer's own arrow cluster, for hands that learned it there.
   Comma:K.LEFT, Slash:K.RIGHT, Semicolon:K.FWD, Period:K.BACK,
-  KeyW:K.ACT, KeyA:K.BUILD, KeyQ:K.DROP, KeyE:K.LUP, KeyS:K.LDOWN,
+  KeyW:K.ACT, KeyA:K.BUILD, KeyQ:K.DROP, KeyS:K.LUP, KeyD:K.LDOWN,
   Enter:K.ENTER, NumpadEnter:K.ENTER, Space:K.JUMP,
   Escape:K.ESC, Backquote:K.ESC, Tab:K.TAB, KeyT:K.CON,
   Digit0:K.D0, Numpad0:K.D0, ShiftLeft:K.SHIFT, ShiftRight:K.SHIFT, KeyF:K.F, KeyZ:K.Z,
@@ -221,18 +221,46 @@ const audio = {
       this.waves.push(b);
     }
   },
+  // A sound that starts or stops at full level is a step in the speaker's
+  // position, heard as a click, and under a quiet triangle tone the clicks
+  // are louder than the notes: the day tune crackled. So a tone comes up over
+  // ATTACK and goes down over RELEASE after its time is up, and a sound the
+  // next one takes the channel from is faded out the same way, not stopped
+  // dead. Each sound has two volumes in a row: its own, with the note's rise
+  // and fall written on it when it starts, and one that only ever fades to
+  // nothing when the sound is cut, so a cut never has to rewrite the first.
+  ATTACK: 0.004, RELEASE: 0.012,
   cut(ch) {
-    const n = this.ch[ch];
-    if (n) { try { n.stop(); } catch (e) {} this.ch[ch] = null; }
+    const v = this.ch[ch];
+    if (!v) return;
+    this.ch[ch] = null;
+    const t = this.ac.currentTime;
+    try {
+      v.off.gain.setValueAtTime(1, t);
+      v.off.gain.linearRampToValueAtTime(0, t + this.RELEASE);
+      v.src.stop(t + this.RELEASE);
+    } catch (e) {}
   },
   play(ch, src, vol, seconds) {
-    const g = this.ac.createGain();
-    g.gain.value = vol / 255;
-    src.connect(g); g.connect(this.master);
+    const g = this.ac.createGain(), off = this.ac.createGain();
+    const t = this.ac.currentTime, level = vol / 255;
+    src.connect(g); g.connect(off); off.connect(this.master);
     this.cut(ch);
-    this.ch[ch] = src;
-    src.start();
-    if (seconds) src.stop(this.ac.currentTime + seconds);
+    const v = { src, off };
+    this.ch[ch] = v;
+    src.onended = () => { if (this.ch[ch] === v) this.ch[ch] = null; };
+    if (seconds) {
+      const up = Math.min(this.ATTACK, seconds / 4);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(level, t + up);
+      g.gain.setValueAtTime(level, t + seconds);
+      g.gain.linearRampToValueAtTime(0, t + seconds + this.RELEASE);
+      src.start(t);
+      src.stop(t + seconds + this.RELEASE);
+    } else {
+      g.gain.value = level;            // a recorded sound: its own start and end
+      src.start(t);
+    }
   },
   voice(ch, hz, ms, wave, vol) {
     if (!this.ac || this.ac.state !== 'running' || !this.waves || hz <= 0) return;

@@ -24,6 +24,7 @@ cmd //c "tools\\pio.cmd run -e dexter-dev -j 6" > dev/logs/final_dexter_dev.txt 
 python -B web/build.py > dev/logs/final_webbuild.txt 2>&1
 "$NODE" web/test_web.mjs > dev/logs/final_web.txt 2>&1
 "$NODE" web/test_save.mjs > dev/logs/final_save.txt 2>&1
+"$NODE" web/test_sound.mjs > dev/logs/final_sound.txt 2>&1
 
 echo "native:        $(grep -E 'test cases:' dev/logs/final_native.txt | tail -1)"
 echo "native-render: $(grep -E 'test cases:' dev/logs/final_render.txt | tail -1)"
@@ -33,6 +34,7 @@ echo "warnings (src): $(grep -E 'src[\\/].*warning' dev/logs/final_dexter.txt de
 echo "web build:     $(grep -E 'BUILD' dev/logs/final_webbuild.txt | tail -1)"
 echo "web test:      $(tail -1 dev/logs/final_web.txt)"
 echo "save test:     $(tail -1 dev/logs/final_save.txt)"
+echo "sound test:    $(tail -1 dev/logs/final_sound.txt)"
 if [ -n "$SZ" ] && [ -f .pio/build/dexter/firmware.elf ]; then
   "$SZ" -A .pio/build/dexter/firmware.elf | grep -E '^\.dram0\.(data|bss)|^\.dram0\.heap_start'
 fi

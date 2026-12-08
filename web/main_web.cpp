@@ -704,6 +704,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE int dw_test_get(int what) {
     case 18: return (int)world::worldSize();    // web/test_save.mjs, from here on
     case 19: return ui::minimap() ? 1 : 0;
     case 20: return (int)app::g.game.phase;
+    case 21: return app::g.ultraOn ? 1 : 0;     // ultra speed on (two quick run presses)
     default: return -1;
   }
 }

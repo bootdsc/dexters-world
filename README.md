@@ -88,17 +88,24 @@ Where the tools are on your machine goes in `local.env`; copy
 
 ## Controls
 
-Right hand moves, left hand acts. The browser uses the same keys.
+Right hand moves, left hand acts. These are the browser's keys; on the
+Cardputer the arrows are its own arrow keys, look is R and D, and S jumps as
+well as SPACE.
 
 | | Key |
 |---|---|
 | Move, turn | arrows |
 | Mine, attack | W, held |
 | Build | A |
-| Look up, down | E, S |
+| Look up, down | S, D |
 | Center the view | ENTER |
 | Jump | SPACE |
-| Pick a slot | 1 to 9 |
+| Run on and off | SHIFT |
+| Ultra speed, four times the run | SHIFT twice, quickly |
+| Fly on and off | F |
+| Fly where you look | arrows, with the view raised or lowered |
+| Fly straight up, down | SPACE, Z |
+| Pick a slot | 1 to 9, 0 |
 | Drop | Q |
 | Craft | TAB |
 | Confirm, back | ENTER, ESC |
@@ -112,6 +119,7 @@ pio test -e native          # simulation, world, raycaster
 pio test -e native-render   # every screen, compared pixel for pixel
 node web/test_web.mjs       # the browser build, played in headless Chrome
 node web/test_save.mjs      # save and load, through the real download and file picker
+node web/test_sound.mjs     # records what the page plays and checks no note clicks
 ```
 
 The render tests draw each screen on the PC through the same code the board

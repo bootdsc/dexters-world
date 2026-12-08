@@ -314,6 +314,9 @@ struct Input {
   // its rising edge (latched in State::flyHeld, the same reason as jump). down
   // sinks while flying; jump rises.
   bool run = false, fly = false, down = false;
+  // Ultra speed, which app.cpp turns on at two quick presses of the run key:
+  // ULTRA_MUL times the running speed, on foot and in flight.
+  bool ultra = false;
 };
 
 // One-shot things that happened during a tick. app.cpp turns these into
@@ -544,10 +547,16 @@ constexpr float DROP_GRAVITY = 26.0f; // cells/second/second
 constexpr float JUMP_VEL     = 6.8f;  // cells/second, up -- see above before changing
 constexpr float JUMP_FWD     = 4.5f;  // cells/second, along the facing direction
 constexpr float AIR_CONTROL  = 0.35f; // how much of normal move input still steers
-// Shift runs, on the ground and in flight alike.
+// Shift runs, on the ground and in flight alike. Ultra speed (Input::ultra) is
+// ULTRA_MUL times the run.
 constexpr float RUN_MUL      = 1.6f;
-// Flight: the walk speed times FLY_SPEED across, FLY_CLIMB cells a second up or
-// down, and the feet no higher than FLY_TOP, a little over the tallest build.
+constexpr float ULTRA_MUL    = 4.0f;
+// The longest move the body makes in one test against the world, in cells. A
+// faster move is made in several, so no speed carries it through a wall.
+constexpr float MOVE_STEP    = 0.25f;
+// Flight: the walk speed times FLY_SPEED along the view, FLY_CLIMB cells a
+// second straight up or down on the jump and down keys, and the feet no higher
+// than FLY_TOP, a little over the tallest build.
 constexpr float FLY_SPEED    = 1.5f;
 constexpr float FLY_CLIMB    = 5.0f;
 constexpr float FLY_TOP      = 34.0f;

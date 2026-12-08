@@ -457,9 +457,20 @@ void screenPlay(bool cancel) {
   // Lockout-gated like the other acting keys, so the press that dismissed a
   // card cannot also launch the player.
   in.jump  = b.jump  && !g.lockout;
-  if (b.run && !g.runWas && !g.lockout) g.runOn = !g.runOn;
+  if (b.run && !g.runWas && !g.lockout) {
+    const uint32_t ms = millis();
+    if (g.runTapMs && ms - g.runTapMs <= RUN_DOUBLE_MS) {
+      g.ultraOn = g.runOn = true;
+      g.runTapMs = 0;
+    } else {
+      if (g.ultraOn) g.ultraOn = g.runOn = false;
+      else           g.runOn = !g.runOn;
+      g.runTapMs = ms ? ms : 1;
+    }
+  }
   g.runWas = b.run;
   in.run   = g.runOn;
+  in.ultra = g.ultraOn && g.runOn;
   in.fly   = b.fly   && !g.lockout;
   in.down  = b.down;
   dev::steer(in);
@@ -790,6 +801,8 @@ void keep(const Kept& k) {
   }
   applyTurn();
   g.runOn = k.runOn;
+  g.ultraOn = false;
+  g.runTapMs = 0;
 }
 
 void startRunSeed(uint32_t seed) {

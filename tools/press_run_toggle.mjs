@@ -122,6 +122,27 @@ async function main() {
   check(await runOn() === 0, 'letting go leaves it off');
   await press('Shift', 300);
   check(await runOn() === 1, 'a third press turns it on again');
+  // Two quick presses are ultra speed, from running or from a walk; the next
+  // single press ends it, back to a walk.
+  const ultra = () => evaluate('Module._dw_test_get(21)');
+  check(await ultra() === 0, 'running is not ultra speed');
+  await sleep(500);
+  await press('Shift', 40); await press('Shift', 40);
+  await sleep(200);
+  check(await ultra() === 1 && await runOn() === 1, 'two quick Shift presses turn ultra speed on');
+  await sleep(500);
+  await press('Shift', 40);
+  await sleep(200);
+  check(await ultra() === 0 && await runOn() === 0, 'one press ends ultra speed, back to a walk');
+  await sleep(500);
+  await press('Shift', 40); await press('Shift', 40);
+  await sleep(200);
+  check(await ultra() === 1, 'and two quick presses from a walk turn it on too');
+  await sleep(500);
+  await press('Shift', 40);
+  await sleep(500);
+  await press('Shift', 300);
+  check(await ultra() === 0 && await runOn() === 1, 'then one slow press is plain running again');
   await press('Escape', 400);
   check(await scr() === SCR.PAUSE, 'ESC opens the pause card');
   await press('Shift', 300);

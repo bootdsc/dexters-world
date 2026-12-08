@@ -2408,6 +2408,104 @@ static void test_flight_stops_at_a_block_at_head_height(void) {
   }
 }
 
+// Flight goes where the view points. It used to hold its height whatever the
+// view did, so the only way up was the jump key or walking into a rise (the
+// 12-08 report: "looking up and down it does not fly up or down").
+static void test_flight_follows_the_view(void) {
+  State s = fresh();
+  survivable(s);
+  run(s, Input{}, 30);
+  const int ground = s.feetZ;
+  flyTo(s, (float)ground + 14.0f);          // over the trees and the roofs
+  TEST_ASSERT_TRUE(s.flying);
+  Input go;   go.fwd = true;
+  Input back; back.back = true;
+  Input up;   up.lookUp = true;
+  Input down; down.lookDown = true;
+
+  // The view at rest: level, exactly.
+  float z = s.footZ;
+  run(s, go, 30);
+  TEST_ASSERT_EQUAL_FLOAT(z, s.footZ);
+
+  // Raised: forward climbs, and backing up sinks.
+  for (int i = 0; i < 600 && s.pitch < (float)(raycast::HORIZON + 120); ++i) tick(s, up);
+  z = s.footZ;
+  run(s, Input{}, 30);
+  TEST_ASSERT_EQUAL_FLOAT_MESSAGE(z, s.footZ, "a raised view alone moves nothing");
+  run(s, go, 30);
+  TEST_ASSERT_TRUE_MESSAGE(s.footZ > z + 0.5f, "forward with the view raised climbs");
+  z = s.footZ;
+  run(s, back, 30);
+  TEST_ASSERT_TRUE_MESSAGE(s.footZ < z - 0.2f, "backing up with the view raised sinks");
+
+  // Lowered: forward sinks.
+  for (int i = 0; i < 1200 && s.pitch > (float)(raycast::HORIZON - 120); ++i) tick(s, down);
+  z = s.footZ;
+  run(s, go, 30);
+  TEST_ASSERT_TRUE_MESSAGE(s.footZ < z - 0.5f, "forward with the view lowered sinks");
+
+  // And the speed is shared between across and up, never added to: a tick's
+  // move along the view is as long as a tick's level move.
+  Input centre; centre.lookCentre = true;
+  tick(s, centre);
+  flyTo(s, (float)ground + 14.0f);
+  float x0 = s.cam.px, y0 = s.cam.py;
+  tick(s, go);
+  const float level = hypotf(s.cam.px - x0, s.cam.py - y0);
+  for (int i = 0; i < 600 && s.pitch < (float)(raycast::HORIZON + 200); ++i) tick(s, up);
+  x0 = s.cam.px; y0 = s.cam.py; z = s.footZ;
+  tick(s, go);
+  const float across = hypotf(s.cam.px - x0, s.cam.py - y0), rise = s.footZ - z;
+  TEST_ASSERT_FLOAT_WITHIN(level * 0.01f, level, sqrtf(across * across + rise * rise));
+}
+
+// Ultra speed is four times the run, on the same keys.
+static void test_ultra_is_four_times_the_run(void) {
+  State s = fresh();
+  survivable(s);
+  run(s, Input{}, 30);
+  flyTo(s, (float)s.feetZ + 14.0f);
+  Input fast;  fast.fwd = true;  fast.run = true;
+  Input ultra; ultra.fwd = true; ultra.run = true; ultra.ultra = true;
+  float x0 = s.cam.px, y0 = s.cam.py;
+  run(s, fast, 6);
+  const float d1 = hypotf(s.cam.px - x0, s.cam.py - y0);
+  x0 = s.cam.px; y0 = s.cam.py;
+  run(s, ultra, 6);
+  const float d2 = hypotf(s.cam.px - x0, s.cam.py - y0);
+  TEST_ASSERT_TRUE(d1 > 0.1f);
+  TEST_ASSERT_FLOAT_WITHIN(d1 * 0.02f, d1 * ULTRA_MUL, d2);
+}
+
+// No speed carries the body through a wall. At the top walk speed an ultra
+// tick in flight is more than a cell long; tested in one piece, its far end is
+// open air on the other side of a wall one block thick.
+static void test_ultra_speed_stops_at_a_wall(void) {
+  State s = fresh();
+  survivable(s);
+  run(s, Input{}, 30);
+  int wx = 0, wy = 0;
+  if (!faceFlatNeighbour(s, wx, wy)) TEST_IGNORE_MESSAGE("no flat ground at spawn");
+  const int ground = s.feetZ;
+  s.cam.px = floorf(s.cam.px) + 0.5f; s.cam.py = floorf(s.cam.py) + 0.5f;
+  for (int z = ground + 2; z <= ground + 5; ++z)
+    TEST_ASSERT_EQUAL_UINT8(world::PLACE_OK, world::place(wx, wy, z, world::B_STONE));
+  flyTo(s, (float)ground + 2.5f);
+  TEST_ASSERT_TRUE(setTune("walk", 8.0f));
+  const float x0 = s.cam.px, y0 = s.cam.py;
+  Input go; go.fwd = true; go.run = true; go.ultra = true;
+  float far = 0.0f;
+  for (int i = 0; i < 120; ++i) {
+    tick(s, go);
+    const float along = (s.cam.px - x0) * s.cam.dx + (s.cam.py - y0) * s.cam.dy;
+    if (along > far) far = along;
+    if (bodyInSolid(s)) { tuneReset(); TEST_FAIL_MESSAGE("the body is inside the wall"); }
+  }
+  tuneReset();
+  TEST_ASSERT_TRUE_MESSAGE(far < 0.5f, "the body got to the wall's far side");
+}
+
 // A body found inside a block gets out by itself, sideways to the nearest open
 // cell, without a key pressed. It used to ease toward its own cell's centre,
 // which was just as blocked, and stay there for good.
@@ -3817,6 +3915,9 @@ int main(int, char**) {
   RUN_TEST(test_a_jump_leaves_the_ground_and_lands);
   RUN_TEST(test_a_jump_cannot_climb_a_two_high_wall);
   RUN_TEST(test_flight_stops_at_a_block_at_head_height);
+  RUN_TEST(test_flight_follows_the_view);
+  RUN_TEST(test_ultra_is_four_times_the_run);
+  RUN_TEST(test_ultra_speed_stops_at_a_wall);
   RUN_TEST(test_a_wedged_flyer_frees_itself);
   RUN_TEST(test_holding_jump_does_not_repeat);
   RUN_TEST(test_no_second_jump_in_mid_air);

@@ -146,7 +146,7 @@ static const Caps s_caps = {
   /*kBack   */ "ESC",
   /*kCraft  */ "TAB",
   /*kDrop   */ "Q",
-  /*kLook   */ "E S",
+  /*kLook   */ "S D",
   /*kCentre */ "ENTER",
   /*kJump   */ "SPACE",
   /*kFly    */ "F",

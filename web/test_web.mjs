@@ -79,7 +79,7 @@ const KEYS = {
   ArrowLeft: { key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 },
   ArrowRight: { key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 },
   ArrowDown: { key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 },
-  KeyS: { key: 's', code: 'KeyS', windowsVirtualKeyCode: 83 },
+  KeyD: { key: 'd', code: 'KeyD', windowsVirtualKeyCode: 68 },
   Digit0: { key: '0', code: 'Digit0', windowsVirtualKeyCode: 48 },
   KeyW: { key: 'w', code: 'KeyW', windowsVirtualKeyCode: 87 },
   KeyA: { key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65 },
@@ -333,7 +333,7 @@ async function main() {
   // The spawner is on key 0 since version 2. Look down a little, use it,
   // walk into the portal.
   await press('Digit0');
-  await keyDown('KeyS'); await sleep(250); await keyUp('KeyS');
+  await keyDown('KeyD'); await sleep(250); await keyUp('KeyD');
   await sleep(100);
   await press('KeyW');
   await sleep(300);

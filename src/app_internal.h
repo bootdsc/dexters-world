@@ -26,6 +26,7 @@ constexpr int GONE_FRAMES = 90;
 constexpr uint32_t TICK_US        = 1000000u / game::TICK_HZ;
 constexpr int      MAX_CATCHUP    = 4;   // never simulate more than this per frame
 constexpr int      LOCKOUT_FRAMES = 8;   // swallow the key that dismissed a card
+constexpr uint32_t RUN_DOUBLE_MS = 250;  // two presses of the run key this close are ultra speed
 
 struct Ctx {
   Screen      scr = SCR_BOOT;
@@ -39,9 +40,13 @@ struct Ctx {
   bool        enterStale = false;
 
   // Run is a toggle: each press of the run key flips runOn; runWas is the
-  // key's state last frame, for the edge.
+  // key's state last frame, for the edge. Two presses within RUN_DOUBLE_MS
+  // are ultra speed (ultraOn, with runOn), which the next single press ends,
+  // back to a walk. runTapMs is when the last single press landed, 0 for none.
   bool        runOn = false;
   bool        runWas = false;
+  bool        ultraOn = false;
+  uint32_t    runTapMs = 0;
 
   // The book's cursor, the title's, and where the controls card goes back to:
   // it is reachable from two places, and "back" has to mean the one it was

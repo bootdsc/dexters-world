@@ -22,6 +22,12 @@ Cardputer ADV and renamed.
   LICENSE-CardCraft.
 - No tool names a path on one machine: they read `local.env` (see
   `local.env.example`).
+- The browser's sound no longer crackles: every note started and stopped at
+  full level, a click each time. Tones now rise and fall over a few
+  milliseconds. `web/test_sound.mjs` records the page and counts the clicks.
+- Flight goes where the view points: forward with the view raised climbs.
+- Two quick presses of SHIFT are ultra speed, four times the run.
+- The browser's look keys are S and D.
 
 ---
 

@@ -2149,18 +2149,38 @@ uint32_t tick(State& s, const Input& inHeld) {
   // Flight steers at full strength and faster than walking; shift runs on the
   // ground and in the air alike.
   const float ctl = s.flying ? FLY_SPEED : (s.airborne ? AIR_CONTROL : 1.0f);
-  const float run = in.run ? RUN_MUL : 1.0f;
+  const float run = in.ultra ? RUN_MUL * ULTRA_MUL : (in.run ? RUN_MUL : 1.0f);
   float mx = 0.0f, my = 0.0f;
+  // Flight goes where the view points: forward with the view raised climbs,
+  // with it lowered sinks, and backing up does the reverse. The slope is the
+  // view's, measured from its resting place, so the view at rest flies level.
+  // The speed is shared between across and up, not added to.
+  float flyZ = 0.0f;
   if (fwd != 0.0f) {
-    const float v = fwd * ctl * run * walkSpeed() * juiceWalkMul(s) / (float)TICK_HZ;
+    float v = fwd * ctl * run * walkSpeed() * juiceWalkMul(s) / (float)TICK_HZ;
+    if (s.flying) {
+      const float slope = (s.pitch - (float)raycast::HORIZON) / raycast::PROJ;
+      const float k = 1.0f / sqrtf(1.0f + slope * slope);
+      flyZ = v * slope * k;
+      v *= k;
+    }
     mx += s.cam.dx * v;
     my += s.cam.dy * v;
   }
   if (s.airborne && !s.flying) { mx += s.airDX; my += s.airDY; }
   // Every tick, standing still included: a body found wedged gets itself out
-  // without needing a key pressed first.
-  if (!slide(s.cam.px, s.cam.py, mx, my, s.bodyR, fromH,
-             s.airborne ? s.footZ : -1.0f)) {
+  // without needing a key pressed first. A move longer than MOVE_STEP is made
+  // in equal parts, each tested, so ultra speed stops at a wall as a walk does.
+  bool free = true;
+  {
+    const float ax = fabsf(mx), ay = fabsf(my);
+    int parts = (int)ceilf((ax > ay ? ax : ay) / MOVE_STEP);
+    if (parts < 1) parts = 1;
+    for (int i = 0; i < parts && free; ++i)
+      free = slide(s.cam.px, s.cam.py, mx / (float)parts, my / (float)parts, s.bodyR,
+                   fromH, s.airborne ? s.footZ : -1.0f);
+  }
+  if (!free) {
     // Wedged, with no open space within reach: up and out onto the top of
     // the column it is in, as the grounded branch below does for a pillar
     // that grew around the body.
@@ -2183,10 +2203,10 @@ uint32_t tick(State& s, const Input& inHeld) {
   // A body in mid-air is the one case where the ground under it is NOT where it
   // is, so the reassignment below is gated rather than sitting beside the arc.
   if (s.flying) {
-    // No gravity: the keys set the climb outright, so letting go of both
-    // holds the height.
+    // No gravity: the keys and the view set the climb outright, so letting
+    // go of everything holds the height.
     const float climb = FLY_CLIMB * run / (float)TICK_HZ;
-    s.jumpVel = in.jump ? climb : (in.down ? -climb : 0.0f);
+    s.jumpVel = (in.jump ? climb : (in.down ? -climb : 0.0f)) + flyZ;
     s.footZ  += s.jumpVel;
     if (s.footZ > FLY_TOP) s.footZ = FLY_TOP;
 
