@@ -198,7 +198,7 @@ window.addEventListener('resize', layout);
 // Web Audio may only start from a press, on iPad most of all, so the context is
 // made on the first key or touch.
 const audio = {
-  ac: null, master: null, waves: null, rawTables: null, len: 16, ch: [], cache: new Map(),
+  ac: null, master: null, waves: null, rawTables: null, len: 16, ch: [], cache: new Map(), lead: 0.02,
   unlock() {
     if (!this.ac) {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -207,6 +207,7 @@ const audio = {
       this.master = this.ac.createGain();
       this.master.gain.value = 0.55;   // the Cardputer's speaker volume, 140 of 255
       this.master.connect(this.ac.destination);
+      this.lead = Math.min(0.06, Math.max(0.02, 2 * (this.ac.baseLatency || 0.01)));
       if (this.rawTables) this.buildWaves();
     }
     if (this.ac.state !== 'running') this.ac.resume();
@@ -229,12 +230,20 @@ const audio = {
   // dead. Each sound has two volumes in a row: its own, with the note's rise
   // and fall written on it when it starts, and one that only ever fades to
   // nothing when the sound is cut, so a cut never has to rewrite the first.
+  //
+  // Nothing is timed from the clock as it reads: everything starts `lead`
+  // later. The sound thread runs ahead of the page a burst at a time (10 ms on
+  // most sound cards), and a burst that falls between reading the clock and
+  // writing the note down puts the note's start in the past, its rise already
+  // over: about one note in a hundred started at full level, a click. `lead`
+  // is two bursts, 20 ms at the least, which no ear takes for a delay.
   ATTACK: 0.004, RELEASE: 0.012,
+  now() { return this.ac.currentTime + this.lead; },
   cut(ch) {
     const v = this.ch[ch];
     if (!v) return;
     this.ch[ch] = null;
-    const t = this.ac.currentTime;
+    const t = this.now();
     try {
       v.off.gain.setValueAtTime(1, t);
       v.off.gain.linearRampToValueAtTime(0, t + this.RELEASE);
@@ -243,7 +252,7 @@ const audio = {
   },
   play(ch, src, vol, seconds) {
     const g = this.ac.createGain(), off = this.ac.createGain();
-    const t = this.ac.currentTime, level = vol / 255;
+    const t = this.now(), level = vol / 255;
     src.connect(g); g.connect(off); off.connect(this.master);
     this.cut(ch);
     const v = { src, off };
@@ -251,6 +260,10 @@ const audio = {
     src.onended = () => { if (this.ch[ch] === v) this.ch[ch] = null; };
     if (seconds) {
       const up = Math.min(this.ATTACK, seconds / 4);
+      // At nothing from now, not from t: the sound and its volume are each
+      // rounded to a whole sample, and a sound that starts one sample before
+      // its volume is told to be nothing plays that sample at full level.
+      g.gain.value = 0;
       g.gain.setValueAtTime(0, t);
       g.gain.linearRampToValueAtTime(level, t + up);
       g.gain.setValueAtTime(level, t + seconds);

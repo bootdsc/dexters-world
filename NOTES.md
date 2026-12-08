@@ -202,6 +202,22 @@ time, and a sound that loses its channel is faded, not stopped: 0 clicks. The
 board's speaker code is untouched. The test hears what the page asks for, not
 one machine's sound card; the ear is still the owner's.
 
+A second, rarer click was left, about one note in a hundred, and the first
+recorder hid it: it ran on the page's thread and lost blocks, so a stray click
+looked like the recorder's. The recorder is now an AudioWorklet that accounts
+for every frame (its frame stamps stutter in Chromium, so they are added up,
+not compared), and the page is served over http for the test because a page
+opened as a file cannot load a worklet. The click was a note timed from the
+clock as it reads: the sound thread runs ahead in bursts, a burst between
+reading the clock and writing the note put the note's start in the past, and
+its 4 ms rise was over before it began. The test now sets the page's clock
+12 ms slow to make that every note (6 clicks of 7 notes before). The fix:
+every sound is written `lead` ahead (two bursts, 20 ms at least), and a tone's
+volume is held at nothing from now until then, because a sound and its volume
+are each rounded to a sample and one sample at full level is a click too
+(that one was a step of 0.55, found the moment the lead went in). 8 runs of 8
+at 0 clicks.
+
 Also 2026-12-08, from his play on the live page: flight follows the view
 (game.cpp, the slope of the view from its resting place; the view at rest
 flies level), two presses of the run key within RUN_DOUBLE_MS are ultra speed

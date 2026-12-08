@@ -15,14 +15,26 @@
 //   music.wav   the day tune, as a run plays it
 //   notes.wav   the tune's first notes and a note cut short, by themselves
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import { mkdirSync, rmSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { findBrowser, NO_BROWSER } from '../tools/local.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PAGE = join(ROOT, 'web', 'dist', 'index.html');
-const URL_ = process.argv[2] || pathToFileURL(PAGE).href;
+// The build is served from this machine for the test, not opened as a file:
+// a page opened as a file may not load the recorder's code.
+let server = null;
+async function address() {
+  if (process.argv[2]) return process.argv[2];
+  server = createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(readFileSync(PAGE));
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return `http://127.0.0.1:${server.address().port}/`;
+}
 const OUT = join(ROOT, 'dev', 'sound');
 const PROFILE = join(ROOT, 'dev', 'chrome-sound-profile');
 const CHROME = findBrowser();
@@ -63,27 +75,49 @@ async function press(k, ms = 60) { await keyDown(k); await sleep(ms); await keyU
 
 // The page's side. A recorder on the master volume, and a list of what the
 // game asked the page to play while it ran: [seconds, channel, hz, ms, wave].
-const RECORD_ON = `(() => {
-  const ac = audio.ac, sp = ac.createScriptProcessor(1024, 1, 1);
-  const rec = window.__rec = { sp, chunks: [], t0: -1, calls: [], voice: audio.voice, sample: audio.sample };
-  sp.onaudioprocess = (e) => {
-    if (rec.t0 < 0) rec.t0 = ac.currentTime;
-    rec.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+// The recorder runs on the sound thread (an AudioWorklet), so a busy page
+// cannot make it miss a block: a recorder on the page's own thread did, and a
+// missed block reads as a click that was never played. Each block comes with
+// the frame it started at, and the test fails if the frames from the first
+// block to the last are not all there. (The stamps themselves stutter: Chromium
+// gives two blocks in a row the same frame and the next one a frame late, so
+// they are added up, not compared one by one.) With nothing sounding the
+// thread hands the recorder no samples at all; that is silence. The first
+// 50 ms are left out: the recorder runs once before it is plugged in.
+const RECORD_ON = `(async () => {
+  const ac = audio.ac;
+  if (!window.__recReady) {
+    const src = 'registerProcessor("dw-rec", class extends AudioWorkletProcessor {' +
+      ' process(inputs) { const c = inputs[0][0]; this.port.postMessage({ f: currentFrame, c: c ? new Float32Array(c) : new Float32Array(128) }); return true; } });';
+    await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([src], { type: 'application/javascript' })));
+    window.__recReady = true;
+  }
+  const sp = new AudioWorkletNode(ac, 'dw-rec', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
+  const rec = window.__rec = { sp, chunks: [], t0: -1, first: -1, last: -1, from: Infinity, cut: Infinity, calls: [], voice: audio.voice, sample: audio.sample };
+  sp.port.onmessage = (e) => {
+    if (e.data.f < rec.from || e.data.f >= rec.cut) return;
+    if (rec.first < 0) { rec.first = e.data.f; rec.t0 = e.data.f / ac.sampleRate; }
+    rec.last = Math.max(rec.last, e.data.f + e.data.c.length);
+    rec.chunks.push(e.data.c);
   };
   audio.master.connect(sp); sp.connect(ac.destination);
+  rec.from = Math.ceil((ac.currentTime + 0.05) * ac.sampleRate);
   audio.voice = function (ch, hz, ms, wave, vol) { rec.calls.push([ac.currentTime, ch, hz, ms, wave]); return rec.voice.apply(this, arguments); };
   audio.sample = function (ch, ptr, pcm, rate, vol) { rec.calls.push([ac.currentTime, ch, 0, Math.round(1000 * pcm.length / rate), -1]); return rec.sample.apply(this, arguments); };
   return ac.sampleRate; })()`;
-const RECORD_OFF = `(() => {
+const RECORD_OFF = `(async () => {
   const rec = window.__rec, ac = audio.ac;
-  audio.master.disconnect(rec.sp); rec.sp.disconnect(); rec.sp.onaudioprocess = null;
+  rec.cut = Math.floor(ac.currentTime * ac.sampleRate);  // what comes after is the unplugging, not the game
+  audio.master.disconnect(rec.sp); rec.sp.disconnect();
   audio.voice = rec.voice; audio.sample = rec.sample;
+  await new Promise((r) => setTimeout(r, 200));        // the last blocks, still on their way
+  rec.sp.port.onmessage = null;
   let n = 0; for (const c of rec.chunks) n += c.length;
   const pcm = new Int16Array(n); let o = 0;
   for (const c of rec.chunks) for (let i = 0; i < c.length; ++i) pcm[o++] = Math.max(-32768, Math.min(32767, Math.round(c[i] * 32767)));
   const b = new Uint8Array(pcm.buffer); let s = '';
   for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768));
-  return { b64: btoa(s), t0: rec.t0, calls: rec.calls, rate: ac.sampleRate }; })()`;
+  return { b64: btoa(s), t0: rec.t0, calls: rec.calls, rate: ac.sampleRate, lost: rec.last - rec.first - n }; })()`;
 
 function wavFile(pcm, rate) {
   const b = Buffer.alloc(44 + pcm.length * 2);
@@ -99,6 +133,7 @@ async function recorded(name) {
   const raw = Buffer.from(r.b64, 'base64');
   const pcm = new Int16Array(raw.buffer, raw.byteOffset, raw.length / 2);
   writeFileSync(join(OUT, name + '.wav'), wavFile(pcm, r.rate));
+  check(r.lost === 0, `${name}.wav: the recorder missed nothing (${r.lost} samples of ${pcm.length})`);
   return { pcm, rate: r.rate, t0: r.t0, calls: r.calls };
 }
 
@@ -156,8 +191,9 @@ async function main() {
   await send('Runtime.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1256, height: 844, deviceScaleFactor: 1, mobile: false });
 
-  console.log('page: ' + URL_);
-  await send('Page.navigate', { url: URL_ });
+  const url = await address();
+  console.log('page: ' + (server ? PAGE + ', served at ' + url : url));
+  await send('Page.navigate', { url });
   let ready = false;
   for (let i = 0; i < 150 && !ready; ++i) { await sleep(100); ready = await evaluate('typeof ready !== "undefined" && ready'); }
   check(ready, 'the page loads and the game starts');
@@ -199,6 +235,30 @@ async function main() {
   let tail = 0;
   for (let i = Math.max(0, alone.pcm.length - Math.round(alone.rate * 0.4)); i < alone.pcm.length; ++i) tail = Math.max(tail, Math.abs(alone.pcm[i]));
   check(tail === 0, `silence() leaves nothing sounding (${tail})`);
+
+  // ---- the same notes, asked for late ---------------------------------------------------
+  // The sound thread runs ahead in bursts, and a burst can fall between the
+  // page reading the clock and the note being written down. The page's clock
+  // is set 12 ms slow here, which is that case every time instead of once in
+  // a hundred notes: a note timed from the clock alone starts with its fade
+  // in already over, at full level.
+  await evaluate(`(() => {
+    const real = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'currentTime').get;
+    Object.defineProperty(audio.ac, 'currentTime', { configurable: true, get() { return real.call(this) - 0.012; } });
+  })()`);
+  await evaluate(RECORD_ON);
+  await evaluate(`new Promise((res) => {
+    const plan = [[0, 4, 262, 1000, 38], [0, 5, 175, 2000, 30], [1000, 4, 294, 500, 38], [1500, 4, 262, 500, 38],
+                  [2200, 4, 220, 1000, 38], [2500, 4, 196, 1000, 38], [3700, 5, 175, 1000, 30]];
+    for (const [at, ch, hz, ms, vol] of plan) setTimeout(() => audio.voice(ch, hz, ms, 2, vol), at);
+    setTimeout(() => audio.silence(), 4000);
+    setTimeout(res, 4600);
+  })`);
+  const late = await recorded('late');
+  await evaluate(`(() => { delete audio.ac.currentTime; })()`);
+  const c = clicks(late, false);
+  check(c.rms > 0.005, `the late notes are heard (level ${c.rms.toFixed(3)})`);
+  check(c.n === 0, `no click when a note is asked for 12 ms late (${c.n} clicks${c.n ? ', the worst a step of ' + c.worst.toFixed(3) + ' of full level, at ' + c.at.slice(0, 12).join(' ') + ' s' : ''})`);
   await evaluate(`(() => { Module.dwAudio = window.__dw; })()`);
 
   check(consoleLines.length === 0, `no errors on the page${consoleLines.length ? ': ' + consoleLines.slice(0, 3).join(' | ') : ''}`);
@@ -208,6 +268,7 @@ async function main() {
 main().catch((e) => { console.log('FAIL ' + (e && e.message || e)); ++failures; })
   .finally(async () => {
     try { ws && ws.close(); } catch {}
+    try { server && server.close(); } catch {}
     chrome.kill();
     await sleep(300);
     console.log(`VERDICT ${failures ? 'FAIL' : 'PASS'} (${failures} failed)`);
