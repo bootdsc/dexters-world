@@ -121,10 +121,17 @@ constexpr float slopeFor(int horizon) {
 // MAX_DIST is where the board starts; the frame-time governor
 // (render/governor.h) moves the stop between GOV_FLOOR and MAX_DIST_CEIL.
 // Without the governor (host, browser) the stop is fixed at MAX_DIST_CEIL.
-// render::setMaxDist clamps anything to 2..MAX_DIST_CAP.
+// render::setMaxDist clamps anything to 2..MAX_DIST_CAP: the console's dist
+// and the Settings row. 64 on the board; 512 in the browser and on the host,
+// where past the big worlds' 96-cell window the rays read the far terrain
+// (world::farGround).
 constexpr float MAX_DIST      = 17.0f;
 constexpr float MAX_DIST_CEIL = 40.0f;
+#if defined(ESP_PLATFORM)
 constexpr float MAX_DIST_CAP  = 64.0f;
+#else
+constexpr float MAX_DIST_CAP  = 512.0f;
+#endif
 #ifndef DW_GOVERNOR
 #if defined(ESP_PLATFORM)
 #define DW_GOVERNOR 1
@@ -209,9 +216,18 @@ constexpr bool isFrameMat(uint8_t mat) { return mat >= MAT_FRAME; }
 constexpr int MAX_OPEN = 6;
 struct OpenSpan { int16_t y0, y1; };
 
+// A span's distance in 8.8 cells. 16 bits on the board, where the far stop is
+// 64 cells and the span array sits on a small task stack; 32 in the browser,
+// whose 512-cell stop is past what 16 bits hold (256 cells).
+#if defined(ESP_PLATFORM)
+typedef uint16_t DistQ8;
+#else
+typedef uint32_t DistQ8;
+#endif
+
 struct Span {
   int16_t  y0, y1;    // screen rows [y0, y1), already clipped to the panel
-  uint16_t distQ8;    // 8.8 fixed distance, for the shade band
+  DistQ8   distQ8;    // 8.8 fixed distance, for the shade band
   uint8_t  mat;       // world::Block
   uint8_t  face;      // Face — drives which of the three shade tables is used
   uint8_t  sel;       // 1 = this span belongs to the block the crosshair is on

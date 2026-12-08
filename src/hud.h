@@ -116,4 +116,29 @@ inline bool& minimapFlag() {
 inline void setMinimap(bool on) { minimapFlag() = on; }
 inline bool minimap() { return minimapFlag(); }
 
+// ---- the world map (M in play; src/worldmap.inl) ------------------------------
+//
+// The whole screen, the world seen from above: pan, turn and zoom anywhere, an
+// arrow where the player is and which way they face, and a ring as far as the
+// view reaches. At the closest zoom T puts the player on the cell in the middle.
+// The app keeps the view (MapView) and reads the keys; this only draws it.
+constexpr int WMAP_W = 480, WMAP_H = 320;
+constexpr int WMAP_TOP = 40, WMAP_BOTTOM = 280;   // the bands the words sit in
+constexpr int WMAP_ZOOM_N = 7;                    // 1/8 to 8 pixels a cell, doubling
+constexpr int WMAP_FIT = 160;                     // the widest zoom shows the world this big
+struct MapView {
+  float cx = 0.0f, cy = 0.0f;   // the world position in the middle of the screen
+  float ang = 0.0f;             // turn in radians; 0 is north (-y) up
+  int   zoom = 4;               // a level, 0 to WMAP_ZOOM_N - 1
+  int   dist = 0;               // the draw distance setting, 0 for Auto
+  float reach = 0.0f;           // how far the view reaches now, in cells: the ring
+  const char* note = nullptr;   // one line over the keys, or none
+};
+float mapPpc(int zoom);         // pixels a cell at a zoom level
+int   mapZoomMin();             // the widest level for this world's size
+float mapPlayerX(const game::State& s);   // the player's world position
+float mapPlayerY(const game::State& s);
+void  worldMap(const game::State& s, const MapView& v);
+const char* mapHint(bool touch, int line);   // the key lines along the bottom
+
 }  // namespace ui

@@ -1437,7 +1437,12 @@ static void test_dist_fps_and_diag(void) {
   TEST_ASSERT_TRUE(fake::s_override);
   TEST_ASSERT_EQUAL_STRING("Draw distance 30 cells, fixed.", lineBack(0));
   run("dist 1");
-  TEST_ASSERT_TRUE(strstr(joinBack(2), "cells: 1 is out of range (2 to 64).") != nullptr);
+  TEST_ASSERT_TRUE(strstr(joinBack(2), "cells: 1 is out of range (2 to 512).") != nullptr);
+  run("dist 600");   // past the host's and the browser's 512
+  TEST_ASSERT_TRUE(strstr(joinBack(2), "cells: 600 is out of range (2 to 512).") != nullptr);
+  run("dist 512");
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 512.0f, fake::s_dist);
+  run("dist 30");
   TEST_ASSERT_FLOAT_WITHIN(0.001f, 30.0f, fake::s_dist);
   run("dist AUTO");
   TEST_ASSERT_FALSE(fake::s_override);

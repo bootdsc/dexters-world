@@ -643,7 +643,11 @@ int pauseItems(MenuItem* items, uint8_t* rows, bool files) {
   return n;
 }
 
+#if defined(ESP_PLATFORM)
 static const int kDistSteps[DIST_STEP_N] = { 0, 12, 16, 20, 24, 28, 32, 40 };
+#else
+static const int kDistSteps[DIST_STEP_N] = { 0, 12, 16, 20, 24, 28, 32, 40, 48, 64, 96, 128 };
+#endif
 int distStepAt(int i) { return kDistSteps[i < 0 ? 0 : (i >= DIST_STEP_N ? DIST_STEP_N - 1 : i)]; }
 
 int distStep(int d, int delta, bool wrap) {

@@ -83,6 +83,12 @@ float worldDelta(float a, float b) {
 static inline int winCol(int lx) { int k = wrapX(lx) - s_lx0; return k < 0 ? k + W : k; }
 static inline int winRow(int ly) { int k = wrapY(ly) - s_ly0; return k < 0 ? k + H : k; }
 
+void windowReach(int lx, int ly, int& xLo, int& xHi, int& yLo, int& yHi) {
+  const int kx = winCol(lx), ky = winRow(ly);
+  xLo = -kx; xHi = W - 1 - kx;
+  yLo = -ky; yHi = H - 1 - ky;
+}
+
 bool nearWindowEdge(float lx, float ly, int margin) {
   if (!s_windowed) return false;
   const int kx = winCol((int)floorf(lx)), ky = winRow((int)floorf(ly));
@@ -204,6 +210,48 @@ static int bigGround(int wx, int wy, uint8_t& top) {
   return h;
 }
 static inline int bigHeight(int wx, int wy) { uint8_t t; return bigGround(wx, wy, t); }
+
+// ---- the far terrain ----------------------------------------------------------
+//
+// bigGround, cached for the rays past the window: 1024 x 1024 cells indexed by
+// world position modulo 1024, each tagged with which 1024-cell tile of the world
+// it holds (the Globe is 2240 across) and the cache's generation, so a new
+// world, a load or the world ender empties it by moving the generation on.
+// 4 MB, so the browser and the host only; the board stops at its window.
+#if !defined(ESP_PLATFORM)
+constexpr int FAR_N = 1024;
+static uint8_t  s_farH[FAR_N * FAR_N];
+static uint8_t  s_farTop[FAR_N * FAR_N];
+static uint16_t s_farTag[FAR_N * FAR_N];
+static uint8_t  s_farGen = 1;
+
+static void farForget() {
+  if (++s_farGen == 0) {
+    for (int i = 0; i < FAR_N * FAR_N; ++i) s_farTag[i] = 0;
+    s_farGen = 1;
+  }
+}
+
+bool farField() { return s_windowed && !s_destroyed; }
+
+void farGround(int wx, int wy, int& h, uint8_t& top) {
+  wx = wrapS(wx); wy = wrapS(wy);
+  const int i = (wy & (FAR_N - 1)) * FAR_N + (wx & (FAR_N - 1));
+  const uint16_t tag = (uint16_t)((s_farGen << 8) | ((wx >> 10) << 4) | (wy >> 10));
+  if (s_farTag[i] != tag) {
+    uint8_t t = B_BEDROCK;
+    s_farH[i] = (uint8_t)bigGround(wx, wy, t);
+    s_farTop[i] = t;
+    s_farTag[i] = tag;
+  }
+  h = s_farH[i];
+  top = s_farTop[i];
+}
+#else
+static void farForget() {}
+bool farField() { return false; }
+void farGround(int, int, int& h, uint8_t& top) { h = 0; top = B_BEDROCK; }
+#endif
 
 // ---- buildings: one per 16x16 region at most ----------------------------------
 
@@ -811,6 +859,7 @@ static void windowReset() {
   s_destroyed = false;
   editsClear();
   slotCachesClear();
+  farForget();
 }
 
 static int scaledPeriod(int p) { return (p * s_S + W / 2) / W; }
@@ -829,6 +878,7 @@ static bool generateBig(uint32_t seed) {
   s_S = kSizeCells[s_size];
   s_windowed = true;
   windowPeriods();
+  farForget();
   // The world's spawn, its middle, lands on the window's middle.
   s_lx0 = s_ly0 = 0;
   s_wx0 = s_S / 2 - W / 2;
@@ -842,6 +892,7 @@ static bool generateBig(uint32_t seed) {
 
 static void windowDestroyed() {
   s_destroyed = true;
+  farForget();
   editsClear();
   s_parkN = 0;
 }
@@ -852,5 +903,6 @@ static void windowAfterLoad() {
   s_S = kSizeCells[s_size];
   windowPeriods();
   slotCachesClear();
+  farForget();
   if (s_parkN < 0 || s_parkN > FRAMES_MAX) s_parkN = 0;
 }

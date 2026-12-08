@@ -195,9 +195,12 @@ static void test_a_big_world_follows_the_player(void) {
   s.angle = 0.0f; raycast::setAngle(s.cam, s.angle);
   const float startW = world::worldPX(s.cam.px);
   keepWalkStart(s);
-  ticks(s, Input(), 30 * TICK_HZ);
+  // Fifteen seconds: far enough to leave the window, and short of half the
+  // 256-cell world, past which the short way round runs the other way.
+  ticks(s, Input(), 15 * TICK_HZ);
   TEST_ASSERT_TRUE(s.keepWalk);
   TEST_ASSERT_TRUE(s.kwCells > 60);
+  TEST_ASSERT_TRUE(fabsf(s.kwDX) < 120.0f);
   // Moved well past the window's own half width, in world cells, and the
   // world position agrees with the distance kept.
   const float far = fabsf(s.kwDX) > fabsf(s.kwDY) ? fabsf(s.kwDX) : fabsf(s.kwDY);

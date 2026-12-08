@@ -209,7 +209,7 @@ struct Painter {
     return (uint16_t)((int32_t)(rows * (float)stepQ12) & 0xFFFF);
   }
 
-  bool paint(int a, int b, uint16_t distQ8, uint8_t mat, uint8_t face,
+  bool paint(int a, int b, DistQ8 distQ8, uint8_t mat, uint8_t face,
              uint8_t sel, uint8_t tint, uint8_t cap, uint8_t lit, uint8_t u,
              int& topRow) {
     if (a < 0) a = 0;
@@ -322,6 +322,25 @@ static inline DW_INLINE bool nextRun(uint32_t m, int from, int& base, int& top) 
   return true;
 }
 
+// The far terrain (browser and host): a big world keeps only 96 cells about
+// the player, so a draw distance past that walks on through world::farGround,
+// the bare ground of each cell with its top block. Its sides are dirt under
+// grass, stone under lava, and the top block's own material otherwise.
+#if defined(ESP_PLATFORM)
+#define DW_FAR 0
+#else
+#define DW_FAR 1
+#endif
+
+#if DW_FAR
+static inline uint8_t farSide(uint8_t top, int k, int h) {
+  if (k >= h - 1) return top;
+  if (top == world::B_GRASS) return world::B_DIRT;
+  if (top == world::B_LAVA) return world::B_STONE;
+  return top;
+}
+#endif
+
 int castColumn(const Camera& cam, int x, int selX, int selY, int selZ,
                Span* out, ColumnResult& res) {
   const float camX = s_camX[x];
@@ -343,6 +362,26 @@ int castColumn(const Camera& cam, int x, int selX, int selY, int selZ,
   // Offsets above come from the eye; from here on the cell is a world index.
   mapX = world::wrapX(mapX);
   mapY = world::wrapY(mapY);
+
+#if DW_FAR
+  // Steps taken from the eye's cell. Past the offsets the window holds
+  // (xLo..xHi, yLo..yHi) a big world's cells come from the far terrain; and a
+  // stop past half the world meets cells a second time, so the selection is
+  // only ever the copy within half a window of the eye.
+  int ox = 0, oy = 0;
+  const bool farOn = world::farField();
+  int xLo = -32768, xHi = 32767, yLo = -32768, yHi = 32767, eyeWX = 0, eyeWY = 0;
+  if (farOn) {
+    world::windowReach(mapX, mapY, xLo, xHi, yLo, yHi);
+    eyeWX = world::worldX(mapX);
+    eyeWY = world::worldY(mapY);
+  }
+  // Distances held as 8.8 stop a little past the stop: the fog is shut there,
+  // and the shade's 32-bit products stay in range at any stop.
+  const float qMax = (g_maxDist + 2.0f) * 256.0f;
+#else
+  const float qMax = 65535.0f;
+#endif
 
   // Converted once. It is a variable now rather than a compile-time constant,
   // and it appears in nine projections inside the per-cell loop — leaving the
@@ -373,8 +412,30 @@ int castColumn(const Camera& cam, int x, int selX, int selY, int selZ,
     if (res.nOpen == 0 || dNear >= stopAt || n >= MAX_SPANS - 12) break;
 
     const float dFar = (sideX < sideY) ? sideX : sideY;
+#if DW_FAR
+    const bool far = farOn && (ox < xLo || ox > xHi || oy < yLo || oy > yHi);
+    const bool selCell = (mapX == selX && mapY == selY) && !far &&
+                         (unsigned)(ox + world::W / 2 - 1) < (unsigned)(world::W - 1) &&
+                         (unsigned)(oy + world::H / 2 - 1) < (unsigned)(world::H - 1);
+    world::Cell cell;
+    if (!far) {
+      cell = world::cellAt(mapX, mapY);
+    } else {
+      int fh = 0;
+      uint8_t ft = world::B_BEDROCK;
+      world::farGround(eyeWX + ox, eyeWY + oy, fh, ft);
+      cell.solid = fh >= 32 ? ~0u : ((1u << fh) - 1u);
+      cell.h = (uint8_t)fh;
+      cell.top = ft;
+      cell.light = 0;
+      cell.surf = (uint8_t)fh;
+    }
+#define DW_MAT(k) (far ? farSide(cell.top, (k), cell.h) : world::matAt(mapX, mapY, (k)))
+#else
     const bool  selCell = (mapX == selX && mapY == selY);
     const world::Cell cell = world::cellAt(mapX, mapY);
+#define DW_MAT(k) world::matAt(mapX, mapY, (k))
+#endif
     const uint8_t lit = cell.light;
 
     const float df = dFar < 0.02f ? 0.02f : dFar;
@@ -408,7 +469,8 @@ int castColumn(const Camera& cam, int x, int selX, int selY, int selZ,
     // walked through (2026-12-02).
     bool faceReady = false;
     uint8_t  wallU = 0;
-    uint16_t qn = 0, qf = 0, vStepQ12 = 0;
+    DistQ8   qn = 0, qf = 0;
+    uint16_t vStepQ12 = 0;
     float    invStep = 0.0f;
 
     // The overall open extent, for rejecting whole runs without touching them.
@@ -463,8 +525,8 @@ int castColumn(const Camera& cam, int x, int selX, int selY, int selZ,
         const float wall = fracOf((enterFace == F_NS) ? (cam.py + dNear * rdy)
                                                       : (cam.px + dNear * rdx));
         wallU = (uint8_t)(wall * 255.0f);
-        qn = (uint16_t)(dNear * 256.0f > 65535.0f ? 65535.0f : dNear * 256.0f);
-        qf = (uint16_t)(df * 256.0f > 65535.0f ? 65535.0f : df * 256.0f);
+        qn = (DistQ8)(dNear * 256.0f > qMax ? qMax : dNear * 256.0f);
+        qf = (DistQ8)(df * 256.0f > qMax ? qMax : df * 256.0f);
         // Texels per screen row, 8.8. A block is one world unit tall and pitch
         // is a shear rather than a rotation, so one unit is always invNear
         // pixels, and this is one divide a drawn cell where it was one a run.
@@ -472,14 +534,14 @@ int castColumn(const Camera& cam, int x, int selX, int selY, int selZ,
         // arithmetic, but -ffast-math may take that reciprocal as an estimate,
         // and on the host at -O3 that moved a dozen pixels a scene. invStep
         // only bounds the side loop, a block either way, so it can be one.
-        // Bounded rather than trusted: at MAX_DIST_CAP this is 16 * 64 * 4096
-        // / 320 = 13107, so the uint16 has room to spare. The assert is what
-        // says so if the cap is ever raised past what it holds.
-        static_assert((double)(textures::TEX_N << 12) * MAX_DIST_CAP / PROJ < 65536.0,
-                      "vStepQ12 must fit a uint16 at the far clip");
+        // Bounded rather than trusted: at 64 cells this is 16 * 64 * 4096
+        // / 320 = 13107. Past about 320 cells (the browser's far terrain) it
+        // would not fit a uint16; a block is under a row tall there, so the
+        // step is held at the top of the range.
         const float inv = pinned(invNear);
         invStep = 1.0f / inv;
-        vStepQ12 = (uint16_t)((float)(textures::TEX_N << 12) / inv);
+        const float vs = (float)(textures::TEX_N << 12) / inv;
+        vStepQ12 = (uint16_t)(vs < 65535.0f ? vs : 65535.0f);
       }
 
       // -- underside, seen from below. A slab's floor is the ceiling of
@@ -507,7 +569,7 @@ int castColumn(const Camera& cam, int x, int selX, int selY, int selZ,
           if (b > selGeo1) selGeo1 = b;
         }
         paint.paint(ya < yb ? ya : yb, ya < yb ? yb : ya, qf,
-                    world::matAt(mapX, mapY, run.base), F_BOT, selHere ? 1 : 0,
+                    DW_MAT(run.base), F_BOT, selHere ? 1 : 0,
                     tintOf(mapX, mapY, run.base), 0, lit, wallU, track);
       }
 
@@ -555,14 +617,18 @@ int castColumn(const Camera& cam, int x, int selX, int selY, int selZ,
         // Picture frames: which face of this cell the ray sees, and whether
         // any frame could be on this column at all. With no frames hung the
         // filter is zero and this is one AND.
+#if DW_FAR
+        const bool frameCell = !far && world::framesNear(mapX, mapY);
+#else
         const bool frameCell = world::framesNear(mapX, mapY);
+#endif
         const int fside = (enterFace == F_NS) ? (stepX > 0 ? 0 : 1)
                                               : (stepY > 0 ? 2 : 3);
         int k = kLo;
         while (k < kHi) {
           const int fr = frameCell ? world::frameAt(mapX, mapY, k, fside) : -1;
           const uint8_t mat = fr >= 0 ? (uint8_t)(MAT_FRAME + fr)
-                                      : world::matAt(mapX, mapY, k);
+                                      : DW_MAT(k);
           const bool selHere = (selCell && k == selZ);
 
           // How far this run of like blocks goes. Stops at a material change,
@@ -572,7 +638,7 @@ int castColumn(const Camera& cam, int x, int selX, int selY, int selZ,
           if (!selHere && fr < 0)
             while (kEnd < kHi
                    && !(selCell && kEnd == selZ)
-                   && world::matAt(mapX, mapY, kEnd) == mat
+                   && DW_MAT(kEnd) == mat
                    && !(frameCell && world::frameAt(mapX, mapY, kEnd, fside) >= 0))
               ++kEnd;
 
@@ -615,7 +681,7 @@ int castColumn(const Camera& cam, int x, int selX, int selY, int selZ,
         // height zero is the base plane, which matAt calls bedrock and
         // cell.top does not, so that one still asks.
         const uint8_t mat = (run.ground && run.top > 0)
-                                ? cell.top : world::matAt(mapX, mapY, run.top - 1);
+                                ? cell.top : DW_MAT(run.top - 1);
         const float dz = cam.z - (float)run.top;
         const int yb = clampRow(horizon + dz * invNear);
         const int yt = clampRow(horizon + dz * invFar);
@@ -647,10 +713,17 @@ nextrun:
     }
 
     // The world is a torus: the cell index wraps once per step, here, and the
-    // geometry never sees it -- sideX and sideY are distances from the eye, and
-    // the stop is well under half the world, so no cell is met twice.
+    // geometry never sees it -- sideX and sideY are distances from the eye. A
+    // stop past half the world (the browser's long draw distances) meets cells
+    // again, which on Small is the torus seen the long way round; a big world's
+    // walk is on the far terrain by then.
+#undef DW_MAT
     if (sideX < sideY) { sideX += deltaX; mapX = world::stepX(mapX, stepX); enterFace = F_NS; }
     else               { sideY += deltaY; mapY = world::stepY(mapY, stepY); enterFace = F_EW; }
+#if DW_FAR
+    if (enterFace == F_NS) ox += stepX;   // the step just taken was along x
+    else                   oy += stepY;
+#endif
     dNear = dFar;
     invNear = invFar;
   }
@@ -714,6 +787,16 @@ bool pick(const Camera& cam, float maxDist, Hit& hit) {
   mapX = world::wrapX(mapX);
   mapY = world::wrapY(mapY);
 
+  // How far the ray may go across the grid, in cells from the eye's own cell.
+  // A big world's grid is a window, and past its edge the torus joins columns
+  // 96 apart, so a long reach (the building guns) would land on a block nowhere
+  // near where the crosshair is: the ray stops at the edge instead. A Small
+  // world is the whole world, and only a full lap back to the eye is refused.
+  int xLo = -(world::W - 1), xHi = world::W - 1;
+  int yLo = -(world::H - 1), yHi = world::H - 1;
+  if (world::windowed()) world::windowReach(mapX, mapY, xLo, xHi, yLo, yHi);
+  int ox = 0, oy = 0;
+
   // Which way the ray entered the cell being examined, so a side hit knows
   // which face it landed on. The camera's own cell is never a side hit, so the
   // initial value is only ever read after the first step has set it.
@@ -722,6 +805,7 @@ bool pick(const Camera& cam, float maxDist, Hit& hit) {
 
   float dNear = 0.0f;
   for (int stepN = 0; stepN < MAX_STEPS && dNear < hMax; ++stepN) {
+    if (ox < xLo || ox > xHi || oy < yLo || oy > yHi) return false;
     const float dFar = (sideX < sideY) ? sideX : sideY;
 
     // The height the ray has at each end of its crossing of this cell. At the
@@ -810,10 +894,10 @@ bool pick(const Camera& cam, float maxDist, Hit& hit) {
 
     if (sideX < sideY) {
       sideX += deltaX; mapX = world::stepX(mapX, stepX);
-      enterFace = F_NS; enterStepX = stepX;
+      enterFace = F_NS; enterStepX = stepX; ox += stepX;
     } else {
       sideY += deltaY; mapY = world::stepY(mapY, stepY);
-      enterFace = F_EW; enterStepY = stepY;
+      enterFace = F_EW; enterStepY = stepY; oy += stepY;
     }
     dNear = dFar;
   }

@@ -548,21 +548,29 @@ constexpr float JUMP_VEL     = 6.8f;  // cells/second, up -- see above before ch
 constexpr float JUMP_FWD     = 4.5f;  // cells/second, along the facing direction
 constexpr float AIR_CONTROL  = 0.35f; // how much of normal move input still steers
 // Shift runs, on the ground and in flight alike. Ultra speed (Input::ultra) is
-// ULTRA_MUL times the run.
-constexpr float RUN_MUL      = 1.6f;
+// ULTRA_MUL times the run. The run was 1.6 times the walk, now 2.1.
+constexpr float RUN_MUL      = 2.1f;
 constexpr float ULTRA_MUL    = 4.0f;
 // The longest move the body makes in one test against the world, in cells. A
 // faster move is made in several, so no speed carries it through a wall.
 constexpr float MOVE_STEP    = 0.25f;
 // Flight: the walk speed times FLY_SPEED along the view, FLY_CLIMB cells a
 // second straight up or down on the jump and down keys, and the feet no higher
-// than FLY_TOP, a little over the tallest build.
-constexpr float FLY_SPEED    = 1.5f;
+// than FLY_TOP: four times the old ceiling of 34, a little over the tallest
+// build, so the world can be seen from well above it. Everything that tests a
+// block at a height already answers "nothing" above the world's top, MAX_H.
+// FLY_SPEED was 1.5 at the old walk of 3.1; the walk doubled and this halved,
+// so flight is as fast as it was (4.65 cells a second).
+constexpr float FLY_SPEED    = 0.75f;
 constexpr float FLY_CLIMB    = 5.0f;
-constexpr float FLY_TOP      = 34.0f;
+constexpr float FLY_TOP      = 136.0f;
 // The building guns: their reach in cells, ticks between shots while the key is
-// held (six a second), and how long the beam shows after each.
-constexpr float GUN_REACH    = 40.0f;
+// held (six a second), and how long the beam shows after each. The reach is a
+// distance along the beam, four times the old 40, so the ground straight below
+// is in reach from the flight ceiling. Across the ground the beam also stops at
+// the edge of the 96-cell window a big world keeps loaded (raycast::pick), as
+// nothing past it can be changed.
+constexpr float GUN_REACH    = 160.0f;
 constexpr int   GUN_TICKS    = TICK_HZ / 6;
 constexpr int   BEAM_TICKS   = 6;
 constexpr float DROP_REACH   = 1.10f; // how close you have to be to collect one

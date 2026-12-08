@@ -46,6 +46,7 @@ enum Key : int {
   K_Z,            // 26: sink while flying
   K_MINUS,        // 27: step back along the bar, or the gun's block
   K_PLUS,         // 28: ...and forward
+  K_MAP,          // 29: the world map, M
   K_COUNT
 };
 
@@ -243,6 +244,11 @@ void update() {
   const bool con = held(K_CON);
   b.consoleEdge = con && !prevCon;
   prevCon = con;
+
+  static bool prevMap = false;
+  const bool map = held(K_MAP);
+  b.mapEdge = map && !prevMap;
+  prevMap = map;
 
   // Any key or touch button going down, for the screens any key leaves.
   static bool prevHeld[K_COUNT] = {};

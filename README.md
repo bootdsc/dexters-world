@@ -111,6 +111,16 @@ well as SPACE.
 | Confirm, back | ENTER, ESC |
 | Pause | ESC |
 | Mod console | T |
+| World map | M |
+
+On the world map the arrows move it, S and D turn it, plus and minus (or W
+and A) zoom it, TAB steps the draw distance, ENTER brings it back to you, and
+M or ESC goes back to play. Zoomed all the way in, T teleports you to the
+cell under the crosshair. On a touch screen the MAP button opens it and JUMP
+teleports.
+
+Every new game starts on the same world. The console's `newworld` makes a
+random one, and `newworld <seed>` a chosen one.
 
 ## Tests
 
@@ -120,6 +130,7 @@ pio test -e native-render   # every screen, compared pixel for pixel
 node web/test_web.mjs       # the browser build, played in headless Chrome
 node web/test_save.mjs      # save and load, through the real download and file picker
 node web/test_sound.mjs     # records what the page plays and checks no note clicks
+node tools/press_map.mjs    # the world map: zoom, move, turn, teleport
 ```
 
 The render tests draw each screen on the PC through the same code the board

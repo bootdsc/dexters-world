@@ -49,7 +49,7 @@ static void checkState(const State& s, uint32_t prevPoints) {
   // Never under the floor of the world, in the air or not: a jump that does
   // not land falls forever.
   CHECK(s.footZ >= 0.0f && s.cam.z >= 0.0f);
-  CHECK(s.footZ <= (float)world::MAX_H + 2.0f);
+  CHECK(s.footZ <= FLY_TOP);   // the flight ceiling, the highest a body goes
   // -- health
   CHECK(s.hp >= 0 && s.hp <= s.maxHp);
   CHECK(s.maxHp == 10);

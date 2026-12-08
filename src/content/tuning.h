@@ -17,7 +17,7 @@ namespace game {
 
 constexpr float PLAYER_RADIUS = 0.26f;
 constexpr float MOB_RADIUS    = 0.30f;
-constexpr float MOVE_SPEED    = 3.1f;    // cells/second
+constexpr float MOVE_SPEED    = 6.2f;    // cells/second (twice the old 3.1)
 
 // Looking up and down, in horizon pixels per second.
 //

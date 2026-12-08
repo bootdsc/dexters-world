@@ -198,8 +198,14 @@ int pauseItems(MenuItem* items, uint8_t* rows, bool files = false);
 
 // Draw distance: 0 is Auto (the frame-time governor on the board, the full
 // stop in the browser), the rest fixed stops in cells, the console's dist.
+// The browser goes on to 128 (the console's dist to 512); the board stops at
+// 40, its governor's ceiling.
+#if defined(ESP_PLATFORM)
 constexpr int DIST_STEP_N = 8;
-int distStepAt(int i);                  // 0, 12, 16, 20, 24, 28, 32, 40
+#else
+constexpr int DIST_STEP_N = 12;
+#endif
+int distStepAt(int i);                  // 0, 12, 16, 20, 24, 28, 32, 40, then 48, 64, 96, 128
 // One step from d along that list: delta -1 or +1. Stops at both ends unless
 // wrap. A value between steps (the console's dist 18) steps to its neighbor.
 int distStep(int d, int delta, bool wrap);

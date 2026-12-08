@@ -9,16 +9,22 @@
 #include <stdint.h>
 
 #include "game.h"
+#include "hud.h"
 #include "ui.h"
 
 namespace app {
+
+// The seed every new game starts on (app.cpp, startRun): one world, the same
+// each time. Picked from 400 Small worlds for its mix of grass, sand and snow
+// and a castle whole inside the map.
+constexpr uint32_t DEFAULT_SEED = 292;
 
 // New screens go at the end: the web test reads these numbers. SCR_UNUSED7
 // was the shop screen (retired 2026-12-03, the shop is a room in the world
 // now); its number is kept so the ones after it stay put.
 enum Screen : uint8_t { SCR_TITLE, SCR_PLAY, SCR_PAUSE, SCR_CRAFT, SCR_RECIPES,
                         SCR_CONTROLS, SCR_DEAD, SCR_UNUSED7, SCR_GONE,
-                        SCR_BOOT, SCR_LOADING, SCR_CREDITS, SCR_COUNT };
+                        SCR_BOOT, SCR_LOADING, SCR_CREDITS, SCR_MAP, SCR_COUNT };
 
 // How long the empty grid is shown before the sign goes up, in frames.
 constexpr int GONE_FRAMES = 90;
@@ -57,6 +63,12 @@ struct Ctx {
 
   // The frames since the world ender went off.
   int         goneFrames = 0;
+
+  // The world map: where it looks, how it is turned and zoomed (kept from one
+  // opening to the next, the middle put back on the player each time), and
+  // the jump key's state last frame, for the touch pad's teleport.
+  ui::MapView map;
+  bool        mapJumpWas = false;
 
   // The old frame counter's switch. Nothing draws it now (the HUD engineer's
   // diagnostics overlay replaces it); the dev tools still flip it.

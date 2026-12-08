@@ -580,6 +580,17 @@ bool nearWindowEdge(float lx, float ly, int margin);
 // Rebuilds the whole window around world position (wx, wy) and says where that
 // position now is locally. For a teleport or a respawn across a big world.
 void recenter(float wx, float wy, float& lx, float& ly);
+// How far the window reaches from local cell (lx, ly): it holds the columns
+// lx + xLo .. lx + xHi and the rows ly + yLo .. ly + yHi (xLo, yLo <= 0).
+void windowReach(int lx, int ly, int& xLo, int& xHi, int& yLo, int& yHi);
+// The far terrain, for a draw distance past the window (raycast.cpp): true
+// where farGround answers, a big world in the browser or on the host. Not on
+// the board, not on Small (stored whole), not after the world ender.
+bool farField();
+// Ground height and top block of world cell (wx, wy), any coordinate (the
+// world wraps): the generator's bare terrain, without buildings, trees or the
+// player's edits. Cached, 1024 cells square, so each cell is worked out once.
+void farGround(int wx, int wy, int& h, uint8_t& top);
 // World position of a local one, as floats; identity on Small.
 float worldPX(float lx);
 float worldPY(float ly);

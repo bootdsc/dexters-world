@@ -61,6 +61,9 @@ struct Buttons {
   // The mod console's key went down this frame: T on a keyboard. On touch
   // the pause card's Mod menu row opens it. The app opens the console on it.
   bool consoleEdge = false;
+  // The world map's key went down this frame: M on the browser's keyboard, the
+  // MAP button on its touch pad. The board leaves it false (no key for it yet).
+  bool mapEdge = false;
   // Any key or touch button went down this frame, modifiers, Space, Q, E, S
   // and T included: the screens any key leaves (boot, credits).
   bool anyEdge = false;

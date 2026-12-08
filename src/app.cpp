@@ -12,6 +12,7 @@
 
 #include <Arduino.h>
 #include <Preferences.h>
+#include <math.h>
 #include <stdio.h>
 
 #include "console.h"
@@ -127,7 +128,7 @@ void playEvents(uint32_t ev) {
 // music carries on across all of it.
 bool inRun() {
   switch (g.scr) {
-    case SCR_PLAY: case SCR_PAUSE: case SCR_CRAFT: case SCR_RECIPES:
+    case SCR_PLAY: case SCR_PAUSE: case SCR_CRAFT: case SCR_RECIPES: case SCR_MAP:
       return true;
     case SCR_CONTROLS:
       return g.ctrlFrom != SCR_TITLE;
@@ -140,7 +141,7 @@ bool inRun() {
 bool anyKey(const hal::Buttons& b) {
   return b.anyEdge || b.confirmEdge || b.cancelEdge || b.navUp || b.navDown || b.navLeft ||
          b.navRight || b.actEdge || b.buildEdge || b.craftEdge || b.slotPick ||
-         b.fwdEdge || b.backEdge || b.leftEdge || b.rightEdge;
+         b.fwdEdge || b.backEdge || b.leftEdge || b.rightEdge || b.mapEdge;
 }
 
 void endRun() {
@@ -413,6 +414,8 @@ void screenControls(bool confirm, bool cancel) {
   if (!g.lockout && (cancel || confirm)) go(g.ctrlFrom);
 }
 
+void openMap();
+
 void screenPlay(bool cancel) {
   const hal::Buttons& b = hal::buttons();
   if (!b.lookCentre) g.enterStale = false;
@@ -421,6 +424,10 @@ void screenPlay(bool cancel) {
     go(SCR_PAUSE);
     scene::draw(g.game, true, false);
     s_menu.draw(nullptr);
+    return;
+  }
+  if (b.mapEdge && !g.lockout) {
+    openMap();
     return;
   }
   if (b.craftEdge && !g.lockout) {
@@ -512,6 +519,103 @@ void screenPlay(bool cancel) {
   if (g.game.dead) { endRun(); return; }
   // The world ender: a moment to see the empty grid, then the sign.
   if (g.game.worldGone && ++g.goneFrames >= GONE_FRAMES) go(SCR_GONE);
+}
+
+// ---- the world map ------------------------------------------------------------
+//
+// M from play. The arrows move the map, S and D turn it, plus and minus (or W
+// and A) zoom it, TAB steps the draw distance, ENTER brings it back to the
+// player, and at the closest zoom T puts the player on the cell in the middle.
+// M or ESC goes back to play. The simulation stands still while it shows.
+
+constexpr float MAP_PAN_PX  = 220.0f;   // pixels a second the map moves
+constexpr float MAP_TURN    = 1.6f;     // radians a second it turns
+
+void openMap() {
+  ui::MapView& m = g.map;
+  m.cx = ui::mapPlayerX(g.game) + 0.0f;
+  m.cy = ui::mapPlayerY(g.game) + 0.0f;
+  if (m.zoom < ui::mapZoomMin()) m.zoom = ui::mapZoomMin();
+  if (m.zoom >= ui::WMAP_ZOOM_N) m.zoom = ui::WMAP_ZOOM_N - 1;
+  // At the farthest zoom the whole world fits: it opens on the world's middle,
+  // so all of it is in view. Closer in, it opens on the player.
+  if (m.zoom == ui::mapZoomMin()) m.cx = m.cy = (float)world::worldCells() / 2.0f;
+  m.note = nullptr;
+  g.mapJumpWas = true;   // a jump held on arrival is not a teleport
+  go(SCR_MAP);
+  sfx::play(sfx::kMenuMove);
+}
+
+void screenMap(bool confirm, bool cancel, uint32_t dtMs) {
+  const hal::Buttons& b = hal::buttons();
+  ui::MapView& m = g.map;
+  if (!g.lockout) {
+    if (cancel || b.mapEdge) {
+      m.note = nullptr;
+      enterPlay();
+      return;
+    }
+    float dt = (float)dtMs / 1000.0f;
+    if (dt > 0.1f) dt = 0.1f;
+    const float S = (float)world::worldCells();
+    const float ca = cosf(m.ang), sa = sinf(m.ang);
+    // Moved the way the screen faces, however the map is turned; Shift is
+    // three times as fast.
+    const float mx = (float)((b.right ? 1 : 0) - (b.left ? 1 : 0));
+    const float my = (float)((b.back ? 1 : 0) - (b.fwd ? 1 : 0));
+    if (mx != 0.0f || my != 0.0f) {
+      const float sp = MAP_PAN_PX * (b.run ? 3.0f : 1.0f) * dt / ui::mapPpc(m.zoom);
+      // Kept on the world's one square, as the map shows it: the middle stops
+      // at an edge rather than coming round from the other side.
+      auto keep = [S](float c) { return c < 0.0f ? 0.0f : (c > S - 0.01f ? S - 0.01f : c); };
+      m.cx = keep(m.cx + (mx * ca - my * sa) * sp);
+      m.cy = keep(m.cy + (mx * sa + my * ca) * sp);
+    }
+    if (b.lookUp)   m.ang -= MAP_TURN * dt;
+    if (b.lookDown) m.ang += MAP_TURN * dt;
+    if (m.ang >  3.14159265f) m.ang -= 6.28318531f;
+    if (m.ang < -3.14159265f) m.ang += 6.28318531f;
+    const int dz = (int)b.step + (b.actEdge ? 1 : 0) - (b.buildEdge ? 1 : 0);
+    if (dz) {
+      int z = m.zoom + (dz > 0 ? 1 : -1);
+      if (z < ui::mapZoomMin()) z = ui::mapZoomMin();
+      if (z > ui::WMAP_ZOOM_N - 1) z = ui::WMAP_ZOOM_N - 1;
+      if (z != m.zoom) { m.zoom = z; m.note = nullptr; sfx::play(sfx::kMenuMove); }
+    }
+    if (b.craftEdge) {
+      // The Settings row's steps, round from the top to Auto, saved the same way.
+      applyDist(ui::distStep(currentDist(), 1, true));
+      saveDist();
+      sfx::play(sfx::kMenuMove);
+    }
+    if (confirm) {
+      m.cx = ui::mapPlayerX(g.game);
+      m.cy = ui::mapPlayerY(g.game);
+      m.note = nullptr;
+      sfx::play(sfx::kMenuMove);
+    }
+    // T on a keyboard; JUMP on the touch pad, which has no T.
+    const bool touch = hal::caps().kFly == nullptr;
+    if (b.consoleEdge || (touch && b.jump && !g.mapJumpWas)) {
+      if (m.zoom != ui::WMAP_ZOOM_N - 1) {
+        m.note = "Zoom all the way in to teleport";
+        sfx::play(sfx::kCraftFail);
+      } else if (game::teleportWorld(g.game, floorf(m.cx) + 0.5f, floorf(m.cy) + 0.5f)) {
+        m.note = nullptr;
+        sfx::play(sfx::kCraft);
+        g.mapJumpWas = b.jump;
+        enterPlay();
+        return;
+      } else {
+        m.note = "Nowhere to stand there";
+        sfx::play(sfx::kCraftFail);
+      }
+    }
+  }
+  g.mapJumpWas = b.jump;
+  m.dist = currentDist();
+  m.reach = render::maxDist();
+  ui::worldMap(g.game, m);
 }
 
 // The sign on the empty grid: a new run on the same seed, through loading.
@@ -691,7 +795,7 @@ void sound() {
 bool stillScreen() {
   switch (g.scr) {
     case SCR_TITLE: case SCR_CREDITS: case SCR_CONTROLS: case SCR_PAUSE:
-    case SCR_DEAD: case SCR_GONE:
+    case SCR_DEAD: case SCR_GONE: case SCR_MAP:
       return true;
     default:
       return false;
@@ -729,6 +833,10 @@ uint32_t stillKey(const hal::Buttons& b) {
   h = fnv(h, (uint32_t)(int32_t)(c.dx * 4096.0f));
   h = fnv(h, (uint32_t)(int32_t)(c.dy * 4096.0f));
   h = fnv(h, (uint32_t)(int32_t)c.horizon);
+  h = fnv(h, (uint32_t)(int32_t)(g.map.cx * 64.0f));
+  h = fnv(h, (uint32_t)(int32_t)(g.map.cy * 64.0f));
+  h = fnv(h, (uint32_t)(int32_t)(g.map.ang * 4096.0f));
+  h = fnv(h, (uint32_t)g.map.zoom | (uint32_t)(uintptr_t)g.map.note << 8);
   h = fnv(h, (uint32_t)b.left | (uint32_t)b.right << 1 | (uint32_t)b.fwd << 2 |
              (uint32_t)b.back << 3 | (uint32_t)b.act << 4 | (uint32_t)b.build << 5 |
              (uint32_t)b.lookUp << 6 | (uint32_t)b.lookDown << 7 |
@@ -818,9 +926,11 @@ void startRunSeed(uint32_t seed) {
 }
 
 void startRun() {
-  // esp_random() is hardware noise, so two runs from a cold boot do not
-  // produce the same island.
-  startRunSeed(esp_random() ^ micros());
+  // Every new game is the same world: the title's Play, the pause card's New
+  // world (at whichever size it picks), and a death with no bed all start on
+  // DEFAULT_SEED, so the map is one place to learn. A different world is the
+  // console's newworld: random with no seed, or newworld <seed>.
+  startRunSeed(DEFAULT_SEED);
 }
 
 void resume() { enterPlay(); }
@@ -942,7 +1052,10 @@ void frame() {
   // it shows changes.
   const bool still = stillScreen();
   const uint32_t key = still ? stillKey(b) : 0;
-  if (!still || key != s_stillKey || anyKey(b) || b.step || b.consoleEdge) {
+  // The world map moves for as long as a key is held, not only as it goes down.
+  const bool mapHeld = g.scr == SCR_MAP && (b.left || b.right || b.fwd || b.back ||
+                                            b.lookUp || b.lookDown);
+  if (!still || key != s_stillKey || anyKey(b) || b.step || b.consoleEdge || mapHeld) {
     s_stillKey = key;
     s_stillDrawn = 0;
   }
@@ -969,6 +1082,7 @@ void frame() {
     case SCR_DEAD:     screenDead(confirm);             break;
     case SCR_UNUSED7:  break;
     case SCR_GONE:     screenGone(confirm);             break;
+    case SCR_MAP:      screenMap(confirm, cancel, dtMs);  break;
     case SCR_COUNT:    break;
   }
   touchpad::draw(g.scr == SCR_PLAY);

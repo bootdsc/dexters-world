@@ -1567,6 +1567,102 @@ static void test_ui_draws_on_even_columns(void) {
   TEST_ASSERT_EQUAL_INT_MESSAGE(0, bad, "a screen draws at an odd x or width");
 }
 
+// The world map (M). For a Small, a Medium and a Globe world: the farthest zoom
+// shows the whole world in at least WMAP_FIT pixels; every zoom, turned or not,
+// with a note or without, draws on even columns; at the closest zoom the middle
+// carries the teleport crosshair over the player's arrow; moved away, the arrow
+// waits on the screen's edge; and on a big world, far past the loaded window,
+// the map still shows ground (the far field) instead of the blank.
+static uint16_t compAt(int x, int y) { return s_comp[(size_t)y * render::OUT_W + x]; }
+
+
+static void test_world_map(void) {
+  struct Case { world::WorldSize ws; int zoomMin; };
+  static const Case kCase[] = { { world::WS_SMALL, 4 }, { world::WS_MEDIUM, 3 },
+                                { world::WS_GLOBE, 0 } };
+  const uint16_t you = render::pack(0xff, 0x5a, 0x3c);
+  const uint16_t hi = render::pack(0xe0, 0xe0, 0xe0);
+  const uint16_t unknown = render::pack(0x16, 0x16, 0x1e);
+  static ui::MapView v;
+  for (int t = 0; t < 2; ++t)
+    for (int line = 0; line < 2; ++line) {
+      const char* h = ui::mapHint(t != 0, line);
+      char msg[96];
+      snprintf(msg, sizeof msg, "%d px, runs off the screen: %s", render::textWidth(h, 1), h);
+      TEST_ASSERT_TRUE_MESSAGE(8 + render::textWidth(h, 1) <= ui::WMAP_W - 8, msg);
+    }
+  for (const Case& c : kCase) {
+    world::setNextSize(c.ws);
+    fresh(SEED_A);
+    world::setNextSize(world::WS_SMALL);
+    noon(s_g);
+    TEST_ASSERT_EQUAL_INT(c.zoomMin, ui::mapZoomMin());
+    TEST_ASSERT_TRUE((float)world::worldCells() * ui::mapPpc(c.zoomMin) >= (float)ui::WMAP_FIT);
+
+    int bad = 0;
+    for (int z = c.zoomMin; z < ui::WMAP_ZOOM_N; ++z)
+      for (int k = 0; k < 3; ++k) {
+        v = ui::MapView();
+        v.cx = ui::mapPlayerX(s_g); v.cy = ui::mapPlayerY(s_g);
+        v.zoom = z; v.ang = 0.7f * (float)k; v.dist = k ? 0 : 64; v.reach = 40.0f;
+        v.note = k == 2 ? "Zoom all the way in to teleport" : nullptr;
+        render::resetOddCalls();
+        fields([] { ui::worldMap(s_g, v); });
+        if (render::oddCalls()) { printf("map zoom %d turn %d: %d odd calls\n", z, k, render::oddCalls()); ++bad; }
+      }
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, bad, "the world map draws at an odd x or width");
+
+    // The closest zoom, on the player: the crosshair's left arm, and the arrow
+    // in its gap.
+    v = ui::MapView();
+    v.cx = ui::mapPlayerX(s_g); v.cy = ui::mapPlayerY(s_g);
+    v.zoom = ui::WMAP_ZOOM_N - 1; v.reach = 40.0f;
+    fields([] { ui::worldMap(s_g, v); });
+    TEST_ASSERT_EQUAL_HEX16(hi, compAt(ui::WMAP_W / 2 - 8, ui::WMAP_H / 2 - 1));
+    TEST_ASSERT_EQUAL_HEX16(you, compAt(ui::WMAP_W / 2, ui::WMAP_H / 2));
+
+    // Thirty cells east of the player at 8 pixels a cell: the player is 240
+    // pixels to the left, off the screen, and the arrow is held on its edge.
+    v.cx = ui::mapPlayerX(s_g) + 30.0f;
+    fields([] { ui::worldMap(s_g, v); });
+    TEST_ASSERT_EQUAL_HEX16(you, compAt(14, ui::WMAP_H / 2));
+
+    // Shown once, not tiled: at the farthest zoom on the world's middle, the
+    // whole world is inside the screen and past its edge there is only the
+    // void. Small is 192 pixels across here, so 40 pixels in from the left is
+    // past its west edge; the middle is ground.
+    {
+      const uint16_t voidC = render::pack(0x08, 0x0a, 0x14);
+      v = ui::MapView();
+      v.cx = v.cy = (float)world::worldCells() / 2.0f;
+      v.zoom = c.zoomMin; v.reach = 40.0f;
+      fields([] { ui::worldMap(s_g, v); });
+      const float half = (float)world::worldCells() * ui::mapPpc(c.zoomMin) / 2.0f;
+      TEST_ASSERT_TRUE(compAt(ui::WMAP_W / 2 + 20, ui::WMAP_H / 2 + 20) != voidC);
+      if (half < (float)(ui::WMAP_W / 2 - 40)) {
+        TEST_ASSERT_EQUAL_HEX16_MESSAGE(voidC, compAt(40, ui::WMAP_H / 2 + 20),
+                                        "the map repeats the world past its edge");
+      }
+    }
+
+    if (c.ws != world::WS_SMALL) {
+      // Half the world away, far outside the 96-cell window: ground, not blank.
+      v = ui::MapView();
+      v.cx = fmodf(ui::mapPlayerX(s_g) + (float)(world::worldCells() / 2),
+                   (float)world::worldCells());
+      v.cy = ui::mapPlayerY(s_g);
+      v.zoom = ui::WMAP_ZOOM_N - 1;
+      fields([] { ui::worldMap(s_g, v); });
+      int blank = 0;
+      for (int y = 60; y < 260; y += 20)
+        for (int x = 20; x < 460; x += 40) blank += compAt(x, y) == unknown;
+      TEST_ASSERT_EQUAL_INT_MESSAGE(0, blank, "the far map is blank");
+    }
+  }
+  world::setNextSize(world::WS_SMALL);
+  fresh(SEED_A);
+}
+
 // The credits' second line is one row on the 480 px canvas (UI_SPEC 4.5): the
 // exact words, brought inside 456 px by the gaps between them, centred. The
 // ink on the drawn card is measured as well as the width the code reports.
@@ -1613,18 +1709,22 @@ static void test_pause_rows_in_order(void) {
 // the ends, OK goes round, and a distance the console set between two stops
 // steps to its neighbors.
 static void test_settings_steps(void) {
-  static const int stops[] = { 0, 12, 16, 20, 24, 28, 32, 40 };
+  static const int stops[] = { 0, 12, 16, 20, 24, 28, 32, 40, 48, 64, 96, 128 };
+  TEST_ASSERT_EQUAL_INT(12, ui::DIST_STEP_N);
   for (int i = 0; i < ui::DIST_STEP_N; ++i) TEST_ASSERT_EQUAL_INT(stops[i], ui::distStepAt(i));
   TEST_ASSERT_EQUAL_INT(12, ui::distStep(0, +1, false));
   TEST_ASSERT_EQUAL_INT(0,  ui::distStep(12, -1, false));
   TEST_ASSERT_EQUAL_INT(0,  ui::distStep(0, -1, false));
-  TEST_ASSERT_EQUAL_INT(40, ui::distStep(40, +1, false));
-  TEST_ASSERT_EQUAL_INT(0,  ui::distStep(40, +1, true));
-  TEST_ASSERT_EQUAL_INT(40, ui::distStep(0, -1, true));
+  TEST_ASSERT_EQUAL_INT(48, ui::distStep(40, +1, false));
+  TEST_ASSERT_EQUAL_INT(128, ui::distStep(128, +1, false));
+  TEST_ASSERT_EQUAL_INT(0,  ui::distStep(128, +1, true));
+  TEST_ASSERT_EQUAL_INT(128, ui::distStep(0, -1, true));
   TEST_ASSERT_EQUAL_INT(20, ui::distStep(18, +1, false));
   TEST_ASSERT_EQUAL_INT(16, ui::distStep(18, -1, false));
-  TEST_ASSERT_EQUAL_INT(40, ui::distStep(64, -1, false));
-  TEST_ASSERT_EQUAL_INT(40, ui::distStep(64, +1, false));
+  TEST_ASSERT_EQUAL_INT(48, ui::distStep(64, -1, false));
+  TEST_ASSERT_EQUAL_INT(96, ui::distStep(64, +1, false));
+  TEST_ASSERT_EQUAL_INT(128, ui::distStep(512, -1, false));   // the console's farthest
+  TEST_ASSERT_EQUAL_INT(128, ui::distStep(512, +1, false));
   TEST_ASSERT_EQUAL_INT(2, ui::turnStep(1, +1, false));
   TEST_ASSERT_EQUAL_INT(2, ui::turnStep(2, +1, false));
   TEST_ASSERT_EQUAL_INT(0, ui::turnStep(2, +1, true));
@@ -1701,7 +1801,10 @@ static void test_settings_press_every_row(void) {
   TEST_ASSERT_EQUAL_INT(12, v.dist);
   TEST_ASSERT_EQUAL_INT(ui::SA_CHANGED, settingsPress(v, ui::SR_DIST, 0, true));
   TEST_ASSERT_EQUAL_INT(16, v.dist);
-  v.dist = 40;
+  v.dist = 40;   // the board's top step; the host's and the browser's go on
+  TEST_ASSERT_EQUAL_INT(ui::SA_CHANGED, settingsPress(v, ui::SR_DIST, +1, false));
+  TEST_ASSERT_EQUAL_INT(48, v.dist);
+  v.dist = 128;
   TEST_ASSERT_EQUAL_INT(ui::SA_NONE, settingsPress(v, ui::SR_DIST, +1, false));
   TEST_ASSERT_EQUAL_INT(ui::SA_CHANGED, settingsPress(v, ui::SR_DIST, 0, true));
   TEST_ASSERT_EQUAL_INT(0, v.dist);
@@ -2464,6 +2567,7 @@ int main(int, char**) {
   RUN_TEST(test_controls_card_follows_touch);
   RUN_TEST(test_diagnostics_show_touch);
   RUN_TEST(test_ui_draws_on_even_columns);
+  RUN_TEST(test_world_map);
   RUN_TEST(test_scenes_match_golden);
   RUN_TEST(test_present_reproduces_the_picture);
   RUN_TEST(test_a_field_is_half_the_wire);

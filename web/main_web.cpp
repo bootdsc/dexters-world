@@ -705,6 +705,15 @@ extern "C" EMSCRIPTEN_KEEPALIVE int dw_test_get(int what) {
     case 19: return ui::minimap() ? 1 : 0;
     case 20: return (int)app::g.game.phase;
     case 21: return app::g.ultraOn ? 1 : 0;     // ultra speed on (two quick run presses)
+    // tools/press_map.mjs: the player's world cell, the world map's middle
+    // cell and its zoom step.
+    case 22: return (int)floorf(world::worldPX(app::g.game.cam.px));
+    case 23: return (int)floorf(world::worldPY(app::g.game.cam.py));
+    case 24: return (int)floorf(app::g.map.cx);
+    case 25: return (int)floorf(app::g.map.cy);
+    case 26: return app::g.map.zoom;
+    case 27: return world::worldCells();
+    case 28: return (int)app::g.game.seed;      // the run's seed (DEFAULT_SEED for a new game)
     default: return -1;
   }
 }

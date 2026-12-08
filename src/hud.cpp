@@ -969,4 +969,6 @@ void crosshair(const game::State& s) {
   }
 }
 
+#include "worldmap.inl"
+
 }  // namespace ui

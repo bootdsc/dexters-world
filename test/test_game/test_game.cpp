@@ -2460,6 +2460,31 @@ static void test_flight_follows_the_view(void) {
   TEST_ASSERT_FLOAT_WITHIN(level * 0.01f, level, sqrtf(across * across + rise * rise));
 }
 
+// Flight climbs to FLY_TOP, four times the old ceiling of 34, and stops there;
+// from the top, with the view lowered all the way, the building guns still
+// reach the ground below (the 12-08 asks: "max height while flying should be
+// 4x higher", "the eraser and creator gun both need much longer range").
+static void test_flight_ceiling_and_gun_reach(void) {
+  State s = fresh();
+  survivable(s);
+  run(s, Input{}, 30);
+  Input f; f.fly = true;
+  tick(s, f); tick(s, Input{});
+  Input up; up.jump = true;
+  for (int i = 0; i < 60 * 60 && s.footZ < FLY_TOP; ++i) tick(s, up);
+  TEST_ASSERT_EQUAL_FLOAT(FLY_TOP, s.footZ);
+  TEST_ASSERT_TRUE(FLY_TOP >= 4.0f * 34.0f);
+  run(s, up, 30);
+  TEST_ASSERT_EQUAL_FLOAT_MESSAGE(FLY_TOP, s.footZ, "no higher than the ceiling");
+
+  Input down; down.lookDown = true;
+  for (int i = 0; i < 1200 && s.pitch > (float)(raycast::HORIZON - 400); ++i) tick(s, down);
+  raycast::Hit hit;
+  TEST_ASSERT_TRUE_MESSAGE(raycast::pick(s.cam, GUN_REACH, hit), "the gun reaches the ground");
+  TEST_ASSERT_TRUE(hit.z < world::MAX_H);
+  TEST_ASSERT_TRUE(hit.dist > 40.0f);          // past the old reach
+}
+
 // Ultra speed is four times the run, on the same keys.
 static void test_ultra_is_four_times_the_run(void) {
   State s = fresh();
@@ -3916,6 +3941,7 @@ int main(int, char**) {
   RUN_TEST(test_a_jump_cannot_climb_a_two_high_wall);
   RUN_TEST(test_flight_stops_at_a_block_at_head_height);
   RUN_TEST(test_flight_follows_the_view);
+  RUN_TEST(test_flight_ceiling_and_gun_reach);
   RUN_TEST(test_ultra_is_four_times_the_run);
   RUN_TEST(test_ultra_speed_stops_at_a_wall);
   RUN_TEST(test_a_wedged_flyer_frees_itself);

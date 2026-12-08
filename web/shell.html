@@ -90,6 +90,7 @@
 
 <div id="pad" aria-hidden="true">
   <div class="btn small" data-key="11" id="b-pause">PAUSE<small>ESC</small></div>
+  <div class="btn small" data-key="29" id="b-map">MAP<small>M</small></div>
   <div class="btn small" data-key="12" id="b-craft">CRAFT<small>TAB</small></div>
   <div class="btn small" data-key="6"  id="b-drop">DROP<small>Q</small></div>
 
@@ -111,7 +112,7 @@
 // Key ids: the Key enum in web/hal_web.cpp. Append only.
 const K = { LEFT:0, RIGHT:1, FWD:2, BACK:3, ACT:4, BUILD:5, DROP:6, LUP:7, LDOWN:8,
             ENTER:9, JUMP:10, ESC:11, TAB:12, D1:13, CON:22,
-            D0:23, SHIFT:24, F:25, Z:26, MINUS:27, PLUS:28 };
+            D0:23, SHIFT:24, F:25, Z:26, MINUS:27, PLUS:28, MAP:29 };
 // Typed codes for the mod console: console.h's T_* values. Printable ASCII is
 // itself. test_console checks this table against console.h.
 const TYPED = {Backspace:8, Tab:9, Enter:13, Escape:27, Delete:127, ArrowLeft:128, ArrowRight:129,
@@ -124,7 +125,7 @@ const CODES = {
   Enter:K.ENTER, NumpadEnter:K.ENTER, Space:K.JUMP,
   Escape:K.ESC, Backquote:K.ESC, Tab:K.TAB, KeyT:K.CON,
   Digit0:K.D0, Numpad0:K.D0, ShiftLeft:K.SHIFT, ShiftRight:K.SHIFT, KeyF:K.F, KeyZ:K.Z,
-  Minus:K.MINUS, NumpadSubtract:K.MINUS, Equal:K.PLUS, NumpadAdd:K.PLUS,
+  Minus:K.MINUS, NumpadSubtract:K.MINUS, Equal:K.PLUS, NumpadAdd:K.PLUS, KeyM:K.MAP,
 };
 for (let i = 0; i < 9; ++i) { CODES['Digit' + (i + 1)] = K.D1 + i; CODES['Numpad' + (i + 1)] = K.D1 + i; }
 
@@ -188,6 +189,7 @@ function placePad(vw, vh, portrait, picH) {
   // compass: canvas rows 0 to 67).
   const ty = Math.max(m, top - small.h - g);
   put('b-pause', m, ty);
+  put('b-map',   m + small.w + g, ty);
   put('b-craft', vw - m - small.w * 2 - g, ty);
   put('b-drop',  vw - m - small.w, ty);
 }

@@ -61,9 +61,13 @@
 // 720 stars and the day sky 22 block clouds. Every scene with the world in
 // it changed; each was checked by eye first (DW_DUMP).
 
+// Walk re-recorded 2026-12-08: the walk speed doubled (6.2 cells a second), so
+// its 150 ticks end further down the village street. Only that scene changed;
+// it was checked by eye first (DW_DUMP).
+
 static const uint64_t kGolden[] = {
   0xB232BB125EF30C27ull,  // spawn
-  0x3A1DBC9B3E09824Full,  // walk
+  0xB227409B34A88ACBull,  // walk
   0x4B1FB7E85653EBA3ull,  // mine
   0x440BBD7D063D8D23ull,  // sky
   0x538DD69F6BF0BD1Bull,  // night

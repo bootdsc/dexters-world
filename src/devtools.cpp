@@ -392,7 +392,7 @@ void poll() {
       static const char* const kName[] = { "title", "play", "pause", "craft",
                                           "recipes", "controls", "dead",
                                           "unused7", "gone", "boot", "loading",
-                                          "credits" };
+                                          "credits", "map" };
       static_assert(sizeof(kName) / sizeof(kName[0]) == app::SCR_COUNT,
                     "every Screen needs a screenshot name");
       shot::capture(kName[g.scr]);

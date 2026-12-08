@@ -30,6 +30,18 @@ Cardputer ADV and renamed.
 - Flight goes where the view points: forward with the view raised climbs.
 - Two quick presses of SHIFT are ultra speed, four times the run.
 - The browser's look keys are S and D.
+- Draw distance: the browser's Settings row goes to 128 cells and the mod
+  console's `dist` to 512. Past the loaded part of a big world the far land
+  is drawn as bare ground. The board keeps 40 and 64.
+- The creator and eraser guns reach 160 cells, four times as far.
+- Flight goes four times as high, to 136.
+- A world map on M: zoom, move and turn it, see how far the view reaches, set
+  the draw distance on it, and teleport by zooming all the way in and
+  pressing T. The world is shown once, with its edge marked.
+- Every new game starts on the same world (seed 292). The console's
+  `newworld` still makes a random one.
+- Walking is twice as fast, and running is 2.1 times the walk (was 1.6).
+  Flying is as fast as before.
 
 ---
 

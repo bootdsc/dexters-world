@@ -225,6 +225,43 @@ flies level), two presses of the run key within RUN_DOUBLE_MS are ultra speed
 it stops at a wall), and the browser's look keys are S and D (the board keeps
 R and D, and S to jump).
 
+### Far sight, the guns, the world map, speeds (2026-12-08)
+
+Draw distance: MAX_DIST_CAP is 512 off the board (raycast.h), DistQ8 is 32
+bits so a 512-cell stop fits, and the browser's Settings row steps on past 40
+to 48, 64, 96, 128 (ui.cpp kDistSteps). Past a big world's 96-cell window the
+walker reads world::farGround: the generator's bare ground, no buildings,
+trees or edits, cached 1024 cells square (world::farField; not the board, not
+Small). tools/far_view.mjs looks at it in the page.
+
+FLY_TOP 136 and GUN_REACH 160, four times the old. raycast::pick stops at the
+window's edge (world::windowReach), and on Small at one lap, so the long beam
+never lands on a cell the torus seam joined. 160 along the beam reaches the
+ground from the ceiling looking straight down (test_game
+test_flight_ceiling_and_gun_reach).
+
+The world map (src/worldmap.inl, SCR_MAP, app.cpp openMap and screenMap): M
+in the browser (hal::Buttons::mapEdge; K_MAP 29, KeyM, the pad's MAP button);
+the board has no key for it. One sample per 2 x 2 pixels from the window's
+cells, else farGround, else blank. The world is drawn once with a dotted edge
+and nothing past it; panning stops at the edges, though the world wraps for
+the player. Seven zooms, 1/8 to 8 pixels a cell, the farthest the first that
+shows the world in 160 pixels or more; there it opens on the world's middle,
+else on the player. A still screen, redrawn while a move or turn key is
+held. T (touch: JUMP) at the closest zoom calls game::teleportWorld on the
+middle cell; elsewhere it says to zoom in. test_render test_world_map, and
+tools/press_map.mjs in the page.
+
+Every new game is DEFAULT_SEED 292 (app_internal.h; startRun): picked from
+400 Small worlds scored by the kinds of top block and how evenly they mix,
+then by eye for the castle whole inside the map. The console's newworld is
+still random with no seed.
+
+Walk 6.2 cells a second (tuning.h MOVE_SPEED, was 3.1), RUN_MUL 2.1, ULTRA_MUL
+still 4. FLY_SPEED halved to 0.75 so plain flight is the old 4.65. JUMP_FWD
+stays 4.5, so a running jump now carries less than the run. The keep-walk
+test walks 15 s, short of half a Medium world; the walk golden moved.
+
 ### The save file (2026-12-08)
 
 The browser build only (hal::canPickFiles): the pause card has Save game and
@@ -373,7 +410,8 @@ field rate); the sun and moon climb a third of the panel.
 Draw distance: the walker stops at render::maxDist(), its step cap scaled to
 match (72 at 17 cells, raycast::STEPS_PER_CELL). The fog shuts one cell
 before render::fogDist(). The ceiling is raycast::MAX_DIST_CEIL, 40 cells
-since 2026-12-02 (was 28); render::setMaxDist clamps to MAX_DIST_CAP, 64.
+since 2026-12-02 (was 28); render::setMaxDist clamps to MAX_DIST_CAP, 64
+(512 in the browser and on the host since 2026-12-08, below).
 The occlusion buckets stretch to 40/12 cells to reach it with no RAM added.
 
 The governor (render/governor.h, board only; build with -D DW_GOVERNOR=1 to
@@ -437,8 +475,9 @@ once, clamped to 10..40 (Governor::release), or at 40 without the governor.
 
 ## Run, flight and the two guns (2026-12-02, version 2)
 
-Shift runs at 1.6 times walking speed (game.h RUN_MUL). F toggles flight:
-Space climbs, Z sinks, no gravity, up to FLY_TOP 34; flight stays on after
+Shift runs at 1.6 times walking speed (game.h RUN_MUL; 2.1 since
+2026-12-08). F toggles flight:
+Space climbs, Z sinks, no gravity, up to FLY_TOP 34 (136 since 2026-12-08); flight stays on after
 landing and lava does not burn while flying. Board keys in
 hal_cardputer.cpp, browser keys in web/hal_web.cpp, both listed by the
 controls card from hal::Caps kRun, kFly, kDown.
@@ -446,7 +485,7 @@ controls card from hal::Caps kRun, kFly, kDown.
 The bar has ten slots (SLOT_N 10, keys 1 to 9 and 0). A fresh run puts the
 creation gun on 8, the eraser gun on 9 and the shop on 0. Minus and plus
 step the creation gun's block when it is in hand, else the selected slot
-(game::stepHeld). The guns reach 40 cells (GUN_REACH) at about 6 shots a
+(game::stepHeld). The guns reach 40 cells (GUN_REACH; 160 since 2026-12-08) at about 6 shots a
 second (GUN_TICKS): the creator lays its block against the aimed face, the
 eraser takes the aimed block; the build key with the creator in hand picks
 the aimed material. Gun building is free and earns no points, quests or
