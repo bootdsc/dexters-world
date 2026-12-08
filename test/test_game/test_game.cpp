@@ -2675,7 +2675,7 @@ static void test_breaking_a_block_reports_where_it_broke(void) {
   TEST_ASSERT_TRUE(sawBreak);
 }
 
-// ---- the nephew's mod -------------------------------------------------------
+// ---- the points mod ---------------------------------------------------------
 
 // A point for every block broken, and nothing else scores yet.
 static void test_each_block_broken_is_one_point(void) {

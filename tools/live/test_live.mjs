@@ -3,7 +3,7 @@
 // with send.py, a snapshot laid back by dw_restore, and a new build on disk
 // that reloads the page with its run.
 //
-//   D:\GLM\.tools\node22\node.exe tools/live/test_live.mjs
+//   node tools/live/test_live.mjs
 //
 // Every step prints PASS or FAIL; the last line is the verdict, and the exit
 // code is 1 on any failure. Everything it makes is under dev/live-test/
@@ -13,6 +13,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, utimesSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { findBrowser, NO_BROWSER, tempEnv } from '../local.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LIVE = join(ROOT, 'tools', 'live');
@@ -21,8 +22,10 @@ const BUILD = join(ROOT, 'web', 'dist', 'index.html');
 const PAGE = join(DIR, 'index.html');
 const PORT_FILE = join(DIR, 'port.txt');
 const PROFILE = join(DIR, 'chrome-profile');
-const CHROME = 'D:\\GLM\\vsr-play\\bin\\chromium\\chrome.exe';
-const ENV = { ...process.env, TMP: 'D:\\GLM\\.cache\\tmp', TEMP: 'D:\\GLM\\.cache\\tmp', PYTHONDONTWRITEBYTECODE: '1' };
+// DW_CHROME and DW_CACHE (the environment or local.env), see tools/local.mjs.
+const CHROME = findBrowser();
+if (!CHROME) { console.log(NO_BROWSER); console.log('VERDICT FAIL'); process.exit(1); }
+const ENV = tempEnv({ PYTHONDONTWRITEBYTECODE: '1' });
 const TEST_PORT = 8891;                 // play-live uses 8791
 
 let failures = 0;

@@ -1,7 +1,7 @@
 # Dexter's World work list
 
 Ordered 2026-11-27. Done items stay, marked done, so the order reads as a log.
-The nephew's requests are in `D:\Dexters world mod.docx`; section C restates
+The mod designer's requests came as a written list; section C restates
 them, his numbers kept as he gave them.
 
 ## A. Speed on the Cardputer
@@ -54,7 +54,7 @@ walls.
    unchanged (its goldens still match). A frame costs about 1.2 ms in the
    headless test page, against 0.6 ms before.
 
-## C. The nephew's mod (one code base, so both versions get it)
+## C. The points mod (one code base, so both versions get it)
 
 Shop prices in points, in his order:
 
@@ -165,7 +165,7 @@ it.
    - The credit line is 464 px against the spec's 456 (8 px margins; the text is fixed).
    - Static screens redraw at frame rate; the world stops while the console is open (the spec
      says it runs); the diagnostics wire row shows how long present() blocked.
-   - The world-ender sign and one shop name differ from the nephew's words (section C): his
+   - The world-ender sign and one shop name differ from the mod designer's words (section C): his
      wording names another game, which is the owner's call for a public page.
 
 Not possible on this board, said once:
@@ -236,7 +236,8 @@ for everything else on the lists"):
 13. Board touch firmware ahead of the wiring (item 1): found at boot, ghost outlines only when
     it answers, taps into the same buttons as the browser pad.
 14. Hosting the browser version: prepared, published only on the owner's yes (which host, and
-    the nephew's wording that names another game).
+    the mod designer's wording that names another game). Done 2026-12-08: GitHub Pages from
+    this repo's gh-pages branch, with Save game and Load game so a run can be picked up again.
 15. Done in the tree, not yet on the board. The walk-through glitch: the player walked forward
     through blocks, then stuck in a wall. Airborne bodies passed head-height blocks, the head
     bonk tested only the center cell, a wedged body never escaped, and a board key could stick

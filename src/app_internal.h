@@ -85,4 +85,19 @@ void openPauseMenu();
 // Every screen change goes through here: it swallows input for LOCKOUT_FRAMES.
 void go(Screen s);
 
+// What a save file keeps beside the run itself (web/main_web.cpp): the best
+// night, the Settings card's values and the run toggle. dist in cells, 0 for
+// Auto; turn a ui::turnStep index.
+struct Kept {
+  uint32_t best = 0;
+  bool     sound = true, music = true, map = false;
+  int      dist = 0;
+  int      turn = ui::TURN_NORMAL;
+  bool     runOn = false;
+};
+Kept kept();
+// Takes them back, each applied and stored the way its Settings row does. The
+// best night only ever goes up.
+void keep(const Kept& k);
+
 }  // namespace app

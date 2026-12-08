@@ -42,6 +42,13 @@ void setPictureCount(int n) {
   s_picN = n < 0 ? 0 : (n > DW_PICTURE_SLOTS ? DW_PICTURE_SLOTS : n);
 }
 int pictureCount() { return s_picN; }
+const uint8_t* picture(int i) {
+#if DW_PICTURE_SLOTS > 0
+  if (i >= 0 && i < s_picN) return s_pic[i];
+#endif
+  (void)i;
+  return nullptr;
+}
 
 // One column of a framed face. A wooden rim round the picture, then the
 // picture itself, both lit like the block. Column fixed by u, row stepped down

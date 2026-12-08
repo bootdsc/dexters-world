@@ -105,8 +105,15 @@ int  tipCount();
 
 // The title. sel is the row the cursor is on: 0 Play, 1 Controls, 2 Credits.
 // board is unused now (the boot splash shows it); kept so callers need no change.
-void title(const char* board, uint32_t best, int sel);
+// files: the page can hand the player a save file (the browser), so "Load
+// game" shows under Play and the rows count from titleItems.
+void title(const char* board, uint32_t best, int sel, bool files = false);
 constexpr int TITLE_ROWS = 3;
+// The title's rows in the order drawn, a TitleRow each; returns how many:
+// TITLE_ROWS, and one more with files.
+enum TitleRow : uint8_t { TR_PLAY, TR_CONTROLS, TR_CREDITS, TR_LOAD };
+constexpr int TITLE_ROWS_MAX = 4;
+int titleItems(uint8_t* rows, bool files = false);
 // Picks a new caption for the title, never the one showing; see ui.cpp.
 void rerollSplash(uint32_t seed);
 int  splashIndex();
@@ -182,9 +189,12 @@ class Menu {
 // press the very rows the game shows. Each builder fills items and, beside
 // each, what the row is (a PauseRow or a SettingRow), and returns the count.
 
-enum PauseRow : uint8_t { PR_RESUME, PR_SETTINGS, PR_MOD, PR_CONTROLS, PR_NEW, PR_QUIT };
+enum PauseRow : uint8_t { PR_RESUME, PR_SETTINGS, PR_MOD, PR_CONTROLS, PR_NEW, PR_QUIT,
+                          PR_SAVE, PR_LOAD };
 constexpr int PAUSE_ROWS = 6;
-int pauseItems(MenuItem* items, uint8_t* rows);
+// files: the page can hand the player a save file (the browser), so "Save
+// game" and "Load game" show under Resume: Menu::MAX_ROWS rows in all.
+int pauseItems(MenuItem* items, uint8_t* rows, bool files = false);
 
 // Draw distance: 0 is Auto (the frame-time governor on the board, the full
 // stop in the browser), the rest fixed stops in cells, the console's dist.

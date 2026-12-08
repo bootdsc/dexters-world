@@ -13,3 +13,6 @@ dev/
 
 # the browser build's output; web/build.py remakes it
 web/dist/
+
+# this machine's own tool paths; local.env.example lists the keys
+local.env

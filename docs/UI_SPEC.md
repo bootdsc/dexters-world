@@ -50,7 +50,7 @@ game uses `font5x14.h` and the art engineer's sprites.
 
 ### 2.1 Colors
 
-House palette (`D:\GLM\themes\README.md`) plus the few game colors it lacks. RGB565
+House palette (shared with the author's other projects) plus the few game colors it lacks. RGB565
 packing is the foundation's `pack()`.
 
 | Token | Hex | Use |
@@ -77,8 +77,8 @@ packing is the foundation's `pack()`.
 
 TEXT_HI stays under YELLOW in lightness (relative luminance 0.746 against 0.756), so
 an error is still the brightest thing on screen. Hearts are a light coral, not red:
-full and empty differ by lightness (full 0.50, empty 0.03), which survives both the
-owner's vision and the protan co-player's.
+full and empty differ by lightness (full 0.50, empty 0.03), so telling them apart
+never rests on hue.
 
 ### 2.2 Corners
 
@@ -180,7 +180,8 @@ visits except the title cursor, which returns to Play.
   splash list in `ui.cpp`, rewritten in sentence case now that the font has lowercase
   and punctuation).
 - Menu rows (140, 148, 200, 28), (140, 184, 200, 28), (140, 220, 200, 28): Play,
-  Controls, Credits. Play is selected on arrival.
+  Controls, Credits. Play is selected on arrival. The browser (`hal::canPickFiles`)
+  has a fourth row, Load game, after Play; `ui::titleItems` builds the list.
 - "Best 12" at (16, 294), GRAY, shadowed. Hidden when the best is 0.
 - Footer hints centered on x=330, y=292, shadowed: [up/down] move, [Enter] choose.
 - Keys: up/down move, Enter chooses. Nothing else is needed to start.
@@ -232,8 +233,12 @@ visits except the title cursor, which returns to Play.
 
 - The frozen 3D view under `dim(0, 0, 480, 320, 96)`; the HUD is not drawn. The
   world does not move while the card, Settings or the console opened from it shows.
-- Rows, in order, the same in every build: Resume; Settings; Mod menu; Controls;
-  New world; Quit to title. Built by `ui::pauseItems`.
+- Rows, in order: Resume; Settings; Mod menu; Controls; New world; Quit to title.
+  The browser (`hal::canPickFiles`) adds Save game and Load game after Resume,
+  eight rows in all. Built by `ui::pauseItems`.
+- Save game hands the run to the player as a file and stays on the card; Load game
+  opens the browser's file picker. What came of either is one line of words in a
+  note over the top of the page for 5 s (`shell.html` `#note`), never a color alone.
 - Card x=96, w=288 (the footer, "[up/down] move [Enter] choose", is 262 px). With n
   rows, body = 28n + 4(n-1), card height h = body + 84, top = (320 - h) / 2 rounded
   to even. Seven rows: h=304, top=8. Six rows: h=272, top=24. Five rows: h=240,

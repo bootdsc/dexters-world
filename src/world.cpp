@@ -2256,12 +2256,16 @@ void liveSave(uint8_t* out) {
   for (int i = 0; i < k; ++i) { memcpy(out, p[i].p, p[i].n); out += p[i].n; }
 }
 
-bool liveLoad(const uint8_t* in, size_t n) {
+bool liveCheck(const uint8_t* in, size_t n) {
   uint32_t head[2];
   if (!in || n != liveBytes()) return false;
   memcpy(head, in, sizeof head);
-  if (head[0] != LIVE_MAGIC || head[1] != (uint32_t)n) return false;
-  in += sizeof head;
+  return head[0] == LIVE_MAGIC && head[1] == (uint32_t)n;
+}
+
+bool liveLoad(const uint8_t* in, size_t n) {
+  if (!liveCheck(in, n)) return false;
+  in += 2 * sizeof(uint32_t);
   LivePart p[40];
   const int k = liveParts(p);
   for (int i = 0; i < k; ++i) { memcpy(p[i].p, in, p[i].n); in += p[i].n; }

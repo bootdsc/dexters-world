@@ -2,17 +2,19 @@
 // Chromium: one press turns running on, the next turns it off, and holding
 // the key does not flip it again. PASS or FAIL per step, verdict last.
 //
-//   D:/GLM/.tools/node22/node.exe tools/press_run_toggle.mjs
+//   node tools/press_run_toggle.mjs
 import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { findBrowser, NO_BROWSER } from './local.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PAGE = join(ROOT, 'dev', 'web-test', 'index.html');
 const SHOTS = join(ROOT, 'dev', 'shots', 'u-web');
 const PROFILE = join(ROOT, 'dev', 'chrome-run-profile');
-const CHROME = 'D:\\GLM\\vsr-play\\bin\\chromium\\chrome.exe';
+const CHROME = findBrowser();
+if (!CHROME) { console.log(NO_BROWSER); console.log('VERDICT FAIL'); process.exit(1); }
 const PORT_FILE = join(PROFILE, 'DevToolsActivePort');
 const SCR = { TITLE: 0, PLAY: 1, PAUSE: 2, CONTROLS: 5 };
 

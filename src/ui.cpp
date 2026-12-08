@@ -468,12 +468,26 @@ void rerollSplash(uint32_t seed) {
   s_splash = pick;
 }
 
-void title(const char* board, uint32_t best, int sel) {
+int titleItems(uint8_t* rows, bool files) {
+  int n = 0;
+  rows[n++] = TR_PLAY;
+  if (files) rows[n++] = TR_LOAD;
+  rows[n++] = TR_CONTROLS;
+  rows[n++] = TR_CREDITS;
+  return n;
+}
+
+void title(const char* board, uint32_t best, int sel, bool files) {
   (void)board;
   titleBackdrop();
   logo(40);
-  static const char* const kRows[TITLE_ROWS] = { "Play", "Controls", "Credits" };
-  for (int i = 0; i < TITLE_ROWS; ++i) menuRow(140, 148 + 36 * i, 200, kRows[i], i == sel);
+  static const char* const kRows[TITLE_ROWS_MAX] = { "Play", "Controls", "Credits", "Load game" };
+  uint8_t rows[TITLE_ROWS_MAX];
+  const int n = titleItems(rows, files);
+  // Four rows (the browser, with Load game) pitch at 32, not 36, so the last
+  // one ends at 272, clear of the hints at 292.
+  const int pitch = n > TITLE_ROWS ? 32 : 36;
+  for (int i = 0; i < n; ++i) menuRow(140, 148 + pitch * i, 200, kRows[rows[i]], i == sel);
   if (best) {
     char buf[24];
     snprintf(buf, sizeof buf, "Best %lu", (unsigned long)best);
@@ -612,14 +626,21 @@ void Menu::draw(const char* footer) const {
 
 // ---- the pause card and the Settings card ------------------------------------------
 
-int pauseItems(MenuItem* items, uint8_t* rows) {
-  static const char* const kLabel[PAUSE_ROWS] = {
-    "Resume", "Settings", "Mod menu", "Controls", "New world", "Quit to title" };
-  for (int i = 0; i < PAUSE_ROWS; ++i) {
-    items[i] = MenuItem{ kLabel[i], nullptr, true, nullptr };
-    rows[i] = (uint8_t)i;
+int pauseItems(MenuItem* items, uint8_t* rows, bool files) {
+  static const char* const kLabel[] = {
+    "Resume", "Settings", "Mod menu", "Controls", "New world", "Quit to title",
+    "Save game", "Load game" };
+  static const uint8_t kBoard[PAUSE_ROWS] = {
+    PR_RESUME, PR_SETTINGS, PR_MOD, PR_CONTROLS, PR_NEW, PR_QUIT };
+  static const uint8_t kFiles[Menu::MAX_ROWS] = {
+    PR_RESUME, PR_SAVE, PR_LOAD, PR_SETTINGS, PR_MOD, PR_CONTROLS, PR_NEW, PR_QUIT };
+  const uint8_t* order = files ? kFiles : kBoard;
+  const int n = files ? Menu::MAX_ROWS : PAUSE_ROWS;
+  for (int i = 0; i < n; ++i) {
+    items[i] = MenuItem{ kLabel[order[i]], nullptr, true, nullptr };
+    rows[i] = order[i];
   }
-  return PAUSE_ROWS;
+  return n;
 }
 
 static const int kDistSteps[DIST_STEP_N] = { 0, 12, 16, 20, 24, 28, 32, 40 };

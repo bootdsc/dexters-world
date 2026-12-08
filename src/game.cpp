@@ -2033,7 +2033,7 @@ static uint32_t playerAct(State& s) {
       spark(s, SP_BREAK, (float)s.aimX + 0.5f, (float)s.aimY + 0.5f,
             (float)s.aimZ + 0.5f, dropM, 200);
       s_flowAge = FLOW_PERIOD;      // the map changed; repath next tick
-      s.points += 1;                // the nephew's rule: a point a block
+      s.points += 1;                // the mod's rule: a point a block
       ev |= EV_BLOCK_BROKE;
       ev |= noteMined(s, dropM);
       // Now and then a leaf has an apple in it. Its own dice, so mining a

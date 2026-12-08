@@ -166,4 +166,11 @@ int  musicCount();     // tracks in the player's list, 0 when none
 void musicOff();       // stops the player's music and forgets the list
 bool ownMusicOn();     // the player's music is on; the game's day music stays off
 
+// The save file, where canPickFiles() is true (the browser, which keeps
+// nothing between visits): saveGame hands the run in play to the player as a
+// file to keep, loadGame opens the picker for one. Both are the page's work
+// (web/shell.html, web/main_web.cpp); the rows for them show only there.
+void saveGame();
+void loadGame();
+
 }  // namespace hal

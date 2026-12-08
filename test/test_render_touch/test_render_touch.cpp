@@ -45,6 +45,8 @@ void pickMusic() {}
 int  musicCount() { return 0; }
 void musicOff() {}
 bool ownMusicOn() { return false; }
+void saveGame() {}
+void loadGame() {}
 // Nothing here is presented: the picture is composed from the build buffer.
 void     panelOpen() {}
 void     panelWindow(int, int, int, int) {}

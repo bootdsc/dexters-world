@@ -558,5 +558,7 @@ void pickMusic() {}
 int  musicCount() { return 0; }
 void musicOff() {}
 bool ownMusicOn() { return false; }
+void saveGame() {}
+void loadGame() {}
 
 }  // namespace hal

@@ -1,6 +1,6 @@
 // Drives web/dist/index.html in headless Chromium and checks it plays.
 //
-//   D:\GLM\.tools\node22\node.exe web/test_web.mjs
+//   node web/test_web.mjs
 //
 // Every step prints PASS or FAIL; the last line is the verdict, and the exit
 // code is 1 on any failure. Screenshots go to dev/shots/ (gitignored). The
@@ -10,6 +10,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { findBrowser, NO_BROWSER } from '../tools/local.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PAGE = join(ROOT, 'web', 'dist', 'index.html');
@@ -17,7 +18,9 @@ const PAGE = join(ROOT, 'web', 'dist', 'index.html');
 const TEST_PAGE = join(ROOT, 'dev', 'web-test', 'index.html');
 const SHOTS = join(ROOT, 'dev', 'shots');
 const PROFILE = join(ROOT, 'dev', 'chrome-test-profile');
-const CHROME = 'D:\\GLM\\vsr-play\\bin\\chromium\\chrome.exe';
+// DW_CHROME (the environment or local.env), else one found installed.
+const CHROME = findBrowser();
+if (!CHROME) { console.log(NO_BROWSER); console.log('VERDICT FAIL'); process.exit(1); }
 // Port 0: Chrome picks a free port and writes it to DevToolsActivePort in the
 // profile. A fixed port let two copies of this test, run side by side, drive
 // one browser between them.
@@ -274,7 +277,7 @@ async function main() {
       return r.top < c.bottom && r.bottom > c.top && r.left < c.right && r.right > c.left; }).map((b) => b.id); })()`);
   check(overlap.length === 0, `portrait: no button covers the picture ${overlap.join(' ')}`);
 
-  // ---- the nephew's mod, on the test page -------------------------------------------
+  // ---- the points mod, on the test page ---------------------------------------------
   // Screens as app_internal.h numbers them.
   const SCR = { PLAY: 1, GONE: 8 };   // 7 was the shop screen, retired
   const get = (what) => evaluate(`Module._dw_test_get(${what})`);

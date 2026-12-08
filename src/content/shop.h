@@ -1,7 +1,7 @@
 // =============================================================================
-//  content/shop.h — the nephew's shop: names, lines and prices
+//  content/shop.h — the mod's shop: names, lines and prices
 //
-//  His prices are his numbers, kept as he gave them (D:\Dexters world mod.docx).
+//  The prices are the mod designer's numbers, kept as he gave them.
 //  METEOR STORM and BLACK HOLE are ours, from his "you can make all the other
 //  items". Included by game.cpp only.
 // =============================================================================

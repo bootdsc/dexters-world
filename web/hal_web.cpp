@@ -121,8 +121,9 @@ EM_JS(void, js_audio_silence, (), {
 });
 
 // ---- the player's own files, on the page's side ----------------------------------
-// what: 0 pictures, 1 music. The picker opens now if the page holds the key or
-// tap that asked for it, else on his next one.
+// what: 0 pictures, 1 music, 2 a save file to load, 3 the run saved to a file
+// (no picker: the page's download). The picker opens now if the page holds the
+// key or tap that asked for it, else on his next one; the download the same.
 EM_JS(void, js_files_pick, (int what), {
   if (Module.dwFiles) Module.dwFiles.pick(what);
 });
@@ -319,5 +320,10 @@ void pickMusic() { js_files_pick(1); }
 int  musicCount() { return js_files_music(0); }
 void musicOff() { js_files_music(2); }
 bool ownMusicOn() { return js_files_music(1) != 0; }
+
+// The save file: the page asks main_web.cpp for the run as text (dw_save_export)
+// and hands it over as a download, and gives a file he picks to dw_save_import.
+void saveGame() { js_files_pick(3); }
+void loadGame() { js_files_pick(2); }
 
 }  // namespace hal

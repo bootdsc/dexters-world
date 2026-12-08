@@ -1,14 +1,24 @@
 # Dexter's World notes
 
 Working notes for whoever picks this up next. Started 2026-11-14 as a copy of
-D:\GLM\card-craft-tft (Card Craft 1.0.0 by REZOR, MIT, on the 3.5" panel),
+the card-craft-tft tree (Card Craft 1.0.0 by REZOR, MIT, on the 3.5" panel),
 which stays frozen as the known-good build.
 
 Own repo since 2026-12-02 21:5x: https://github.com/bootdsc/dexters-world,
-private, branch main, identity set per repo (noreply), core.autocrlf false
-so files keep their line endings. Before it goes public: the D:\GLM tool
-paths in the .cmd files, tools/, web/build.py and docs/UI_SPEC.md become
-relative or configurable, and the publish-repo checks run.
+branch main, identity set per repo (noreply), core.autocrlf false so files
+keep their line endings. One repo for everything (the owner, 2026-12-08): the
+source on main, the browser build on the gh-pages branch, served at
+https://bootdsc.github.io/dexters-world/. License Apache 2.0 since 2026-12-08
+(LICENSE, NOTICE); Card Craft's MIT notice is kept in LICENSE-CardCraft.
+
+No tool names a path on one machine (2026-12-08). Where the browser,
+Emscripten, the PlatformIO core, the host compiler, node and the temp folder
+are is in local.env at the project root (gitignored; local.env.example lists
+the keys; a variable in the environment wins). tools/localenv.py reads it for
+the Python tools, tools/local.mjs for the Node scripts, and tools\pio.cmd,
+play-pc.cmd, play-live.cmd and tools/verify-all.sh read it themselves. With
+no local.env the tools fall back to the PATH, an installed Chrome and the
+system temp folder, so on this machine the file has to be there.
 
 ## State
 
@@ -17,7 +27,7 @@ relative or configurable, and the publish-repo checks run.
 | Host tests, console/game/life/raycast/soak/world | 306 of 306 pass (env native, at the board's scale) |
 | Host render tests | 36 scenes match golden.h (re-recorded 2026-12-02 for version 2, every scene checked by eye first), composed from both fields; model, governor policy, even-column UI, credit width, HUD geometry, field output at every tail layout, wire and 12-bit tests pass (env native-render) |
 | Firmware | dexter and dexter-dev build, no warnings from src |
-| Browser | version 2 built 2026-12-02 20:54; the headless test passes (web/test_web.mjs). play-pc.cmd opens web/dist/index.html in an app window (vsr-play Chromium, profile in dev/play-profile); opened 2026-12-02 19:5x, so the open window shows version 2 after a reload |
+| Browser | version 2 built 2026-12-02 20:54; the headless test passes (web/test_web.mjs). play-pc.cmd opens web/dist/index.html in an app window (the Chromium local.env names, profile in dev/play-profile); opened 2026-12-02 19:5x, so the open window shows version 2 after a reload |
 | On the board | Version 2, 2026-12-02 21:0x: dexter-dev flashed on COM31, hash verified. In play (11 telemetry lines over 90 s): 21 to 25 fps, mean 22.1 (period 39.7 to 45.5 ms, draw 23.9 to 29.7 ms); the governor held distance 17 and rose to 18.5, still climbing when the read ended. Version 1, 2026-12-02 19:4x: dexter-dev flashed on COM31, hash verified, boots and plays. Title 31 fps (draw 3.7 ms, present 28.1 ms). Village by day, no mobs: the governor took the distance from 17 to its floor of 10 within seconds and holds 23 to 25 fps there (period 37.7 to 41.6 ms, draw 21.9 to 25.8 ms, present 15.8 ms) |
 
 First board numbers (2026-12-02): at the floor distance the world pass
@@ -59,7 +69,7 @@ touch_ft6336.h, touch_layout.h, docs/UI_SPEC.md) and below.
   path first); build_unflags = -Os for the board env (proposed, unmeasured).
 
 Version 3 work log (2026-12-02 21:2x, WORKLIST G items 8 to 14): four jobs
-in per-job copies of this folder under D:\GLM\.dw3 (R renderer, U pause and
+in per-job copies of this folder under the workspace's .dw3 (R renderer, U pause and
 Settings, W browser pictures and music, T board touch; base is the starting
 point for three-way merges). Shared hooks written first in this folder:
 hal.h touchReady and the player's own files (pickers, ownMusicOn), stubs on
@@ -124,8 +134,9 @@ Two versions only: the ADV build and the browser build, the browser one
 deployed to a GitHub Pages site (he said "git io page") and played live.
 The world stays blocks; objects, people and mobs keep the upgraded art.
 Pushing and going public each need his yes; open before that: keep the
-nephew's wording that names another game on a public page, and confirm
-GitHub Pages over GitLab.
+mod designer's wording that names another game on a public page, and confirm
+GitHub Pages over GitLab. Settled 2026-12-08: GitHub Pages, one public repo,
+and the game text as it stands (it does not use that wording).
 
 ## Round world and sky (2026-12-03, version 3)
 
@@ -159,21 +170,64 @@ and writes LF. All in code only, nothing flashed.
 
 ## Work order
 
-docs/WORKLIST.md: speed on the board, the browser version, the nephew's
+docs/WORKLIST.md: speed on the board, the browser version, the points
 mod, polish. It also holds why the 3.5" build is slow.
 
 ## The browser version
 
     python web/build.py                       one page: web/dist/index.html
-    D:\GLM\.tools\node22\node.exe web/test_web.mjs   headless, verdict last
+    node web/test_web.mjs                     headless, verdict last
+    node web/test_save.mjs                    save and load, headless, verdict last
 
-The same game sources, compiled with Emscripten (D:\GLM\.tools\emsdk,
+node here is the one local.env names (DW_NODE); it is not on the PATH on this
+machine, so the command is typed with its full path.
+
+The same game sources, compiled with Emscripten (the emsdk local.env names,
 installed 2026-11-27) and web/hal_web.cpp as the board. The page draws the
 framebuffer itself, so the panel streamer is not used there. Keys
 match the Cardputer's, plus the arrow keys; touch screens get buttons, and a
 tap on the hotbar picks a slot. Settings and the best night live in memory
 only: the browser keeps nothing between visits. web/stubs stands in for
 Arduino.h and Preferences.h.
+
+### The save file (2026-12-08)
+
+The browser build only (hal::canPickFiles): the pause card has Save game and
+Load game, the title has Load game. The board and the host tests keep their
+six and three rows, so no golden moved. Save hands the run over as a download
+named dexters-world-YYYY-MM-DD-HHMMSS.dwsave; Load takes a file back through
+the browser's picker and lands on the pause card with the world frozen.
+
+The file is text, one item a line (web/main_web.cpp, by SaveIn): DWSAVE1,
+game=, version=, seed=, size=, best=, set= (sound, music, minimap, distance,
+turn step, run), tune= lines (the console tunables, as float bits), state=
+and world= (bytes : crc32 : base64 of game::State and of the world's live
+arrays), pics= and one pic= line per picture, and last end=<crc32 of every
+character before that line, carriage returns left out>. About 597 KB for
+every world size, since the live window is a fixed size.
+
+A save is taken whole or not at all: dw_save_import checks everything into a
+SaveIn first, and only then starts a run on the save's seed and size; the
+state is laid over it when loading ends (applySave). Answers: taken, not a
+save, different version, damaged, busy, no memory; the page says each in one
+line (shell.html SAVE_SAYS) and the game in play is untouched unless it was
+taken. The settings and tunables in the file are restored; the best night
+only goes up; the player's music is not in the file, his pictures are.
+
+The state and the world are this build's memory as it stands, so a build that
+changes the size of game::State or the world's arrays refuses an older file
+as "different version". When sizes stay and meaning changes, raise
+SAVE_VERSION (main_web.cpp) by hand. A file edited by hand and summed again
+is trusted: it is the player's own game.
+
+web/test_save.mjs plays it through the real rows, download and picker: a
+round trip on each world size compared by state and by picture, 23 bad files
+turned away, 5 rough-trip files (CRLF, a byte order mark, blank lines, an
+unknown line, no settings line) that still load, the public page, and touch.
+One thing it allows: a running game and the same game just loaded can differ
+by one 16-bit color step on a few texels, because shade.cpp rebuilds block
+colors only when daylight crosses one of 512 steps. That is the renderer's
+cache, not the save; the test prints the count and fails on anything further.
 
 The browser and the board draw the same logical 480x320 canvas (next
 section); the browser stores all of it (web/build.py passes -D DW_XSHIFT=0
@@ -190,7 +244,7 @@ cannot drift apart there.
 
     play-live.cmd                             server plus play window
     python tools/live/send.py "give torch 64" "time 12"    console lines, live
-    D:\GLM\.tools\node22\node.exe tools/live/test_live.mjs  headless, verdict last
+    node tools/live/test_live.mjs             headless, verdict last
     stop-live.cmd                             stops the server
 
 tools/live/serve.py serves web/dist/index.html on 127.0.0.1:8791 with

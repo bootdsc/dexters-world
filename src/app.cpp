@@ -378,17 +378,25 @@ void screenBoot() {
 }
 
 void screenTitle(bool confirm) {
-  ui::title(nullptr, s_best, g.titleSel);
+  // Where the page can hand over a save file (the browser) the title has a
+  // Load game row too.
+  const bool files = hal::canPickFiles();
+  uint8_t rows[ui::TITLE_ROWS_MAX];
+  const int n = ui::titleItems(rows, files);
+  if (g.titleSel < 0 || g.titleSel >= n) g.titleSel = 0;
+  ui::title(nullptr, s_best, g.titleSel, files);
   if (g.lockout) return;
   const hal::Buttons& b = hal::buttons();
   if (b.navUp || b.navDown) {
-    g.titleSel = (g.titleSel + (b.navUp ? ui::TITLE_ROWS - 1 : 1)) % ui::TITLE_ROWS;
+    g.titleSel = (g.titleSel + (b.navUp ? n - 1 : 1)) % n;
     sfx::play(sfx::kMenuMove);
   }
   if (!confirm) return;
-  switch (g.titleSel) {
-    case 0: startRun(); break;
-    case 1: g.ctrlFrom = SCR_TITLE; go(SCR_CONTROLS); break;
+  switch (rows[g.titleSel]) {
+    case ui::TR_PLAY: startRun(); break;
+    case ui::TR_CONTROLS: g.ctrlFrom = SCR_TITLE; go(SCR_CONTROLS); break;
+    // The page's file picker; a save it takes starts the run (main_web.cpp).
+    case ui::TR_LOAD: hal::loadGame(); sfx::play(sfx::kMenuMove); break;
     default: go(SCR_CREDITS); break;
   }
 }
@@ -611,6 +619,17 @@ void screenPause(bool confirm, bool cancel) {
       s_menu.close();
       go(SCR_TITLE);
       break;
+    // The browser only (ui::pauseItems): the run as a file to keep, and the
+    // picker for one. The card stays up; the page says what happened, and a
+    // save it takes starts that run (main_web.cpp).
+    case ui::PR_SAVE:
+      hal::saveGame();
+      sfx::play(sfx::kMenuMove);
+      break;
+    case ui::PR_LOAD:
+      hal::loadGame();
+      sfx::play(sfx::kMenuMove);
+      break;
   }
 }
 
@@ -722,8 +741,55 @@ void go(Screen s) {
 void openPauseMenu() {
   s_inSettings = false;
   s_inSize = false;
-  s_rowN = ui::pauseItems(s_items, s_rows);
+  s_rowN = ui::pauseItems(s_items, s_rows, hal::canPickFiles());
   s_menu.open("Paused", s_items, s_rowN);
+}
+
+Kept kept() {
+  Kept k;
+  k.best  = s_best;
+  k.sound = s_sound;
+  k.music = s_music;
+  k.map   = ui::minimap();
+  k.dist  = currentDist();
+  k.turn  = s_turn;
+  k.runOn = g.runOn;
+  return k;
+}
+
+void keep(const Kept& k) {
+  if (k.best > s_best) {
+    s_best = k.best;
+    s_prefs.putUInt("best", s_best);
+  }
+  if (k.sound != s_sound) {
+    s_sound = k.sound;
+    s_prefs.putBool("snd2", s_sound);
+    sfx::setEnabled(s_sound);
+  }
+  if (k.music != s_music) {
+    s_music = k.music;
+    s_prefs.putBool("music", s_music);
+  }
+  if (k.map != ui::minimap()) {
+    ui::setMinimap(k.map);
+    s_prefs.putBool("map", k.map);
+  }
+  // The same limits as begin() puts on a stored draw distance.
+  int dist = k.dist;
+  if (dist < 0 || dist > raycast::MAX_DIST_CAP) dist = 0;
+  if (dist > 0 && dist < 2) dist = 2;
+  if (dist != currentDist()) {
+    applyDist(dist);
+    saveDist();
+  }
+  const int turn = ui::turnStep(k.turn, 0, false);
+  if (turn != s_turn) {
+    s_turn = turn;
+    s_prefs.putInt("turn", s_turn);
+  }
+  applyTurn();
+  g.runOn = k.runOn;
 }
 
 void startRunSeed(uint32_t seed) {

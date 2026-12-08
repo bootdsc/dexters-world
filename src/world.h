@@ -446,7 +446,7 @@ bool place(int x, int y, uint8_t mat);
 // centre. Returns how many blocks it destroyed.
 int explode(int cx, int cy, int radius);
 
-// ---- the nephew's mod ---------------------------------------------------------
+// ---- the points mod -----------------------------------------------------------
 
 // Lava tops within the radius turn to stone. Every blast from an item he owns
 // runs this first, so a crater can never open onto lava under the player:
@@ -528,6 +528,9 @@ void shopGlyph(int wx, int wy, int nx, int ny);
 size_t liveBytes();
 void   liveSave(uint8_t* out);
 bool   liveLoad(const uint8_t* in, size_t n);
+// True when liveLoad would take these bytes. Changes nothing: the browser's
+// save file (web/main_web.cpp) checks a world before it gives up the one in play.
+bool   liveCheck(const uint8_t* in, size_t n);
 
 // A cheap first test for the walker: false means no frame on this column, for
 // certain. A 64-bit filter keyed by the cell, so a world with no frames, or

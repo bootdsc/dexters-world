@@ -117,7 +117,7 @@ constexpr int16_t BREAD_HEAL = 5;
 // reaches by digging; it is what keeps a console give from wrapping a count.
 constexpr uint16_t STACK_MAX = 9999;
 
-// A fourth band, between the tools and the pickups: the nephew's shop items.
+// A fourth band, between the tools and the pickups: the mod's shop items.
 // One of each, never worn out, never dropped, never an ingredient. Owned for
 // the rest of the run once bought; the shop hands back one that left the bar.
 constexpr uint8_t SPECIAL_BASE = 120;
@@ -456,7 +456,7 @@ constexpr int   MAX_ARROWS  = 8;
 constexpr float ARROW_SPEED = 9.0f;    // cells/second
 constexpr int   ARROW_LIFE  = 3 * TICK_HZ;
 
-// ---- the nephew's blasts -----------------------------------------------------
+// ---- the mod's blasts --------------------------------------------------------
 
 // A blast waiting to go off: the second and later blasts of an item go off a
 // few ticks apart, so they read as a chain rather than as one big crater.
@@ -855,7 +855,7 @@ struct State {
 
   uint32_t rng = 1;            // in-state, so a run is reproducible on the host
 
-  // ---- the nephew's mod ----
+  // ---- the points mod ----
   //
   // Points: one for every block that leaves the world by the player's hand or
   // by anything he owns. Spent in the shop. The seed is kept so the restart
@@ -1088,7 +1088,7 @@ float daylight(const State& s);
 
 uint32_t score(const State& s);
 
-// ---- the nephew's shop ---------------------------------------------------------
+// ---- the mod's shop ------------------------------------------------------------
 
 const SpecialInfo& specialInfo(uint8_t kind);
 

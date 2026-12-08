@@ -24,6 +24,7 @@
 #include "../src/console.h"
 #include "../src/game.h"
 #include "../src/hal/hal.h"
+#include "../src/hud.h"
 #include "../src/raycast.h"
 #include "../src/render.h"
 #include "../src/world.h"
@@ -136,6 +137,305 @@ void applyPending() {
   dropPending();
 }
 
+// ---- the save file ---------------------------------------------------------------
+// The browser keeps nothing between visits, so a run is kept as a file: the
+// pause card's Save game hands it to the player as a download, and Load game
+// (there and on the title) takes one back. Its own format and its own entry
+// points (dw_save_export, dw_save_import); live play above is not part of it.
+//
+// Text, one item a line:
+//   DWSAVE1
+//   game=Dexter's World
+//   version=<SAVE_VERSION>
+//   seed=<u>   size=<world::WorldSize>   best=<u>
+//   set=<sound>,<music>,<minimap>,<draw distance>,<turn step>,<run on>
+//   tune=<name>:<the float's bits, 8 hex digits>        one per console tunable
+//   state=<bytes>:<crc32, 8 hex digits>:<base64>         game::State
+//   world=<bytes>:<crc32>:<base64>                       world::liveSave
+//   pics=<count>:<side>   then count lines of   pic=<crc32>:<base64>
+//   end=<crc32 of every character before this line, '\r' left out>
+// A file is taken whole or not at all: every line is checked (sizes, version,
+// checksums, the closing "end" and its sum over the whole text) before the run
+// in play is touched, and a file that fails leaves the game exactly as it was.
+// The sum leaves '\r' out so a file whose line ends a mail program changed
+// still loads. The state and the world are
+// this build's memory as it stands, so a build that changes either refuses an
+// older file by its sizes; SAVE_VERSION is raised by hand when a change keeps
+// the sizes but moves what the bytes mean.
+
+constexpr unsigned SAVE_VERSION = 1;
+constexpr int      SAVE_TUNES = 32;
+constexpr size_t   PIC_BYTES = render::PIC_N * render::PIC_N * 3;
+
+// What dw_save_import answers; web/shell.html has a sentence for each.
+enum SaveResult : int { SV_OK, SV_NOT_SAVE, SV_VERSION, SV_DAMAGED, SV_BUSY, SV_MEMORY };
+
+// A save that passed every check, held until the loading screen hands over.
+struct SaveIn {
+  bool      on = false;
+  uint32_t  seed = 0;
+  uint32_t  size = 0;
+  uint32_t  best = 0;
+  uint8_t*  state = nullptr;
+  uint8_t*  world = nullptr;
+  uint8_t*  pics = nullptr;        // picN pictures, PIC_BYTES each
+  int       picN = 0;
+  bool      hasKept = false;
+  app::Kept kept;
+  int       tuneN = 0;
+  char      tuneName[SAVE_TUNES][16];
+  float     tuneVal[SAVE_TUNES];
+};
+SaveIn s_save;
+char*  s_saveText = nullptr;       // the last export, until dw_save_done
+
+void freeSave(SaveIn& in) {
+  free(in.state);
+  free(in.world);
+  free(in.pics);
+  in = SaveIn{};
+}
+
+uint32_t crc32(const uint8_t* p, size_t n) {
+  uint32_t c = 0xFFFFFFFFu;
+  for (size_t i = 0; i < n; ++i) {
+    c ^= p[i];
+    for (int k = 0; k < 8; ++k) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
+  }
+  return ~c;
+}
+
+// The sum the save's last line carries: the text in [a, b), any '\r' left out.
+uint32_t crcText(const char* a, const char* b) {
+  uint32_t c = 0xFFFFFFFFu;
+  for (; a < b; ++a) {
+    if (*a == '\r') continue;
+    c ^= (uint8_t)*a;
+    for (int k = 0; k < 8; ++k) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
+  }
+  return ~c;
+}
+
+// Decodes `len` characters into exactly `want` bytes at out. False for any
+// other length, a character outside the alphabet, or padding out of place.
+bool b64Into(const char* s, size_t len, uint8_t* out, size_t want) {
+  if (len != b64Len(want)) return false;
+  const size_t pad = (3 - want % 3) % 3;
+  size_t k = 0;
+  for (size_t i = 0; i < len; i += 4) {
+    uint32_t v = 0;
+    for (int j = 0; j < 4; ++j) {
+      const char c = s[i + j];
+      int d = b64Val(c);
+      if (c == '=' && i + 4 == len && (size_t)j >= 4 - pad) d = 0;
+      if (d < 0) return false;
+      v = v << 6 | (uint32_t)d;
+    }
+    const uint8_t b[3] = { (uint8_t)(v >> 16), (uint8_t)(v >> 8), (uint8_t)v };
+    for (int j = 0; j < 3 && k < want; ++j) out[k++] = b[j];
+  }
+  return k == want;
+}
+
+// One line of the text at a time: [p, e), without its line end. A '\r' before
+// the '\n' is dropped, for a file that went through a mail program.
+struct SaveLine { const char* p; const char* e; };
+
+bool saveLine(const char*& at, SaveLine& l) {
+  if (!*at) return false;
+  const char* nl = strchr(at, '\n');
+  l.p = at;
+  l.e = nl ? nl : at + strlen(at);
+  at = nl ? nl + 1 : l.e;
+  if (l.e > l.p && l.e[-1] == '\r') --l.e;
+  return true;
+}
+
+// True when the line starts with key ("seed="); v is then what follows it.
+bool saveKey(const SaveLine& l, const char* key, const char*& v) {
+  const size_t n = strlen(key);
+  if ((size_t)(l.e - l.p) < n || memcmp(l.p, key, n) != 0) return false;
+  v = l.p + n;
+  return true;
+}
+
+// A decimal number at v, which must be followed by `stop`, or by the end of
+// the line when stop is 0. v moves past both.
+bool saveNum(const char*& v, const char* e, char stop, uint32_t& out) {
+  if (v >= e || *v < '0' || *v > '9') return false;
+  uint64_t x = 0;
+  for (; v < e && *v >= '0' && *v <= '9'; ++v) {
+    x = x * 10 + (uint64_t)(*v - '0');
+    if (x > 0xFFFFFFFFull) return false;
+  }
+  if (stop) {
+    if (v >= e || *v != stop) return false;
+    ++v;
+  } else if (v != e) {
+    return false;
+  }
+  out = (uint32_t)x;
+  return true;
+}
+
+// Eight hex digits at v, followed as saveNum's number is.
+bool saveHex(const char*& v, const char* e, char stop, uint32_t& out) {
+  if (e - v < 8) return false;
+  uint32_t x = 0;
+  for (int i = 0; i < 8; ++i, ++v) {
+    const char c = *v;
+    int d;
+    if (c >= '0' && c <= '9') d = c - '0';
+    else if (c >= 'a' && c <= 'f') d = c - 'a' + 10;
+    else if (c >= 'A' && c <= 'F') d = c - 'A' + 10;
+    else return false;
+    x = x << 4 | (uint32_t)d;
+  }
+  if (stop) {
+    if (v >= e || *v != stop) return false;
+    ++v;
+  } else if (v != e) {
+    return false;
+  }
+  out = x;
+  return true;
+}
+
+// "<bytes>:<crc32>:<base64>" at v into a new block of `want` bytes.
+SaveResult saveBlob(const char* v, const char* e, size_t want, uint8_t** out) {
+  uint32_t n = 0, crc = 0;
+  if (*out) return SV_DAMAGED;                    // the same item twice
+  if (!saveNum(v, e, ':', n) || !saveHex(v, e, ':', crc)) return SV_DAMAGED;
+  if (n != want) return SV_VERSION;               // another build's layout
+  uint8_t* b = (uint8_t*)malloc(want ? want : 1);
+  if (!b) return SV_MEMORY;
+  if (!b64Into(v, (size_t)(e - v), b, want) || crc32(b, want) != crc) {
+    free(b);
+    return SV_DAMAGED;
+  }
+  *out = b;
+  return SV_OK;
+}
+
+// The whole text into `in`, or the reason it is not a save this build takes.
+// On any answer but SV_OK the caller frees what `in` holds.
+SaveResult saveParse(const char* text, SaveIn& in) {
+  const char* at = text;
+  SaveLine l;
+  if (!saveLine(at, l) || l.e - l.p != 7 || memcmp(l.p, "DWSAVE1", 7) != 0) return SV_NOT_SAVE;
+  bool gotVersion = false, gotSeed = false, gotSize = false, gotEnd = false;
+  uint32_t version = 0;
+  int picsWant = -1, picsGot = 0;
+  while (saveLine(at, l)) {
+    if (l.e == l.p) continue;                     // a blank line
+    if (gotEnd) return SV_DAMAGED;                // something after the end
+    const char* v = nullptr;
+    uint32_t n = 0;
+    if (saveKey(l, "end=", v)) {
+      uint32_t sum = 0;
+      if (!saveHex(v, l.e, 0, sum) || sum != crcText(text, l.p)) return SV_DAMAGED;
+      gotEnd = true;
+    } else if (saveKey(l, "version=", v)) {
+      if (gotVersion || !saveNum(v, l.e, 0, version)) return SV_DAMAGED;
+      // Said at once: a later version's other lines may not read as this
+      // one's do, and "damaged" would be the wrong word for them.
+      if (version != SAVE_VERSION) return SV_VERSION;
+      gotVersion = true;
+    } else if (saveKey(l, "seed=", v)) {
+      if (gotSeed || !saveNum(v, l.e, 0, in.seed)) return SV_DAMAGED;
+      gotSeed = true;
+    } else if (saveKey(l, "size=", v)) {
+      if (gotSize || !saveNum(v, l.e, 0, in.size)) return SV_DAMAGED;
+      if (in.size >= (uint32_t)world::WS_COUNT) return SV_VERSION;
+      gotSize = true;
+    } else if (saveKey(l, "best=", v)) {
+      if (!saveNum(v, l.e, 0, n)) return SV_DAMAGED;
+      in.best = n;
+    } else if (saveKey(l, "set=", v)) {
+      uint32_t f[6];
+      for (int i = 0; i < 6; ++i)
+        if (!saveNum(v, l.e, i < 5 ? ',' : 0, f[i])) return SV_DAMAGED;
+      in.kept.sound = f[0] != 0;
+      in.kept.music = f[1] != 0;
+      in.kept.map   = f[2] != 0;
+      in.kept.dist  = f[3] > 1000 ? 0 : (int)f[3];
+      in.kept.turn  = f[4] > 1000 ? 0 : (int)f[4];
+      in.kept.runOn = f[5] != 0;
+      in.hasKept = true;
+    } else if (saveKey(l, "tune=", v)) {
+      const char* colon = (const char*)memchr(v, ':', (size_t)(l.e - v));
+      uint32_t bits = 0;
+      if (!colon || colon == v) return SV_DAMAGED;
+      const size_t len = (size_t)(colon - v);
+      const char* h = colon + 1;
+      if (!saveHex(h, l.e, 0, bits)) return SV_DAMAGED;
+      // A tunable this build does not have (a longer name, or more of them
+      // than it holds) is passed over: game::setTune would refuse it anyway.
+      if (len < sizeof in.tuneName[0] && in.tuneN < SAVE_TUNES) {
+        memcpy(in.tuneName[in.tuneN], v, len);
+        in.tuneName[in.tuneN][len] = 0;
+        memcpy(&in.tuneVal[in.tuneN], &bits, sizeof bits);
+        ++in.tuneN;
+      }
+    } else if (saveKey(l, "state=", v)) {
+      const SaveResult r = saveBlob(v, l.e, sizeof(game::State), &in.state);
+      if (r != SV_OK) return r;
+    } else if (saveKey(l, "world=", v)) {
+      const SaveResult r = saveBlob(v, l.e, world::liveBytes(), &in.world);
+      if (r != SV_OK) return r;
+    } else if (saveKey(l, "pics=", v)) {
+      uint32_t side = 0;
+      if (picsWant >= 0 || !saveNum(v, l.e, ':', n) || !saveNum(v, l.e, 0, side)) return SV_DAMAGED;
+      if (side != (uint32_t)render::PIC_N || n > (uint32_t)render::pictureSlots()) return SV_VERSION;
+      picsWant = (int)n;
+      if (n) {
+        in.pics = (uint8_t*)malloc((size_t)n * PIC_BYTES);
+        if (!in.pics) return SV_MEMORY;
+      }
+    } else if (saveKey(l, "pic=", v)) {
+      uint32_t crc = 0;
+      if (picsGot >= picsWant || !saveHex(v, l.e, ':', crc)) return SV_DAMAGED;
+      uint8_t* dst = in.pics + (size_t)picsGot * PIC_BYTES;
+      if (!b64Into(v, (size_t)(l.e - v), dst, PIC_BYTES) || crc32(dst, PIC_BYTES) != crc) return SV_DAMAGED;
+      ++picsGot;
+    }
+    // Any other line is one a later build added: passed over.
+  }
+  if (!gotEnd) return SV_DAMAGED;                 // cut short
+  if (!gotVersion) return SV_DAMAGED;
+  if (!gotSeed || !gotSize || !in.state || !in.world) return SV_DAMAGED;
+  if (picsWant > 0 && picsGot != picsWant) return SV_DAMAGED;
+  if (!world::liveCheck(in.world, world::liveBytes())) return SV_VERSION;
+  in.picN = picsWant > 0 ? picsWant : 0;
+  return SV_OK;
+}
+
+// The save over the run the loading screen just made on its seed and at its
+// size: the world, the player, his pictures, the Settings and best night, the
+// console tunables. Then the pause card, where the save was made, with the
+// world frozen behind it: play goes on when he says so.
+void applySave() {
+  world::liveLoad(s_save.world, world::liveBytes());
+  memcpy((void*)&app::g.game, s_save.state, sizeof(game::State));
+  if (s_save.picN > 0) {
+    int got = 0;
+    for (int i = 0; i < s_save.picN; ++i)
+      if (render::setPicture(got, s_save.pics + (size_t)i * PIC_BYTES)) ++got;
+    render::setPictureCount(got);
+  }
+  // The Settings as the file has them, or as they stand for a file without
+  // that line; the best night only ever goes up (app::keep). Then the
+  // tunables, over the turn speed the Settings just set.
+  app::Kept k = app::kept();
+  if (s_save.hasKept) k = s_save.kept;
+  k.best = s_save.best;
+  app::keep(k);
+  for (int i = 0; i < s_save.tuneN; ++i) game::setTune(s_save.tuneName[i], s_save.tuneVal[i]);
+  freeSave(s_save);
+  app::openPauseMenu();
+  app::go(app::SCR_PAUSE);
+}
+
 // A run begins as the loading screen hands over to play: the frame goes back
 // on the bar there while pictures are held (game.h grantFrame).
 void runStarts() {
@@ -144,6 +444,7 @@ void runStarts() {
   if (prev == app::SCR_LOADING && now != app::SCR_LOADING) {
     s_runOn = true;
     if (s_pend) applyPending();
+    if (s_save.on) applySave();
     if (render::pictureCount() > 0) game::grantFrame(app::g.game);
   }
   if (now == app::SCR_TITLE || now == app::SCR_BOOT || now == app::SCR_LOADING) s_runOn = false;
@@ -246,6 +547,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE const char* dw_snapshot() {
 extern "C" EMSCRIPTEN_KEEPALIVE int dw_restore(const char* text) {
   if (!text || strncmp(text, "DWLIVE1\n", 8) != 0) return 0;
   dropPending();
+  freeSave(s_save);       // a save file still waiting gives way
   bool seen = false;
   for (const char* p = text + 8; *p;) {
     const char* e = strchr(p, '\n');
@@ -268,6 +570,91 @@ extern "C" EMSCRIPTEN_KEEPALIVE int dw_restore(const char* text) {
   if (console::isOpen()) console::close();
   app::startRunSeed(s_pendSeed);
   return 1;
+}
+
+// ---- the save file (web/shell.html, Module.dwFiles) ---------------------------------
+
+// The most text a save of this build can be, for the page to refuse a file
+// that could not be one before it reads it.
+extern "C" EMSCRIPTEN_KEEPALIVE int dw_save_max() {
+  return (int)(4096 + SAVE_TUNES * 48 + b64Len(sizeof(game::State)) + b64Len(world::liveBytes()) +
+               (size_t)render::pictureSlots() * (b64Len(PIC_BYTES) + 32));
+}
+
+// The run in play as a save file's text (the format is above, by SaveIn), or
+// "" when no run is going or there is no memory for it. The text is the
+// page's until it calls dw_save_done.
+extern "C" EMSCRIPTEN_KEEPALIVE const char* dw_save_export() {
+  free(s_saveText);
+  s_saveText = nullptr;
+  if (!s_runOn) return "";
+  const size_t sn = sizeof(game::State), wn = world::liveBytes();
+  const int pn = render::pictureCount();
+  const int tn = game::tuneCount() < SAVE_TUNES ? game::tuneCount() : SAVE_TUNES;
+  const size_t cap = 4096 + SAVE_TUNES * 48 + b64Len(sn) + b64Len(wn) +
+                     (size_t)pn * (b64Len(PIC_BYTES) + 32);
+  uint8_t* wb = (uint8_t*)malloc(wn);
+  char* text = (char*)malloc(cap);
+  if (!wb || !text) { free(wb); free(text); return ""; }
+  world::liveSave(wb);
+  const app::Kept k = app::kept();
+  char* o = text;
+  o += sprintf(o, "DWSAVE1\ngame=Dexter's World\nversion=%u\nseed=%u\nsize=%u\nbest=%u\n",
+               SAVE_VERSION, (unsigned)app::g.game.seed, (unsigned)world::worldSize(), (unsigned)k.best);
+  o += sprintf(o, "set=%d,%d,%d,%d,%d,%d\n", k.sound ? 1 : 0, k.music ? 1 : 0, k.map ? 1 : 0,
+               k.dist < 0 ? 0 : k.dist, k.turn < 0 ? 0 : k.turn, k.runOn ? 1 : 0);
+  for (int i = 0; i < tn; ++i) {
+    const game::TuneInfo& t = game::tuneInfo(i);
+    uint32_t bits = 0;
+    memcpy(&bits, t.value, sizeof bits);
+    if (strlen(t.name) < sizeof s_save.tuneName[0]) o += sprintf(o, "tune=%s:%08x\n", t.name, (unsigned)bits);
+  }
+  o += sprintf(o, "state=%u:%08x:", (unsigned)sn, (unsigned)crc32((const uint8_t*)&app::g.game, sn));
+  o = b64Put(o, (const uint8_t*)&app::g.game, sn);
+  o += sprintf(o, "\nworld=%u:%08x:", (unsigned)wn, (unsigned)crc32(wb, wn));
+  o = b64Put(o, wb, wn);
+  *o++ = '\n';
+  free(wb);
+  if (pn > 0) {
+    o += sprintf(o, "pics=%d:%d\n", pn, render::PIC_N);
+    for (int i = 0; i < pn; ++i) {
+      const uint8_t* p = render::picture(i);
+      o += sprintf(o, "pic=%08x:", (unsigned)crc32(p, PIC_BYTES));
+      o = b64Put(o, p, PIC_BYTES);
+      *o++ = '\n';
+    }
+  }
+  o += sprintf(o, "end=%08x\n", (unsigned)crcText(text, o));
+  *o = 0;
+  s_saveText = text;
+  return text;
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE void dw_save_done() {
+  free(s_saveText);
+  s_saveText = nullptr;
+}
+
+// Takes a save file's text: a SaveResult. Nothing changes unless it is SV_OK;
+// then a run starts on the save's seed at its size, and the save is laid over
+// it once loading ends (applySave), on the pause card.
+extern "C" EMSCRIPTEN_KEEPALIVE int dw_save_import(const char* text) {
+  if (!text) return SV_NOT_SAVE;
+  if (app::g.scr == app::SCR_BOOT || app::g.scr == app::SCR_LOADING) return SV_BUSY;
+  SaveIn in;
+  const SaveResult r = saveParse(text, in);
+  if (r != SV_OK) {
+    freeSave(in);
+    return r;
+  }
+  dropPending();
+  freeSave(s_save);
+  s_save = in;
+  s_save.on = true;
+  if (console::isOpen()) console::close();
+  world::setNextSize((world::WorldSize)s_save.size);
+  app::startRunSeed(s_save.seed);
+  return SV_OK;
 }
 
 #ifdef DW_WEB_TEST
@@ -314,6 +701,9 @@ extern "C" EMSCRIPTEN_KEEPALIVE int dw_test_get(int what) {
     case 15: return app::g.runOn ? 1 : 0;   // run toggled on
     case 16: return app::g.game.inShop ? 1 : 0; // in the secret shop room
     case 17: return app::g.game.standAim;       // the stand aimed at, or -1
+    case 18: return (int)world::worldSize();    // web/test_save.mjs, from here on
+    case 19: return ui::minimap() ? 1 : 0;
+    case 20: return (int)app::g.game.phase;
     default: return -1;
   }
 }

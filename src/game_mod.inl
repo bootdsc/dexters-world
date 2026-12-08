@@ -1,14 +1,14 @@
 // =============================================================================
-//  game_mod.inl — the nephew's mod: points, the shop, the blasts
+//  game_mod.inl — the points mod: points, the shop, the blasts
 //
 //  Included once, by game.cpp, just above playerAct: it uses the simulation's
 //  own helpers (spark, kick, giveMat, spillAt, nextRand, the flow age), which
 //  are file-static there. Not a translation unit of its own for that reason.
 //
-//  His one rule over all of it: nothing he owns ever hurts or pushes the
-//  player. A blast takes blocks and mobs, never hearts; it cools any lava in
-//  its reach first, so a crater cannot open onto lava under him; and nothing
-//  here writes the player's position or velocity.
+//  The designer's one rule over all of it: nothing the player owns ever hurts
+//  or pushes the player. A blast takes blocks and mobs, never hearts; it cools
+//  any lava in its reach first, so a crater cannot open onto lava under him;
+//  and nothing here writes the player's position or velocity.
 // =============================================================================
 
 const SpecialInfo& specialInfo(uint8_t kind) {

@@ -1,7 +1,7 @@
 // Presses every row of the pause card and the Settings card in the real web
 // build (dev/web-test/index.html), in headless Chromium.
 //
-//   D:\GLM\.tools\node22\node.exe dev/press_pause_settings.mjs
+//   node tools/press_pause_settings.mjs
 //
 // Every step prints PASS or FAIL; the last line is the verdict, and the exit
 // code is 1 on any failure. Screenshots go to dev/shots/u-web/. The browser
@@ -10,12 +10,14 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { findBrowser, NO_BROWSER } from './local.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PAGE = join(ROOT, 'dev', 'web-test', 'index.html');
 const SHOTS = join(ROOT, 'dev', 'shots', 'u-web');
 const PROFILE = join(ROOT, 'dev', 'chrome-press-profile');
-const CHROME = 'D:\\GLM\\vsr-play\\bin\\chromium\\chrome.exe';
+const CHROME = findBrowser();
+if (!CHROME) { console.log(NO_BROWSER); console.log('VERDICT FAIL'); process.exit(1); }
 const PORT_FILE = join(PROFILE, 'DevToolsActivePort');
 const SCR = { TITLE: 0, PLAY: 1, PAUSE: 2, CONTROLS: 5 };
 
@@ -119,9 +121,11 @@ async function main() {
   await shot('pause-resume');
   await sleep(800);
   check(await hash() === p0, 'the world behind the pause card stands still');
-  await press('ArrowDown');
+  // The browser's card: Resume, Save game, Load game, Settings, Mod menu,
+  // Controls, New world, Quit to title (ui::pauseItems with files).
+  for (let i = 0; i < 3; ++i) await press('ArrowDown');
   const pSettings = await hash();
-  check(pSettings !== p0, 'down moves to Settings');
+  check(pSettings !== p0, 'down, past Save game and Load game, moves to Settings');
   await shot('pause-settings');
 
   // ---- Settings ---------------------------------------------------------------------
@@ -190,9 +194,9 @@ async function main() {
   await press('ArrowRight');
   check(await hash() === t0, 'right back to Normal');
 
-  // Back is the last row; Your pictures and Your music sit above it in the
-  // browser (it can pick files), and down wraps past the end.
-  for (let i = 0; i < 3; ++i) await press('ArrowDown');
+  // Back is the last row; Minimap, then Your pictures and Your music (the
+  // browser can pick files) sit above it, and down wraps past the end.
+  for (let i = 0; i < 4; ++i) await press('ArrowDown');
   const b0 = await hash();
   check(b0 !== t0, 'down moves to Back');
   await shot('settings-back');
@@ -238,7 +242,7 @@ async function main() {
   await evaluate(`document.body.classList.add('touch'); layout();`);
   await sleep(300);
   await press('Escape', 400);
-  await press('ArrowDown'); await press('ArrowDown'); await press('ArrowDown');
+  for (let i = 0; i < 5; ++i) await press('ArrowDown');
   await press('Enter', 400);
   check(await scr() === SCR.CONTROLS, 'the controls card opens on the touch page');
   await sleep(300);
@@ -250,13 +254,17 @@ async function main() {
 
   // ---- New world, Quit to title -----------------------------------------------------
   await press('Escape', 400);
-  for (let i = 0; i < 4; ++i) await press('ArrowDown');
+  for (let i = 0; i < 6; ++i) await press('ArrowDown');
+  const newRow = await hash();
+  await press('Enter', 400);
+  check(await hash() !== newRow && await scr() === SCR.PAUSE, 'ENTER on New world opens the World size card');
+  await shot('world-size');
   await press('Enter', 200);
-  check(await scr() !== SCR.PAUSE, 'ENTER on New world leaves the pause card');
+  check(await scr() !== SCR.PAUSE, 'ENTER on a size leaves the pause card');
   check(await waitScr(SCR.PLAY), 'the new world loads and plays');
   await sleep(500);
   await press('Escape', 400);
-  for (let i = 0; i < 5; ++i) await press('ArrowDown');
+  for (let i = 0; i < 7; ++i) await press('ArrowDown');
   await shot('pause-quit');
   await press('Enter', 400);
   check(await waitScr(SCR.TITLE), 'ENTER on Quit to title goes to the title');

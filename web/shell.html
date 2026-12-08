@@ -31,6 +31,16 @@
     text-align: center; padding: 24px; font-size: 18px; pointer-events: none;
   }
   #msg.err { color: var(--yellow); }
+  /* What a save or a load came to, for a few seconds, over the top of the
+     picture. Words only: nothing here depends on a color. */
+  #note {
+    position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%);
+    max-width: min(94vw, 760px); box-sizing: border-box; padding: 8px 16px;
+    background: var(--panel); border: 2px solid var(--line); border-radius: 4px;
+    color: var(--text); font-size: 15px; text-align: center; overflow-wrap: anywhere;
+    pointer-events: none; opacity: 0; transition: opacity 0.2s; z-index: 5;
+  }
+  #note.on { opacity: 1; }
 
   /* Touch controls. Shown on touch screens only; keys always work. */
   #pad { display: none; }
@@ -57,6 +67,7 @@
 <body>
 <div id="stage"><canvas id="screen" width="480" height="320" aria-label="Dexter's World"></canvas></div>
 <div id="msg">Loading</div>
+<div id="note" role="status" aria-live="polite"></div>
 
 <!-- The mod console's text field: never seen, focused whenever the console opens
      on a touch screen so the on-screen keyboard comes up. One sentinel space
@@ -71,6 +82,10 @@
 <input id="pic-in" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true"
        style="position:fixed;left:-100px;top:0;width:1px;height:1px;opacity:0">
 <input id="mus-in" type="file" accept="audio/*" multiple tabindex="-1" aria-hidden="true"
+       style="position:fixed;left:-100px;top:0;width:1px;height:1px;opacity:0">
+<!-- A save file to load (hal::loadGame). No accept list: a phone's picker grays
+     out a file type it has never heard of, and the game checks what it is given. -->
+<input id="sav-in" type="file" tabindex="-1" aria-hidden="true"
        style="position:fixed;left:-100px;top:0;width:1px;height:1px;opacity:0">
 
 <div id="pad" aria-hidden="true">
@@ -375,17 +390,91 @@ music.el.addEventListener('error', () => {
   if (++music.fails >= music.urls.length) music.stop(); else music.next();
 });
 
+// ---- the save file ---------------------------------------------------------------
+// The page keeps nothing between visits, so a run is kept as a file the player
+// holds: Save game (the pause card) hands it over as a download, Load game
+// (there and on the title) takes one back. The game writes and checks the
+// text (web/main_web.cpp, dw_save_export and dw_save_import); the page moves it
+// and says in a line what came of it.
+const savIn = document.getElementById('sav-in'), noteEl = document.getElementById('note');
+let noteTimer = 0;
+function note(text) {
+  noteEl.textContent = text;
+  noteEl.classList.add('on');
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => noteEl.classList.remove('on'), 5000);
+}
+// dw_save_import's answers (main_web.cpp SaveResult); 0 is taken.
+const SAVE_SAYS = {
+  1: "That file is not a Dexter's World save.",
+  2: 'That save is from a different version of the game.',
+  3: 'That save file is damaged.',
+  4: 'The game is busy. Try again in a moment.',
+  5: 'Not enough memory to load that save.',
+};
+const save = {
+  last: '',                         // the name of the file last handed over
+  // The run as a file in his downloads, named by the day and time.
+  download() {
+    if (!ready) return;
+    const p = Module._dw_save_export();
+    const text = p ? Module.UTF8ToString(p) : '';
+    Module._dw_save_done();
+    if (!text) { note('There is no game to save yet.'); return; }
+    const d = new Date(), two = (n) => String(n).padStart(2, '0');
+    const name = `dexters-world-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-` +
+                 `${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}.dwsave`;
+    // Not text/plain: a phone would open that in a tab instead of keeping it.
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/octet-stream' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = name; a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    this.last = name;
+    note('Game saved. Look in your downloads for ' + name);
+  },
+  // A file he picked: a save is taken whole or not at all (main_web.cpp), and
+  // the game goes on as it was when it is not one.
+  async load(file) {
+    if (!ready) return;
+    let text = '';
+    try {
+      if (file.size > Module._dw_save_max()) { note(SAVE_SAYS[1]); return; }
+      text = await file.text();
+    } catch (e) { note('That file could not be read.'); return; }
+    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);      // an editor's mark
+    if (!text.startsWith('DWSAVE1')) { note(SAVE_SAYS[1]); return; }
+    const p = Module.stringToNewUTF8(text);
+    const r = Module._dw_save_import(p);
+    Module._free(p);
+    note(r === 0 ? 'Game loaded: ' + file.name : (SAVE_SAYS[r] || SAVE_SAYS[3]));
+  },
+};
+savIn.addEventListener('change', () => {
+  const f = savIn.files[0];
+  savIn.value = '';
+  if (f) save.load(f);
+});
+
 const files = {
   waiting: null, waitUntil: 0, waits: 0,
+  // what: 0 pictures, 1 music, 2 a save file to load, 3 the run saved to a
+  // file, which opens no picker but is held to the same press as one.
   pick(what) {
-    const input = what ? musIn : picIn;
+    const input = what === 3 ? save : what === 2 ? savIn : what ? musIn : picIn;
     const ua = navigator.userActivation;
     if (ua ? ua.isActive : fingers.size === 0) { this.open(input); return; }
     this.waiting = input;
     this.waitUntil = performance.now() + 5000;
     ++this.waits;
   },
-  open(input) { this.waiting = null; input.value = ''; input.click(); },
+  open(input) {
+    this.waiting = null;
+    if (input === save) { save.download(); return; }
+    input.value = ''; input.click();
+  },
   // From every press's handler: a waiting picker, and music the browser
   // would not start on its own.
   pressed() {
@@ -547,6 +636,7 @@ if (navigator.maxTouchPoints > 0 && window.matchMedia('(pointer: coarse)').match
 var Module = {
   dwAudio: audio,
   dwFiles: files,
+  dwSave: save,
   dwBlit(bytes, w, h) {
     if (canvas.width !== w) { canvas.width = w; canvas.height = h; }
     const img = new ImageData(new Uint8ClampedArray(bytes.buffer, bytes.byteOffset, bytes.length), w, h);

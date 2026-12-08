@@ -2,7 +2,9 @@
 
 One self-contained page: the game compiled to WebAssembly from the same
 sources the Cardputer builds, with web/hal_web.cpp as the board. Emscripten is
-the one in D:\\GLM\\.tools\\emsdk; its temp files stay on D:.
+the emsdk named by DW_EMSDK (the environment or local.env, see
+local.env.example), else the EMSDK variable, else em++ on the PATH. Its temp
+files go under DW_CACHE when that is set.
 
     python web/build.py           optimised build
     python web/build.py --debug   assertions on, no optimisation
@@ -12,6 +14,7 @@ hooks (main_web.cpp, DW_WEB_TEST) for web/test_web.mjs. That page is never
 handed out; web/dist is.
 """
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -21,9 +24,25 @@ sys.stdout.reconfigure(encoding="utf-8")
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
 SRC = ROOT / "src"
-EMSDK = Path(r"D:\GLM\.tools\emsdk")
-EMCC = EMSDK / "upstream" / "emscripten" / "em++.exe"
-TMP = Path(r"D:\GLM\.cache\emtmp")
+
+sys.path.insert(0, str(ROOT / "tools"))
+from localenv import local, temp_env  # noqa: E402
+
+
+def find_emcc():
+    # The emsdk folder and its em++ (None, em++) when it is only on the PATH,
+    # (None, None) when there is no Emscripten to be found.
+    sdk = local("DW_EMSDK") or os.environ.get("EMSDK", "")
+    if sdk:
+        for name in ("em++.exe", "em++.bat", "em++"):
+            cc = Path(sdk) / "upstream" / "emscripten" / name
+            if cc.exists():
+                return Path(sdk), cc
+    cc = shutil.which("em++")
+    return None, Path(cc) if cc else None
+
+
+EMSDK, EMCC = find_emcc()
 
 # The game's own sources: everything the board builds except the board, the
 # Arduino entry point and the dev-build instruments.
@@ -38,13 +57,12 @@ GAME = [
 
 def build(out: Path, debug: bool, test: bool) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
-    TMP.mkdir(parents=True, exist_ok=True)
 
-    env = dict(os.environ)
-    env["TEMP"] = env["TMP"] = str(TMP)
-    env["EMSDK"] = str(EMSDK)
-    env["EM_CONFIG"] = str(EMSDK / ".emscripten")
-    env["EM_CACHE"] = str(EMSDK / "upstream" / "emscripten" / "cache")
+    env = temp_env(dict(os.environ), "emtmp")
+    if EMSDK:
+        env["EMSDK"] = str(EMSDK)
+        env["EM_CONFIG"] = str(EMSDK / ".emscripten")
+        env["EM_CACHE"] = str(EMSDK / "upstream" / "emscripten" / "cache")
 
     opt = ["-O0", "-g", "-sASSERTIONS=2"] if debug else ["-O3", "-flto"]
     cmd = [
@@ -69,7 +87,9 @@ def build(out: Path, debug: bool, test: bool) -> int:
         "-sEXPORTED_FUNCTIONS=_main,_dw_key,_dw_release_all,_dw_tap,_dw_type,_dw_console_open,"
         "_dw_picture_side,_dw_picture_slots,_dw_pictures_picked,"
         # live play on the PC: tools/live/live.js
-        "_dw_exec,_dw_snapshot,_dw_restore,_malloc,_free",
+        "_dw_exec,_dw_snapshot,_dw_restore,_malloc,_free,"
+        # the save file: shell.html (Module.dwFiles)
+        "_dw_save_export,_dw_save_done,_dw_save_import,_dw_save_max",
         "-sEXPORTED_RUNTIME_METHODS=UTF8ToString,stringToNewUTF8",
         "-o", str(out),
     ]
@@ -84,6 +104,9 @@ def build(out: Path, debug: bool, test: bool) -> int:
 
 def main() -> int:
     debug = "--debug" in sys.argv
+    if not EMCC:
+        print("BUILD FAIL no Emscripten: set DW_EMSDK (the environment or local.env) to an emsdk folder")
+        return 1
     rc = build(WEB / "dist" / "index.html", debug, False)
     if rc == 0:
         rc = build(ROOT / "dev" / "web-test" / "index.html", debug, True)

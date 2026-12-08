@@ -284,6 +284,9 @@ int  pictureSlots();
 bool setPicture(int i, const uint8_t* rgb);   // false past pictureSlots()
 void setPictureCount(int n);                  // clamped to pictureSlots()
 int  pictureCount();
+// Picture i's PIC_N * PIC_N * 3 bytes, as setPicture took them, for the
+// browser's save file. nullptr past pictureCount().
+const uint8_t* picture(int i);
 
 // ---- output -----------------------------------------------------------------
 

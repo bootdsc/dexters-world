@@ -1191,7 +1191,7 @@ HEART = ["""
 # turf clod, a log end, a snowball. Each material has its own palette of up to
 # 15 colours, near its kInfo colour in content/blocks.h, and the sixteen differ
 # in outline and in lightness as well as in hue, so none needs hue to be told
-# apart (the owner's colour vision, and fog flattens hue first anyway):
+# apart (not every player sees hue the same, and fog flattens it first anyway):
 #
 #   darkest  bedrock  peaked crag, no shine
 #            coal     round lump with a bright sheen

@@ -21,14 +21,17 @@ import subprocess
 import sys
 import threading
 import time
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+from localenv import find_browser, temp_env  # noqa: E402
+
 PAGE = ROOT / "web" / "dist" / "index.html"
 CLIENT = Path(__file__).with_name("live.js")
 PORT_FILE = ROOT / "dev" / "live-port.txt"
-CHROME = Path("D:/GLM/vsr-play/bin/chromium/chrome.exe")
 PROFILE = ROOT / "dev" / "play-profile"
 STABLE_S = 1.5          # a build counts once the file has not moved this long
 
@@ -135,9 +138,15 @@ def free_port(start):
 
 
 def open_window(url):
-    env = dict(os.environ, TMP="D:\\GLM\\.cache\\tmp", TEMP="D:\\GLM\\.cache\\tmp")
+    # In the browser local.env names (DW_CHROME) or one found installed, as an
+    # app window with its own profile; with none, the system's default browser.
+    chrome = find_browser()
+    if not chrome:
+        webbrowser.open(url)
+        return
+    env = temp_env(dict(os.environ))
     subprocess.Popen([
-        str(CHROME), f"--user-data-dir={PROFILE}",
+        str(chrome), f"--user-data-dir={PROFILE}",
         f"--disk-cache-dir={PROFILE / 'cache'}", "--no-first-run",
         "--no-default-browser-check", "--disable-features=Translate",
         "--window-position=0,0", "--start-maximized", f"--app={url}",

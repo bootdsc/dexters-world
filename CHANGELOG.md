@@ -12,6 +12,16 @@ Cardputer ADV and renamed.
 - One build target. The Cardputer's own screen and the 2.4" ILI9341 builds
   stay in the card-craft-tft tree.
 - Host tests draw every screen and compare it pixel for pixel.
+- A browser version from the same sources: `python web/build.py` writes one
+  page, `web/dist/index.html`, with keyboard and touch controls.
+- Save game and Load game in the browser version. A run comes down as a
+  `.dwsave` file and loads back with its world, player, pictures and settings.
+  A file that is damaged, cut short or not a save is refused and the game in
+  play is left as it was.
+- Licensed under Apache 2.0. Card Craft's MIT notice is kept in
+  LICENSE-CardCraft.
+- No tool names a path on one machine: they read `local.env` (see
+  `local.env.example`).
 
 ---
 
