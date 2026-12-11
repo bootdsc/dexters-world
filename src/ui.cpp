@@ -340,7 +340,7 @@ void cardIcon(int x, int y, uint8_t item, int mul) {
     });
     return;
   }
-  if (item < world::B_COUNT) {
+  if (item < world::B_ITEMS) {
     // The block's modeled item art, as on the hotbar and on the floor.
     const uint8_t (*art)[sprites::BLOCKITEM_W] = sprites::blockItemArt(item);
     const uint8_t (*pal)[3] = sprites::blockItemPal(item);
@@ -470,11 +470,13 @@ void rerollSplash(uint32_t seed) {
 
 int titleItems(uint8_t* rows, bool files) {
   int n = 0;
+  // Play, then the fight game right under it where nobody can miss it, then
+  // the save (where there is one), the controls and the credits.
   rows[n++] = TR_PLAY;
+  rows[n++] = TR_FIGHT;
   if (files) rows[n++] = TR_LOAD;
   rows[n++] = TR_CONTROLS;
   rows[n++] = TR_CREDITS;
-  rows[n++] = TR_FIGHT;
   return n;
 }
 
@@ -786,7 +788,7 @@ void craftCard(const game::State& s, const char* footer) {
     const int cx = 124 + 46 * (i % 2), cy = 50 + 46 * (i / 2);
     roundRect(cx, cy, 40, 40, ROW, 2);
     roundFrame(cx, cy, 40, 40, LINE, 2);
-    if (s.grid[i] < world::B_COUNT) cardIcon(cx + 8, cy + 8, s.grid[i]);
+    if (s.grid[i] < world::B_ITEMS) cardIcon(cx + 8, cy + 8, s.grid[i]);
     if (i == s.gridSel) selectionFrame(cx - 2, cy - 2, 44, 44);
   }
   triRight(226, 85, 16, GRAY_LT);
@@ -859,7 +861,7 @@ void recipeBook(const game::State& s, int sel, const char* footer) {
     // cell is its outline.
     for (int c = 0; c < game::GRID_N; ++c) {
       const int cx = 60 + 14 * (c % 2), cy = y + 2 + 12 * (c / 2);
-      if (r.cells[c] < world::B_COUNT)
+      if (r.cells[c] < world::B_ITEMS)
         blockArt12(cx, cy, r.cells[c], can ? 256 : 110);
       else
         roundFrame(cx, cy, 12, 12, LINE, 0);

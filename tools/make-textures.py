@@ -109,6 +109,19 @@ PALETTES = {
     # pattern and its brightness, not by its hue.
     "glow":    [(176,150,232),(156,130,214),(204,184,248),(122,98,182),
                 (226,212,255),(244,238,255),(64,46,104),(40,28,70)],
+    # The realms' ground (2026-12-11).
+    # Water: body, deeper, lighter, deepest, ripple, mid, glint, shadow.
+    "water":   [(44,112,196),(36,96,178),(64,136,214),(28,78,154),
+                (96,164,230),(52,122,204),(170,214,246),(20,60,128)],
+    # Basalt: the lava land's rock. Near black, a little purple.
+    "basalt":  [(58,50,62),(48,42,52),(72,62,76),(36,32,40),
+                (90,80,96),(54,46,58),(64,56,68),(22,20,26)],
+    # Magma: dark red rock, cracks running from ember to yellow.
+    "magma":   [(112,44,26),(70,34,30),(52,30,32),(38,26,30),
+                (214,84,24),(250,150,40),(255,214,110),(26,20,24)],
+    # Ice: body, shade, light, deep, glint, mid, white, crack.
+    "ice":     [(168,208,240),(148,192,230),(190,224,248),(124,170,216),
+                (214,238,252),(160,202,236),(240,250,255),(100,146,198)],
 }
 
 # ---- the faces -----------------------------------------------------------
@@ -838,6 +851,51 @@ def tex_glow():
     return g
 
 
+def tex_water():
+    # Long soft ripples running across the face, a few glints on their crests.
+    g = _grid()
+    nz = _smooth(301, 8, 2)
+    nz2 = _smooth(302, 16, 1)
+    for y in range(N):
+        for x in range(N):
+            v = nz[y][x] * 0.55 + nz2[(y * 2) % N][x] * 0.45
+            g[y][x] = (7 if v < 0.24 else 3 if v < 0.34 else 1 if v < 0.45 else 0 if v < 0.56
+                       else 5 if v < 0.66 else 2 if v < 0.76 else 4 if v < 0.86 else 6)
+    return g
+
+
+def tex_basalt():
+    return _rock(311, 6, 7, 3, 0, 1, 2, 4)
+
+
+def tex_magma():
+    # Plates of dark rock; the cracks between them are lit, hottest at the
+    # middle of a crack.
+    g = _grid()
+    nz = _smooth(321, 8, 2)
+    nz2 = _smooth(322, 4, 1)
+    for y in range(N):
+        for x in range(N):
+            v = nz[y][x] * 0.65 + nz2[y][x] * 0.35
+            d = abs(v - 0.5)
+            g[y][x] = (6 if d < 0.012 else 5 if d < 0.030 else 4 if d < 0.052 else 0 if d < 0.085
+                       else 1 if d < 0.16 else 2 if d < 0.24 else 3 if d < 0.34 else 7)
+    return g
+
+
+def tex_ice():
+    # Smooth, with a few long pale streaks and the odd dark crack.
+    g = _grid()
+    nz = _smooth(331, 16, 1)
+    nz2 = _smooth(332, 8, 2)
+    for y in range(N):
+        for x in range(N):
+            v = nz[y][(x + y) % N] * 0.6 + nz2[y][x] * 0.4
+            g[y][x] = (7 if v < 0.20 else 3 if v < 0.30 else 1 if v < 0.42 else 0 if v < 0.56
+                       else 5 if v < 0.66 else 2 if v < 0.78 else 4 if v < 0.90 else 6)
+    return g
+
+
 MAKERS = {
     "grass": tex_grass, "dirt": tex_dirt, "stone": tex_stone, "wood": tex_wood,
     "leaves": tex_leaves, "coal": tex_coal, "iron": tex_iron, "sand": tex_sand,
@@ -845,6 +903,7 @@ MAKERS = {
     "torch": tex_torch, "lava": tex_lava, "bedrock": tex_bedrock, "diamond": tex_diamond,
     "glass": tex_glass, "neon": tex_neon, "sign": tex_sign,
     "glow": tex_glow,
+    "water": tex_water, "basalt": tex_basalt, "magma": tex_magma, "ice": tex_ice,
 }
 
 TEXTURES = {name: _rows(f()) for name, f in MAKERS.items()}
@@ -855,7 +914,7 @@ TOP_TEXTURES = {"grass": _rows(tex_grass_top()), "wood": _rows(tex_wood_top())}
 ORDER = ["grass", "dirt", "stone", "wood", "leaves", "coal", "iron", "sand",
          "snow", "brick", "plank", "masonry", "torch", "lava", "bedrock",
          "diamond", "glass", "neon", "sign",
-         "glow"]
+         "glow", "water", "basalt", "magma", "ice"]
 
 
 def parse(name, art):

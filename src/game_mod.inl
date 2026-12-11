@@ -37,7 +37,7 @@ static int freeSlotFor(State& s) {
   for (int i = 0; i < SLOT_N; ++i) if (s.slot[i] == SLOT_EMPTY) return i;
   for (int i = 0; i < SLOT_N; ++i) {
     const uint8_t it = s.slot[i];
-    if (it >= world::B_COUNT) continue;
+    if (it >= world::B_ITEMS) continue;
     // One pile carrying the whole stack. A pile per 255 was up to forty
     // drops into a sixteen-slot ring, which recycled most of the stack away.
     const int n = s.inv[it];

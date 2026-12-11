@@ -156,7 +156,7 @@ async function main() {
   if (!a) return;
   check(a.state?.length === a.stateN && a.world?.length === a.worldN,
     `the snapshot holds the whole state and world (${a.stateN} and ${a.worldN} bytes)`);
-  check(a.world?.subarray(0, 4).toString('latin1') === 'DLW1', 'the world part starts with its mark');
+  check(a.world?.subarray(0, 4).toString('latin1') === 'DLW2', 'the world part starts with its mark');
   check(!a.state.includes(pointsMark), 'a new run has none of the test points');
 
   const s1 = sendLines(port, 'seed', `points ${POINTS}`, 'tp 30 30');

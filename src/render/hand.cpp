@@ -403,7 +403,7 @@ void drawTool(const game::State& s) {
     place(ITEM_X, ITEM_Y, tx, ty);
     blitHeld(art, special_art::N, special_art::N, special_art::kIconPal[icon],
              tx, ty, 3 * S, ang);
-  } else if (held < world::B_COUNT) {
+  } else if (held < world::B_ITEMS) {
     // The art's centre sits so the grip texel's centre is at BLOCK_X/Y: one
     // texel is three layout units, and a texel's centre is (2c - 15) * 3 / 2
     // units from the art's centre. Worked: the torch grips at (7, 10), giving

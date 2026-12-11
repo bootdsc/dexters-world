@@ -148,12 +148,12 @@ bool    heldIsTool(const State& s){ return isTool(heldItem(s)); }
 
 uint8_t heldBlock(const State& s) {
   const uint8_t it = heldItem(s);
-  return it < world::B_COUNT ? it : (uint8_t)world::B_COUNT;
+  return it < world::B_ITEMS ? it : (uint8_t)world::B_ITEMS;
 }
 
 uint16_t heldCount(const State& s) {
   const uint8_t b = heldBlock(s);
-  return b < world::B_COUNT ? s.inv[b] : (uint16_t)0;
+  return b < world::B_ITEMS ? s.inv[b] : (uint16_t)0;
 }
 
 void selectSlot(State& s, int index) {
@@ -166,7 +166,7 @@ void selectSlot(State& s, int index) {
 // so a material that already has a slot always fits; what runs out is slots,
 // and sixteen materials against nine of them means running out is ordinary.
 bool canAccept(const State& s, uint8_t mat) {
-  if (mat >= world::B_COUNT) return false;
+  if (mat >= world::B_ITEMS) return false;
   for (int i = 0; i < SLOT_N; ++i) if (s.slot[i] == mat) return true;
   for (int i = 0; i < SLOT_N; ++i) if (s.slot[i] == SLOT_EMPTY) return true;
   return false;
@@ -191,7 +191,7 @@ static int stackAdd(uint16_t& count, int n) {
 }
 
 static int giveMat(State& s, uint8_t mat, int n) {
-  if (mat >= world::B_COUNT || n <= 0) return 0;
+  if (mat >= world::B_ITEMS || n <= 0) return 0;
   for (int i = 0; i < SLOT_N; ++i)
     if (s.slot[i] == mat) return stackAdd(s.inv[mat], n);
   for (int i = 0; i < SLOT_N; ++i)
@@ -231,7 +231,7 @@ static void takeGood(State& s, uint8_t kind, int n) {
 // No re-let pass, and nothing for one to do: stock and slot are the same fact --
 // inv[m] is non-zero exactly when m has a slot -- so an emptied slot is empty.
 static void takeItem(State& s, uint8_t mat, int n) {
-  if (mat >= world::B_COUNT) return;
+  if (mat >= world::B_ITEMS) return;
   s.inv[mat] = (uint16_t)(s.inv[mat] > n ? s.inv[mat] - n : 0);
   if (s.inv[mat]) return;
   for (int i = 0; i < SLOT_N; ++i)
@@ -352,7 +352,7 @@ bool dropOne(State& s) {
     return true;
   }
 
-  if (it >= world::B_COUNT || s.inv[it] == 0) return false;
+  if (it >= world::B_ITEMS || s.inv[it] == 0) return false;
   spawnDrop(s, it, 1, 0, x, y, z, vx, vy, vz, (uint8_t)DROP_ARM);
   takeItem(s, it, 1);
   return true;
@@ -397,7 +397,7 @@ static uint32_t updateDrops(State& s) {
     // stops it being scenery you bridge over without looking.
     if (world::isHazard(world::blockAt((int)d.x, (int)d.y, (int)d.z - 1))) {
       d.alive = false;
-      spark(s, SP_BREAK, d.x, d.y, d.z, d.item < world::B_COUNT ? d.item : 0, 90);
+      spark(s, SP_BREAK, d.x, d.y, d.z, d.item < world::B_ITEMS ? d.item : 0, 90);
       continue;
     }
 
@@ -454,7 +454,7 @@ static uint32_t updateDrops(State& s) {
 
 uint32_t totalBlocks(const State& s) {
   uint32_t n = 0;
-  for (uint8_t m = 0; m < world::B_COUNT; ++m) n += s.inv[m];
+  for (uint8_t m = 0; m < world::B_ITEMS; ++m) n += s.inv[m];
   return n;
 }
 
@@ -541,7 +541,7 @@ static bool coversCells(const State& s, const uint8_t cells[GRID_N]) {
   for (int i = 0; i < GRID_N; ++i) {
     const uint8_t m = cells[i];
     if (m == CELL_EMPTY) continue;
-    if (m >= world::B_COUNT) return false;
+    if (m >= world::B_ITEMS) return false;
     if (s.inv[m] < cellCount(cells, m)) return false;
   }
   return true;
@@ -571,7 +571,7 @@ bool canAffordGrid(const State& s) {
 static bool grantResult(State& s, const RecipeInfo& r) {
   if (isTool(r.outItem)) {
     if (!giveTool(s, r.outItem)) return false;
-  } else if (r.outItem < world::B_COUNT) {
+  } else if (r.outItem < world::B_ITEMS) {
     // Usually there is room, because spending the inputs has just freed the
     // slot they were sitting in. When there is not -- crafting from materials
     // you still have plenty of -- the result lands at your feet rather than
@@ -654,7 +654,7 @@ bool gridSetFromSlot(State& s, uint8_t slot) {
   if (!gridOnCell(s)) return false;
   if (slot < 1 || slot > SLOT_N) return false;
   const uint8_t held = s.slot[slot - 1];
-  if (held == SLOT_EMPTY || held >= world::B_COUNT) return false;  // empty, or a tool
+  if (held == SLOT_EMPTY || held >= world::B_ITEMS) return false;  // empty, or a tool
   if (s.inv[held] == 0) return false;
   s.grid[s.gridSel] = held;
   return true;
@@ -665,10 +665,10 @@ void gridCycle(State& s, int delta) {
   // nothing to cycle, and quietly editing cell 0 from the far side of the card
   // is the sort of thing a modulo would have done here.
   if (!gridOnCell(s)) return;
-  uint8_t opts[world::B_COUNT + 1];
+  uint8_t opts[world::B_ITEMS + 1];
   int n = 0;
   opts[n++] = CELL_EMPTY;
-  for (uint8_t m = 0; m < world::B_COUNT; ++m) if (s.inv[m]) opts[n++] = m;
+  for (uint8_t m = 0; m < world::B_ITEMS; ++m) if (s.inv[m]) opts[n++] = m;
 
   const uint8_t cur = s.grid[s.gridSel];
   int at = 0;
@@ -1790,15 +1790,15 @@ static uint32_t placeAgainstFace(State& s, uint8_t held) {
 // A material the creation gun may lay. Lava and bedrock are the two that would
 // make the gun a weapon or a wall that cannot come down again.
 static bool gunLays(uint8_t m) {
-  return m < world::B_COUNT && m != world::B_LAVA && m != world::B_BEDROCK && m != world::B_GLOW;
+  return m < world::B_ITEMS && m != world::B_LAVA && m != world::B_BEDROCK && m != world::B_GLOW;
 }
 
 void stepHeld(State& s, int delta) {
   if (delta == 0) return;
   if (heldItem(s) == specialId(SI_CREATOR)) {
     int m = s.gunMat;
-    for (int k = 0; k < world::B_COUNT; ++k) {
-      m = (m + (delta > 0 ? 1 : world::B_COUNT - 1)) % world::B_COUNT;
+    for (int k = 0; k < world::B_ITEMS; ++k) {
+      m = (m + (delta > 0 ? 1 : world::B_ITEMS - 1)) % world::B_ITEMS;
       if (gunLays((uint8_t)m)) break;
     }
     s.gunMat = (uint8_t)m;
@@ -2014,13 +2014,15 @@ static uint32_t playerAct(State& s) {
     case world::MINE_BROKE: {
       // Grass gives dirt, as it does in Minecraft. It is also one material
       // fewer competing for the eight slots the bar has for thirteen.
+      // The realms' rock gives what it is nearest to: basalt gives stone,
+      // ice gives snow (world::dropOf); nothing that cannot be held is given.
       const uint8_t yield = (dropM == world::B_GRASS) ? (uint8_t)world::B_DIRT
-                                                      : dropM;
+                                                      : world::dropOf(dropM);
       // What the bar cannot take is spilled on the spot rather than vanishing
       // into a count with no slot to show it. Mining a material you have no
       // room for is now a visible event with a thing you can go and pick up,
       // which is the whole point of the change.
-      const int took = giveMat(s, yield, dropB);
+      const int took = yield < world::B_ITEMS ? giveMat(s, yield, dropB) : (int)dropB;
       if (took < dropB)
         spillAt(s, yield, dropB - took, (float)s.aimX + 0.5f,
                 (float)s.aimY + 0.5f, (float)s.aimZ + 0.5f);
@@ -2035,7 +2037,7 @@ static uint32_t playerAct(State& s) {
       s_flowAge = FLOW_PERIOD;      // the map changed; repath next tick
       s.points += 1;                // the mod's rule: a point a block
       ev |= EV_BLOCK_BROKE;
-      ev |= noteMined(s, dropM);
+      ev |= noteMined(s, yield < world::B_ITEMS ? yield : (uint8_t)world::B_STONE);
       // Now and then a leaf has an apple in it. Its own dice, so mining a
       // tree does not reshuffle when the night's mobs arrive.
       if (dropM == world::B_LEAVES && lootRoll(s) < appleChance()) {
@@ -2149,7 +2151,11 @@ uint32_t tick(State& s, const Input& inHeld) {
   // Flight steers at full strength and faster than walking; shift runs on the
   // ground and in the air alike.
   const float ctl = s.flying ? FLY_SPEED : (s.airborne ? AIR_CONTROL : 1.0f);
-  const float run = in.ultra ? RUN_MUL * ULTRA_MUL : (in.run ? RUN_MUL : 1.0f);
+  // Water is waded, at a little over half the pace.
+  const float wade = (!s.flying && !s.airborne &&
+                      world::isWater(world::blockAt((int)s.cam.px, (int)s.cam.py, (int)s.feetZ - 1)))
+                         ? 0.55f : 1.0f;
+  const float run = (in.ultra ? RUN_MUL * ULTRA_MUL : (in.run ? RUN_MUL : 1.0f)) * wade;
   float mx = 0.0f, my = 0.0f;
   // Flight goes where the view points: forward with the view raised climbs,
   // with it lowered sinks, and backing up does the reverse. The slope is the
@@ -2391,7 +2397,7 @@ uint32_t tick(State& s, const Input& inHeld) {
     // system from the player's side: the bar is not decoration, and the answer
     // to "why did nothing happen" is visible at the bottom of the screen.
     const uint8_t held = heldBlock(s);
-    if (held >= world::B_COUNT || s.inv[held] == 0) {
+    if (held >= world::B_ITEMS || s.inv[held] == 0) {
       ev |= EV_NO_BLOCKS;
     } else if (s.aimValid) {
       // The block goes against the face that was hit, not on top of whatever

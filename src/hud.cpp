@@ -214,7 +214,7 @@ static void packPal(const uint8_t (*pal)[3], int n, int mul, uint16_t* lut) {
 static int goodIcon(uint8_t it);   // ADAPTER, below
 
 static bool drawable(uint8_t it) {
-  return it < world::B_COUNT || game::isTool(it) || game::isSpecial(it) ||
+  return it < world::B_ITEMS || game::isTool(it) || game::isSpecial(it) ||
          goodIcon(it) >= 0;
 }
 
@@ -222,7 +222,7 @@ static bool drawable(uint8_t it) {
 // (ITEM_NONE) is the coin, which is what the last two milestones are about.
 static void itemIcon(int x, int y, uint8_t it, int mul = 256) {
   uint16_t lut[special_art::PAL_N];
-  if (it < world::B_COUNT) {
+  if (it < world::B_ITEMS) {
     // The block's modeled item art, the same picture a drop on the floor
     // shows, rather than its face texture stretched to a square.
     uint16_t blut[sprites::BLOCKITEM_COLOURS];
@@ -339,7 +339,7 @@ static unsigned countOf(const game::State& s, uint8_t it) {
 }
 
 static const char* itemName(uint8_t it) {
-  if (it < world::B_COUNT) return world::info(it).name;
+  if (it < world::B_ITEMS) return world::info(it).name;
   if (game::isTool(it)) return game::toolInfo(game::toolKind(it), game::toolTier(it)).name;
   if (game::isSpecial(it)) return game::specialInfo(game::specialKind(it)).name;
   // The game names no goods yet; these follow its Good order.

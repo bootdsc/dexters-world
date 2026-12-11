@@ -250,9 +250,9 @@ async function main() {
         `no run, no save file: "${await noteText()}"`);
   await noteOff();
   const NOT_SAVE = writeFile('notes.txt', 'shopping list\nmilk\n');
-  await press('ArrowDown');
+  await press('ArrowDown'); await press('ArrowDown');       // Play, Fight mode, Load game
   let chooser = await pickWith(NOT_SAVE);
-  check(!!chooser && chooser.mode === 'selectSingle', `the title's second row opens a picker for one file (${chooser?.mode})`);
+  check(!!chooser && chooser.mode === 'selectSingle', `the title's Load game row opens a picker for one file (${chooser?.mode})`);
   let said = await waitNote();
   check(said === SAYS.notSave, `a text file is turned away in words: "${said}"`);
   await sleep(300);
@@ -261,7 +261,7 @@ async function main() {
   await noteOff();
 
   // ---- a run worth saving ---------------------------------------------------------
-  await press('ArrowUp');
+  await press('ArrowUp'); await press('ArrowUp');
   await press('Enter');
   check(await waitScr(SCR.PLAY), 'ENTER on Play starts a run');
   await sleep(400);
@@ -356,7 +356,7 @@ async function main() {
   // ---- Load game on a fresh page, from the title --------------------------------------
   check(await openPage(TEST_PAGE), 'a fresh page: nothing kept from the visit before');
   check(await get(0) === SCR.TITLE && await get(9) === 0 && await get(19) === 0, 'the title, no pictures, minimap off');
-  await press('ArrowDown');
+  await press('ArrowDown'); await press('ArrowDown');
   chooser = await pickWith(SAVE);
   check(!!chooser, "the title's Load game row opens the picker");
   check(await waitScr(SCR.LOADING, 3000) || await get(0) === SCR.PAUSE, 'the save is taken: the loading screen');
@@ -515,7 +515,7 @@ async function main() {
   // ---- the page a player gets (web/dist), keys only ------------------------------------
   const ready = await openPage(PAGE, false);
   check(ready && await evaluate('typeof Module._dw_test_get') === 'undefined', 'the public page loads, without the test hooks');
-  await press('ArrowDown');
+  await press('ArrowDown'); await press('ArrowDown');
   chooser = await pickWith(SAVE);
   check(!!chooser, 'public page: Load game on the title opens the picker');
   said = await waitNote(8000);

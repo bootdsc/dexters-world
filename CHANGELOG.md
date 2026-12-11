@@ -52,6 +52,17 @@ Cardputer ADV and renamed.
   The shop portal works from anywhere on the globe and brings you back.
   Medium and Large worlds get the town and shop too. The board keeps Small.
 - The shop room has its own tune, an oom-pah, while you stand in it.
+- The big world is one world with one of each land. A lake lies in its
+  middle with a small island in it; three rivers leave the lake and wind out
+  across the map. Round the lake is meadow, where you start. Past it, a
+  quarter of the world each: the snow land north (frozen rivers, ice
+  spikes, pines), the desert east (dunes, cacti, red mesas), the forest
+  south, and the lava land west (dark basalt in terraces and spires, veins
+  and pools of lava, glowing magma). No land comes twice, and their borders
+  wander and break up into patches instead of running in lines.
+- The Globe is four times the ground it was: 4480 cells a side.
+- New blocks: water (waded through, slowly), basalt, magma and ice.
+- Fight mode is the second row of the title, under Play.
 - The world map marks the secret shop (a lilac Shop diamond, on the spot in
   front of its glyph where you dig in) and a placed shop portal (a blue
   Portal diamond). Off the screen, each waits on the edge on its side.

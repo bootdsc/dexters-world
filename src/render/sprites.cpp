@@ -17,8 +17,8 @@ namespace render {
 
 // kBlockItem is indexed by world::Block; make-sprites.py checks its order
 // against the enum, this checks the count.
-static_assert(sprites::BLOCKITEM_N == (int)world::B_COUNT,
-              "sprites::kBlockItem has one entry per world::Block");
+static_assert(sprites::BLOCKITEM_N == (int)world::B_ITEMS,
+              "sprites::kBlockItem has one entry per block that can be held");
 
 // ---- mobs -------------------------------------------------------------------
 

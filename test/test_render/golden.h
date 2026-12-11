@@ -65,8 +65,12 @@
 // its 150 ticks end further down the village street. Only that scene changed;
 // it was checked by eye first (DW_DUMP).
 
-// Title re-recorded 2026-12-11: a fourth row, Fight mode, under Credits, the
-// rows pitched at 32. Only that scene changed; checked by eye in the page.
+// Re-recorded 2026-12-11 for the lands: the four kingdom scenes are now the
+// lava land, the snow land, the cloud banks and the forest of a Large world
+// laid out one of each round its lake. Checked by eye (DW_DUMP).
+//
+// Title re-recorded 2026-12-11: a fourth row, Fight mode, second under Play, the
+// rows pitched at 32. Checked by eye (DW_DUMP).
 
 static const uint64_t kGolden[] = {
   0xB232BB125EF30C27ull,  // spawn
@@ -79,7 +83,7 @@ static const uint64_t kGolden[] = {
   0xAA478B6EED80016Bull,  // sword
   0xC1DBFF465F46CCEFull,  // hurt
   0x08A617E780288E7Full,  // drops
-  0x2CC3C501471569ABull,  // title
+  0xF7AF418EBB0FC20Bull,  // title
   0xE8A9CE1B3E04B2B7ull,  // craft
   0x8EF2A23F91832F2Bull,  // recipes
   0x669A111FC33C625Full,  // pause
@@ -114,9 +118,9 @@ static const uint64_t kGolden[] = {
   0x1A45381715510747ull,  // settings-pictures
   0xD431D14F4B10F89Full,  // settings-own-music
   0xD5A1E6D449FD96D3ull,  // controls-touch
-  0x19807A59DC4CE67Full,  // kingdom-lava
-  0x293A78E374549207ull,  // kingdom-ice
-  0xD0F277A21AA57533ull,  // kingdom-cloud
-  0x2016B67616B64EB7ull,  // kingdom-woods
+  0x6B8A94E8BDCC3F4Bull,  // kingdom-lava
+  0x92207A58A8F28643ull,  // kingdom-ice
+  0xDDD546A0F00F6CB3ull,  // kingdom-cloud
+  0x4821945ABA65F4DBull,  // kingdom-woods
 };
 constexpr int GOLDEN_N = (int)(sizeof(kGolden) / sizeof(kGolden[0]));

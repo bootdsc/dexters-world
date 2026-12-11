@@ -1,4 +1,5 @@
 // The console's keepwalk (WORKLIST 17) and the game on a big world's window.
+#include <stdio.h>
 #include <unity.h>
 
 #include <math.h>
@@ -189,9 +190,10 @@ static void test_a_big_world_follows_the_player(void) {
   State s = freshRun(777);
   TEST_ASSERT_TRUE(world::windowed());
   TEST_ASSERT_EQUAL_INT(256, world::worldCells());
-  TEST_ASSERT_TRUE(teleportWorld(s, 10.5f, 200.5f));
-  TEST_ASSERT_INT_WITHIN(2, 10, (int)world::worldPX(s.cam.px));
-  TEST_ASSERT_INT_WITHIN(2, 200, (int)world::worldPY(s.cam.py));
+  // On the meadow north-west of the lake, facing east along open ground.
+  TEST_ASSERT_TRUE(teleportWorld(s, 88.5f, 78.5f));
+  TEST_ASSERT_INT_WITHIN(2, 88, (int)world::worldPX(s.cam.px));
+  TEST_ASSERT_INT_WITHIN(2, 78, (int)world::worldPY(s.cam.py));
   s.angle = 0.0f; raycast::setAngle(s.cam, s.angle);
   const float startW = world::worldPX(s.cam.px);
   keepWalkStart(s);
@@ -210,72 +212,105 @@ static void test_a_big_world_follows_the_player(void) {
   world::generate(7);
 }
 
-// Climate kingdoms (WORKLIST 24): over a few Medium seeds each kind turns up;
-// lava has pools and no leaves, ice is snow, clouds float high; the spawn is
-// never in one, and Small has none.
+// The lands of a big world (2026-12-11): one of each, round the lake in the
+// middle. On a Large world, whatever the seed: the snow land is north, the
+// desert east, the forest south, the lava land west, the lake in the middle
+// with its island, the cloud banks over the meadow's north-east. Lava has
+// pools and no leaves, snow is snow and ice, the desert sand and red rock, the
+// forest leaves, the lake water. The start is on the meadow, and Small has no
+// lands at all.
+struct LandAt { uint8_t want; float dx, dy; };
+static const LandAt kLands[] = {
+  { world::KD_ICE, 0.0f, -224.0f },   { world::KD_DESERT, 224.0f, 0.0f },
+  { world::KD_WOODS, 0.0f, 224.0f },  { world::KD_LAVA, -224.0f, 0.0f },
+  { world::KD_LAKE, 12.0f, 0.0f },    { world::KD_CLOUD, 50.0f, -50.0f },
+};
+
 static void test_climate_kingdoms(void) {
-  int seen[world::KD_COUNT] = {0};
-  int lavaPools = 0, lavaLeaves = 0, iceCells = 0, iceSnow = 0, cloudSlabs = 0;
-  for (uint32_t seed = 1; seed <= 12; ++seed) {
-    world::setNextSize(world::WS_MEDIUM);
+  int lavaPools = 0, lavaLeaves = 0, lavaRock = 0, iceCells = 0, iceSnow = 0, cloudSlabs = 0;
+  int sand = 0, desert = 0, leaves = 0, water = 0, isle = 0;
+  for (uint32_t seed = 1; seed <= 6; ++seed) {
+    world::setNextSize(world::WS_LARGE);
     State s = freshRun(seed);
+    const float mid = (float)(world::worldCells() / 2) + 0.5f;
     TEST_ASSERT_EQUAL_UINT8(world::KD_NONE,
                             world::kingdomAt((int)s.cam.px, (int)s.cam.py));
-    static const float kAt[4][2] = { {64, 64}, {192, 64}, {64, 192}, {192, 192} };
-    for (const auto& at : kAt) {
-      TEST_ASSERT_TRUE(teleportWorld(s, at[0] + 0.5f, at[1] + 0.5f));
+    for (const LandAt& at : kLands) {
+      TEST_ASSERT_TRUE(teleportWorld(s, mid + at.dx, mid + at.dy));
+      char msg[64];
+      snprintf(msg, sizeof msg, "seed %u, land %d", (unsigned)seed, (int)at.want);
+      // The cloud banks have gaps; the others are where they are for certain.
+      if (at.want != world::KD_CLOUD)
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(at.want, world::kingdomAt(world::W / 2, world::H / 2), msg);
       for (int y = 8; y < world::H - 8; ++y)
         for (int x = 8; x < world::W - 8; ++x) {
           const uint8_t k = world::kingdomAt(x, y);
-          ++seen[k];
           const uint8_t m = world::topMat(x, y);
           if (k == world::KD_LAVA) {
             if (m == world::B_LAVA) ++lavaPools;
             if (m == world::B_LEAVES) ++lavaLeaves;
+            if (m == world::B_BASALT || m == world::B_MAGMA) ++lavaRock;
           } else if (k == world::KD_ICE && !world::isStructure(m)) {
             ++iceCells;
-            if (m == world::B_SNOW || m == world::B_STONE || m == world::B_WOOD
-                || m == world::B_LEAVES) ++iceSnow;
+            if (m == world::B_SNOW || m == world::B_ICE || m == world::B_STONE) ++iceSnow;
           } else if (k == world::KD_CLOUD && world::slabTop(x, y) > world::GROUND + 10) {
             ++cloudSlabs;
+          } else if (k == world::KD_DESERT && !world::isStructure(m)) {
+            ++desert;
+            if (m == world::B_SAND) ++sand;
+          } else if (k == world::KD_WOODS) {
+            if (m == world::B_LEAVES) ++leaves;
+          } else if (k == world::KD_LAKE) {
+            if (m == world::B_WATER) ++water; else ++isle;
           }
         }
     }
   }
   world::setNextSize(world::WS_SMALL);
   world::generate(7);
-  for (int k = world::KD_LAVA; k < world::KD_COUNT; ++k) TEST_ASSERT_TRUE(seen[k] > 0);
-  TEST_ASSERT_TRUE(lavaPools > 20);
+  TEST_ASSERT_TRUE(lavaPools > 200);
   TEST_ASSERT_EQUAL_INT(0, lavaLeaves);
+  TEST_ASSERT_TRUE(lavaRock > 2000);
   TEST_ASSERT_TRUE(iceCells > 0);
   TEST_ASSERT_TRUE(iceSnow * 10 >= iceCells * 9);
   TEST_ASSERT_TRUE(cloudSlabs > 20);
+  TEST_ASSERT_TRUE(sand * 10 >= desert * 8);
+  printf("lands: lava pools %d rock %d, ice %d of %d, clouds %d, sand %d of %d, leaves %d, water %d, isle %d\n",
+         lavaPools, lavaRock, iceSnow, iceCells, cloudSlabs, sand, desert, leaves, water, isle);
+  TEST_ASSERT_TRUE(leaves > 200);
+  TEST_ASSERT_TRUE(water > 2000);
+  TEST_ASSERT_TRUE(isle > 20);
   for (int y = 0; y < world::H; ++y)
     for (int x = 0; x < world::W; ++x)
       TEST_ASSERT_EQUAL_UINT8(world::KD_NONE, world::kingdomAt(x, y));
 }
 
-// Walking into one says which.
+// Walking into one says which, and water is waded slowly.
 static void test_entering_a_kingdom_says_so(void) {
-  for (uint32_t seed = 1; seed <= 12; ++seed) {
-    world::setNextSize(world::WS_MEDIUM);
-    State s = freshRun(seed);
-    static const float kAt[4][2] = { {64, 64}, {192, 64}, {64, 192}, {192, 192} };
-    for (const auto& at : kAt) {
-      TEST_ASSERT_TRUE(teleportWorld(s, at[0] + 0.5f, at[1] + 0.5f));
-      const uint8_t k = world::kingdomAt((int)s.cam.px, (int)s.cam.py);
-      if (k == world::KD_NONE) continue;
-      s.kingdom = world::KD_NONE;
-      tick(s, Input());
-      TEST_ASSERT_EQUAL_UINT8(k, s.kingdom);
-      world::setNextSize(world::WS_SMALL);
-      world::generate(7);
-      return;
-    }
+  world::setNextSize(world::WS_LARGE);
+  State s = freshRun(3);
+  const float mid = (float)(world::worldCells() / 2) + 0.5f;
+  for (const LandAt& at : kLands) {
+    if (at.want == world::KD_CLOUD) continue;
+    TEST_ASSERT_TRUE(teleportWorld(s, mid + at.dx, mid + at.dy));
+    s.kingdom = world::KD_NONE;
+    tick(s, Input());
+    TEST_ASSERT_EQUAL_UINT8(at.want, s.kingdom);
   }
+  // In the lake: he stands on water, a block below the bank, and a second of
+  // walking covers a good deal less than it does on land.
+  TEST_ASSERT_TRUE(teleportWorld(s, mid + 12.0f, mid));
+  ticks(s, Input(), 30);
+  TEST_ASSERT_TRUE(world::isWater(world::blockAt((int)s.cam.px, (int)s.cam.py, (int)s.feetZ - 1)));
+  TEST_ASSERT_EQUAL_INT(world::GROUND - 1, (int)s.feetZ);
+  s.angle = 0.0f; raycast::setAngle(s.cam, s.angle);
+  Input fwd; fwd.fwd = true;
+  const float x0 = s.cam.px;
+  ticks(s, fwd, TICK_HZ);
+  const float wet = s.cam.px - x0;
+  TEST_ASSERT_TRUE(wet > 1.0f && wet < 4.5f);
   world::setNextSize(world::WS_SMALL);
   world::generate(7);
-  TEST_FAIL_MESSAGE("no kingdom middle on 12 Medium seeds");
 }
 
 void runKeepWalkTests() {

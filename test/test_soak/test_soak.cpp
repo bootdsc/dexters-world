@@ -55,7 +55,7 @@ static void checkState(const State& s, uint32_t prevPoints) {
   CHECK(s.maxHp == 10);
   // -- the bar
   CHECK(s.sel < SLOT_N);
-  for (int m = 0; m < world::B_COUNT; ++m) {
+  for (int m = 0; m < world::B_ITEMS; ++m) {
     int slots = 0;
     for (int i = 0; i < SLOT_N; ++i) if (s.slot[i] == m) ++slots;
     CHECK(slots == (s.inv[m] ? 1 : 0));
@@ -69,7 +69,7 @@ static void checkState(const State& s, uint32_t prevPoints) {
   }
   for (int i = 0; i < SLOT_N; ++i) {
     const uint8_t it = s.slot[i];
-    CHECK(it == SLOT_EMPTY || it < world::B_COUNT || isTool(it) || isSpecial(it) || isGood(it));
+    CHECK(it == SLOT_EMPTY || it < world::B_ITEMS || isTool(it) || isSpecial(it) || isGood(it));
     if (isTool(it)) {
       CHECK(s.dur[i] >= 1);
       CHECK(s.dur[i] <= toolInfo(toolKind(it), toolTier(it)).durability);

@@ -272,6 +272,37 @@ predates the map. Seed 292 has the room and its glyph (test_world_map checks
 both): dig spot 73, 33, eight cells south of the start at 71, 25. The page's
 test hook 29/30 reads the dig spot; press_map checks it and shoots map-shop.
 
+### One of each land (2026-12-11, later)
+
+Owner: "theres only 1 section of each". The zoned climate kingdoms are gone.
+world_window.inl "the realms": spotAt(wx, wy) says what stands at a world
+cell (land, water, island, distance to the shore, nearness to the far edge)
+and bigGround shapes it. Lake in the middle (radius 0.035 S), island in it,
+three rivers (north, east-south-east, south-south-west) wound by two sines,
+a meadow ring (KD_NONE) to lake + max(90, 0.05 S), then a quarter each by
+angle: desert east, forest south, lava west, snow north. The land is asked
+of a warped place (noise at four sizes, all periodic in the world), so no
+border is a line, the far edge included. Ground falls flat within 40 cells
+of the far edge so east meets west level. Spawn (world::spawnCell) is on
+the meadow south of the lake, 45 per cent of the way across the ring; the
+window opens there and the town is built there. Cloud banks: the meadow's
+north-east. Kingdom enum gained KD_DESERT, KD_LAKE; chat lines to match.
+
+Blocks: B_WATER, B_BASALT, B_MAGMA, B_ICE after B_GLOW. They are natural
+surfaces, so g_cell holds five bits of material and three of light now
+(LIVE_MAGIC DLW2; a DLW1 save is repacked on load). They are not items:
+B_ITEMS (20) is how long the inventory is, so State is the size it was and
+old saves fit; world::dropOf says what a mined one gives. Water lies a
+block below its banks and is waded at 0.55 of the pace (game.cpp). Ice
+where a river crosses the snow. Textures: tools/make-textures.py.
+
+Globe is 4480 a side (was 2240): a Globe save from the hours before this
+loads onto different ground. tools/realm_shots.mjs visits every land and
+two borders and takes the pictures; test_keepwalk test_climate_kingdoms
+checks each land is where it should be for six seeds. Title order: Play,
+Fight mode, (Load game), Controls, Credits. Not done: a dark sky over the
+lava land, lava land creatures, swimming (water is one block deep).
+
 ### Fight mode, the globe default, the shop tune (2026-12-11)
 
 Fight mode: fight.h and fight.cpp are the rules (no drawing, no board; ticks

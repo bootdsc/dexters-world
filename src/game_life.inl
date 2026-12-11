@@ -81,7 +81,7 @@ enum ChatId : uint8_t {
   CL_SEE0, CL_SEE1, CL_SEE2, CL_SEE3,
   CL_SEE_CITY0, CL_SEE_CITY1, CL_SEE_CITY2, CL_SEE_CITY3,
   // v4: entering a climate kingdom, in world::Kingdom order from KD_LAVA
-  CL_K_LAVA, CL_K_ICE, CL_K_CLOUD, CL_K_WOODS,
+  CL_K_LAVA, CL_K_ICE, CL_K_CLOUD, CL_K_WOODS, CL_K_DESERT, CL_K_LAKE,
   CL_COUNT
 };
 
@@ -147,10 +147,12 @@ static const char* const kChat[CL_COUNT] = {
   "See Yumi for a job.",
   "See Taro for a job.",
   "The CEO has a job.",
-  "The Lava Kingdom!",         // crossing into a climate kingdom
-  "The Ice Kingdom!",
-  "The Cloud Kingdom!",
-  "The Giant Woods!",
+  "The Lava Land!",            // crossing into one of the world's lands
+  "The Snow Land!",
+  "The Cloud Banks!",
+  "The Great Forest!",
+  "The Desert!",
+  "The Lake!",
 };
 
 static const char* const kVillagerNames[VILLAGERS] = { "Bram", "Ola", "Pip", "Wren" };
@@ -229,7 +231,7 @@ static uint32_t questCounter(const State& s, uint8_t kind) {
 static uint32_t questProgress(const State& s) {
   if (s.quest == QUEST_NONE) return 0;
   const QuestInfo& q = questInfo(s.quest);
-  if (q.kind == QK_GATHER) return q.mat < world::B_COUNT ? s.inv[q.mat] : 0;
+  if (q.kind == QK_GATHER) return q.mat < world::B_ITEMS ? s.inv[q.mat] : 0;
   if (q.kind == QK_BRING) return itemCount(s, q.mat);
   if (q.kind == QK_BUILD || q.kind == QK_GOTO) return s.missionTally;
   const uint32_t c = questCounter(s, q.kind);
@@ -258,7 +260,7 @@ void refreshQuest(State& s) { updateQuest(s); }
 // ---- items ------------------------------------------------------------------------
 
 uint16_t itemCount(const State& s, uint8_t item) {
-  if (item < world::B_COUNT) return s.inv[item];
+  if (item < world::B_ITEMS) return s.inv[item];
   if (isGood(item)) return s.goods[goodKind(item)];
   if (isTool(item) || isSpecial(item)) {
     uint16_t n = 0;
@@ -274,7 +276,7 @@ int giveItem(State& s, uint8_t item, int n) {
   // Lava and bedrock are the world's, not things to carry: a placed bedrock
   // block could never be taken back out.
   if (item == world::B_LAVA || item == world::B_BEDROCK || item == world::B_GLOW) return 0;
-  if (item < world::B_COUNT) return giveMat(s, item, n);
+  if (item < world::B_ITEMS) return giveMat(s, item, n);
   if (isGood(item)) return giveGood(s, goodKind(item), n);
   if (isTool(item)) {
     int k = 0;
@@ -304,7 +306,7 @@ static void giveOrSpill(State& s, uint8_t item, int n) {
       spawnDrop(s, item, 1, toolInfo(toolKind(item), toolTier(item)).durability,
                 x, y, z, 0.0f, 0.0f, 0.0f, 0);
       --left;
-    } else if (item < world::B_COUNT || isGood(item)) {
+    } else if (item < world::B_ITEMS || isGood(item)) {
       // One pile for the lot: a drop counts to STACK_MAX, and a pile per 255
       // would overrun the sixteen drop slots and recycle the rest away.
       const int k = left > (int)STACK_MAX ? (int)STACK_MAX : left;
@@ -383,9 +385,10 @@ static void homePoint(const State& s, float& hx, float& hy) {
   if (world::windowed()) {
     // The world's middle, as the shortest way round from where he stands: the
     // window does not hold it once he is more than 48 cells out.
-    const float mid = (float)(world::worldCells() / 2) + 0.5f;
-    hx = s.cam.px + world::worldDelta(world::worldPX(s.cam.px), mid);
-    hy = s.cam.py + world::worldDelta(world::worldPY(s.cam.py), mid);
+    int sx, sy;
+    world::spawnCell(sx, sy);
+    hx = s.cam.px + world::worldDelta(world::worldPX(s.cam.px), (float)sx + 0.5f);
+    hy = s.cam.py + world::worldDelta(world::worldPY(s.cam.py), (float)sy + 0.5f);
     return;
   }
   if (s.vilX >= 0) { hx = (float)s.vilX + 0.5f; hy = (float)s.vilY + 0.5f; }
@@ -546,7 +549,7 @@ static uint32_t payQuest(State& s, int who) {
   const bool mission = isMission(s.quest);
   if (q.kind == QK_GATHER) takeItem(s, q.mat, q.need);
   if (q.kind == QK_BRING) {
-    if (q.mat < world::B_COUNT) takeItem(s, q.mat, q.need);
+    if (q.mat < world::B_ITEMS) takeItem(s, q.mat, q.need);
     else if (isGood(q.mat)) takeGood(s, goodKind(q.mat), q.need);
   }
   s.points += q.points;
@@ -834,8 +837,9 @@ bool respawn(State& s) {
   s.sealedTicks = 0;
   if (world::windowed()) {
     if (!teleportWorld(s, s.bedWX, s.bedWY)) {
-      const float mid = (float)(world::worldCells() / 2) + 0.5f;
-      teleportWorld(s, mid, mid);
+      int sx, sy;
+      world::spawnCell(sx, sy);
+      teleportWorld(s, (float)sx + 0.5f, (float)sy + 0.5f);
     }
     return true;
   }

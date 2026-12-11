@@ -22,7 +22,7 @@ static void test_small_is_the_default_and_is_not_windowed(void) {
   TEST_ASSERT_EQUAL_INT(96, sizeCells(WS_SMALL));
   TEST_ASSERT_EQUAL_INT(256, sizeCells(WS_MEDIUM));
   TEST_ASSERT_EQUAL_INT(640, sizeCells(WS_LARGE));
-  TEST_ASSERT_EQUAL_INT(2240, sizeCells(WS_GLOBE));
+  TEST_ASSERT_EQUAL_INT(4480, sizeCells(WS_GLOBE));
   generate(9001);
   TEST_ASSERT_FALSE(windowed());
   TEST_ASSERT_EQUAL_INT(W, worldCells());

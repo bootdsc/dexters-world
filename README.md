@@ -125,14 +125,16 @@ down. A shop portal you have placed shows as a blue Portal diamond. Either
 marker waits on the map's edge when it is off the screen.
 
 Every new game starts on the same world. In the browser that world is the
-Globe: 2240 cells round, one town beside the start, climate kingdoms further
-out, and nothing repeated however far you look. Walk far enough one way and
-you come round to where you began. The board plays the Small world. The
+Globe: 4480 cells round and one of each land. A lake with an island lies in
+the middle, and three rivers wind out from it. You start in the town on the
+meadow by its south shore. North is the snow land, east the desert, south
+the forest, west the lava land. Nothing is repeated however far you look,
+and if you walk far enough one way you come round to where you began. The board plays the Small world. The
 console's `newworld` makes a random one, and `newworld <seed>` a chosen one.
 
 ## Fight mode
 
-The last row of the title. Dexter against one opponent after another, side
+The second row of the title, under Play. Dexter against one opponent after another, side
 on: Brawler, Ember, Hamthrower the pig, Frost, Quaker, and a Champion every
 sixth round. Beat one and some health comes back; go down and the run ends.
 

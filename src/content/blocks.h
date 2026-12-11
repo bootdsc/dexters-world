@@ -76,6 +76,13 @@ static const BlockInfo kInfo[B_COUNT] = {
   // under it. Full bright at any hour (shade.cpp), but it emits nothing, so it
   // spreads no light and does not stop building next to it.
   { "glow",   176, 150, 232, 30000,   0 },   // lilac tiles, luminance ~162
+  // The realms' ground. Water is unbreakable like lava (bridge it or wade it).
+  // Basalt is the lava land's rock: dark, purple-grey, slower than stone.
+  // Magma is basalt with lit cracks. Ice is pale blue, quick to break.
+  { "water",   44, 112, 196,     0,   0 },   // lake blue
+  { "basalt",  58,  50,  62,  1300,   1 },   // near-black purple-grey rock
+  { "magma",  112,  44,  26,  1300,   1 },   // dark red rock, fire in the cracks
+  { "ice",    168, 208, 240,   500,   1 },   // pale blue, glassy
 };
 
 }  // namespace world

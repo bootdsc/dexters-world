@@ -25,7 +25,8 @@
 
 // ---- sizes ------------------------------------------------------------------
 
-static const int16_t kSizeCells[WS_COUNT] = { 96, 256, 640, 2240 };
+// The Globe is 4480 a side since 2026-12-11: four times the ground it had.
+static const int16_t kSizeCells[WS_COUNT] = { 96, 256, 640, 4480 };
 static const char* const kSizeName[WS_COUNT] = { "Small", "Medium", "Large", "Globe" };
 
 int sizeCells(WorldSize ws) { return kSizeCells[(unsigned)ws < WS_COUNT ? ws : 0]; }
@@ -123,89 +124,263 @@ static inline float bigBiomeNoise(int wx, int wy) {
   return valueNoiseS(wx, wy, s_pBiome, (uint32_t)g_seed ^ 0xB10E5u);
 }
 
-// Squared torus distance from the world's spawn, the middle of the map.
+// ---- the realms ---------------------------------------------------------------------
+//
+// A big world is ONE of each, laid out round its middle:
+//
+//                         snow land (north)
+//                               |  frozen river
+//        lava land (west) --- LAKE --- desert (east)
+//                             island   \ river
+//                               |  river
+//                         forest (south)
+//
+// The lake is the middle of the world, with a small island in it. Three rivers
+// leave it, north, east-south-east and south-south-west, and wind out through
+// the lands to their far edge. Round the lake lies a ring of meadow, where the
+// run starts (south shore) and the town stands. Past the meadow each quarter
+// of the world is one land: the snow north, the desert east, the forest south,
+// the lava land west. Their borders wobble with noise; none of them comes
+// twice. The cloud banks hang over the meadow's north-east.
+//
+// Everything is a pure function of the world cell and the seed, like the rest
+// of a big world, and scales with the world's side.
+
+struct Lay {
+  float lakeR, isleR, meadowR;   // radii from the middle, in cells
+  float riverLen;                // how far a river runs from the middle
+};
+static Lay lay() {
+  Lay l;
+  const float S = (float)s_S;
+  l.lakeR = S * 0.035f;
+  if (l.lakeR < 14.0f) l.lakeR = 14.0f;
+  l.isleR = l.lakeR * 0.22f;
+  if (l.isleR < 4.0f) l.isleR = 4.0f;
+  if (l.isleR > 26.0f) l.isleR = 26.0f;
+  float ring = S * 0.05f;
+  if (ring < 90.0f) ring = 90.0f;
+  l.meadowR = l.lakeR + ring;
+  l.riverLen = S * 0.46f;
+  return l;
+}
+
+// The run's start: on the meadow, south of the lake.
+static inline int spawnWX() { return s_S / 2; }
+static inline int spawnWY() {
+  const Lay l = lay();
+  return wrapS(s_S / 2 + (int)(l.lakeR + (l.meadowR - l.lakeR) * 0.45f));
+}
+
+void spawnCell(int& wx, int& wy) {
+  if (!s_windowed) { wx = W / 2; wy = H / 2; return; }
+  wx = spawnWX(); wy = spawnWY();
+}
+
+// Squared torus distance from the world's spawn.
 static inline int spawnD2(int wx, int wy) {
-  int dx = wrapS(wx - s_S / 2), dy = wrapS(wy - s_S / 2);
+  int dx = wrapS(wx - spawnWX()), dy = wrapS(wy - spawnWY());
   if (dx > s_S / 2) dx -= s_S;
   if (dy > s_S / 2) dy -= s_S;
   return dx * dx + dy * dy;
 }
 
-// ---- climate kingdoms --------------------------------------------------------------
-//
-// The world is cut into n by n zones of about KZONE cells. A zone may hold one
-// round kingdom about a jittered middle, its edge wobbled by noise, wholly inside
-// the zone. None comes near the spawn.
-constexpr int KZONE = 128;
-constexpr int KD_KEEP = SPAWN_CLEAR + 40;
+// What stands at a world cell, before any height is worked out.
+struct Spot {
+  uint8_t kd;        // the land: a Kingdom
+  bool    water;     // lake or river (ice in the snow land, lava in the lava land)
+  bool    isle;      // the island in the lake
+  float   shore;     // cells from the nearest water's edge, 0 in the water
+  float   far;       // 1 over most of the world, falling to 0 at its far edge,
+                     // where east meets west and north meets south: flat there
+};
 
-static uint8_t bigKingdom(int wx, int wy) {
+static const float kRiverAng[3] = { -1.5708f, 0.3491f, 1.9199f };   // N, ESE, SSW
+static const float kRiverPh[3] = { 0.7f, 2.9f, 4.6f };
+
+static Spot spotAt(int wx, int wy) {
   wx = wrapS(wx); wy = wrapS(wy);
-  if (spawnD2(wx, wy) <= KD_KEEP * KD_KEEP) return KD_NONE;
-  int n = (s_S + KZONE / 2) / KZONE;
-  if (n < 2) n = 2;
-  const int zx = (int)((int64_t)wx * n / s_S), zy = (int)((int64_t)wy * n / s_S);
-  const uint32_t h = hash32((uint32_t)zx * 0x9E3779B1u
-                            ^ hash32((uint32_t)zy * 0x85EBCA77u ^ 0x4B1D6u) ^ (uint32_t)g_seed);
-  const uint32_t roll = h % 100u;
-  const uint8_t kind = roll < 20 ? KD_NONE : roll < 40 ? KD_LAVA : roll < 60 ? KD_ICE
-                     : roll < 80 ? KD_CLOUD : KD_WOODS;
-  if (kind == KD_NONE) return KD_NONE;
-  const float z = (float)s_S / (float)n;
-  const float cx = ((float)zx + 0.5f + ((float)((h >> 8) & 255u) / 255.0f - 0.5f) * 0.2f) * z;
-  const float cy = ((float)zy + 0.5f + ((float)((h >> 16) & 255u) / 255.0f - 0.5f) * 0.2f) * z;
-  const float r0 = z * (0.28f + (float)((h >> 24) & 255u) / 255.0f * 0.08f);
-  const float dx = (float)wx + 0.5f - cx, dy = (float)wy + 0.5f - cy;
-  const float d2 = dx * dx + dy * dy;
-  if (d2 >= r0 * r0 * 1.3225f) return KD_NONE;      // past the widest wobble
-  if (d2 < r0 * r0 * 0.7225f) return kind;          // inside the narrowest
-  const float r = r0 * (0.85f + 0.3f * valueNoiseS(wx, wy, s_pGrove, (uint32_t)g_seed ^ 0x4B1Eu));
-  return d2 < r * r ? kind : KD_NONE;
+  const Lay l = lay();
+  const uint32_t seed = (uint32_t)g_seed;
+  float dx = (float)(wx - s_S / 2), dy = (float)(wy - s_S / 2);
+  const float half = (float)s_S * 0.5f;
+  if (dx > half) dx -= (float)s_S;
+  if (dx < -half) dx += (float)s_S;
+  if (dy > half) dy -= (float)s_S;
+  if (dy < -half) dy += (float)s_S;
+  const float r = sqrtf(dx * dx + dy * dy);
+  const float n1 = valueNoiseS(wx, wy, s_pGrove, seed ^ 0x4B1Eu);
+  Spot sp = { KD_NONE, false, false, 99.0f, 1.0f };
+  {
+    const float ax = dx < 0.0f ? -dx : dx, ay = dy < 0.0f ? -dy : dy;
+    const float edge = half - (ax > ay ? ax : ay);
+    if (edge < 40.0f) sp.far = edge < 4.0f ? 0.0f : (edge - 4.0f) / 36.0f;
+  }
+
+  // The lake, its island, and how far this cell is from the lake's edge.
+  const float lakeEdge = l.lakeR * (0.86f + 0.28f * n1);
+  const float isleEdge = l.isleR * (0.80f + 0.40f * n1);
+  if (r < isleEdge) {
+    sp.isle = true;
+    sp.shore = isleEdge - r;
+  } else if (r < lakeEdge) {
+    sp.water = true;
+    sp.shore = 0.0f;
+  } else {
+    sp.shore = r - lakeEdge;
+  }
+
+  // The three rivers: each a straight course from the lake, wound from side
+  // to side by two waves.
+  if (!sp.isle && !sp.water) {
+    const float amp = (float)s_S * 0.013f < 12.0f ? 12.0f : (float)s_S * 0.013f;
+    for (int k = 0; k < 3; ++k) {
+      const float ca = cosf(kRiverAng[k]), sa = sinf(kRiverAng[k]);
+      const float u = dx * ca + dy * sa;          // along the river
+      if (u < l.lakeR * 0.7f || u > l.riverLen) continue;
+      const float v = -dx * sa + dy * ca;         // across it
+      const float fade = u < l.lakeR * 1.6f ? (u - l.lakeR * 0.7f) / (l.lakeR * 0.9f) : 1.0f;
+      const float mid = fade * (amp * sinf(u * 0.011f + kRiverPh[k]) +
+                                amp * 0.45f * sinf(u * 0.037f + kRiverPh[k] * 2.0f));
+      float halfW = 3.5f + 1.5f * sinf(u * 0.043f + (float)k);
+      if (u > l.riverLen - 24.0f) halfW *= (l.riverLen - u) / 24.0f;   // it thins out to nothing
+      const float d = fabsf(v - mid) - halfW;
+      if (d <= 0.0f) { sp.water = true; sp.shore = 0.0f; break; }
+      if (d < sp.shore) sp.shore = d;
+    }
+  }
+
+  // The land. Inside the meadow ring there is none; past it, a quarter each.
+  //
+  // No border is a line. Which land a cell belongs to is asked of a place a
+  // little way off from it, and how far off is noise at four sizes: a slow
+  // drift that bends a border across hundreds of cells, a middle one that
+  // gives it bays and headlands, a fine one that breaks its edge into
+  // patches, and a cell-by-cell scatter that salts the last few cells of one
+  // land into the other. All of it is periodic in the world, so the far edge,
+  // where west meets east and north meets south, wanders like the rest.
+  const float n2 = valueNoiseS(wx, wy, s_pBiome, seed ^ 0x5EC7u);
+  const float fine = (valueNoiseS(wx, wy, s_pDetail, seed ^ 0x71A5u) - 0.5f) * 26.0f +
+                     (latticef(wx, wy, seed ^ 0x71A6u) - 0.5f) * 10.0f;
+  const float fineY = (valueNoiseS(wx + 57, wy + 31, s_pDetail, seed ^ 0x71A7u) - 0.5f) * 26.0f +
+                      (latticef(wx + 13, wy + 7, seed ^ 0x71A8u) - 0.5f) * 10.0f;
+  const float ringEdge = l.meadowR * (0.88f + 0.24f * n1) + fine;
+  if (r < ringEdge) {
+    if (r < lakeEdge) sp.kd = KD_LAKE;
+    else if (dx > 0.0f && dy < 0.0f && r > l.lakeR + (l.meadowR - l.lakeR) * 0.35f &&
+             r < l.lakeR + (l.meadowR - l.lakeR) * 0.85f && n2 > 0.35f)
+      sp.kd = KD_CLOUD;
+  } else {
+    // Which quarter, by the angle of the warped place.
+    float fx = dx + (n2 - 0.5f) * (float)s_S * 0.10f +
+               (valueNoiseS(wx, wy, s_pGrove, seed ^ 0x71A3u) - 0.5f) * 80.0f + fine;
+    float fy = dy + (valueNoiseS(wx, wy, s_pBiome, seed ^ 0x71A2u) - 0.5f) * (float)s_S * 0.10f +
+               (valueNoiseS(wx, wy, s_pGrove, seed ^ 0x71A4u) - 0.5f) * 80.0f + fineY;
+    if (fx > half) fx -= (float)s_S;
+    if (fx < -half) fx += (float)s_S;
+    if (fy > half) fy -= (float)s_S;
+    if (fy < -half) fy += (float)s_S;
+    float a = atan2f(fy, fx) + 0.7854f;
+    if (a < 0.0f) a += 6.2832f;
+    if (a >= 6.2832f) a -= 6.2832f;
+    const int q = (int)(a / 1.5708f) & 3;         // 0 east, 1 south, 2 west, 3 north
+    sp.kd = q == 0 ? KD_DESERT : q == 1 ? KD_WOODS : q == 2 ? KD_LAVA : KD_ICE;
+  }
+  return sp;
 }
 
-// A kingdom sets the biome inside it: ice is tundra, the woods forest, and lava
-// desert, so nothing green grows there.
+static uint8_t bigKingdom(int wx, int wy) { return spotAt(wx, wy).kd; }
+
+// The land sets the biome: what grows, and what the scatter is.
 static uint8_t bigBiome(int wx, int wy) {
   switch (bigKingdom(wx, wy)) {
-    case KD_ICE:   return BIOME_TUNDRA;
-    case KD_WOODS: return BIOME_FOREST;
-    case KD_LAVA:  return BIOME_DESERT;
-    default:       return biomeOfNoise(bigBiomeNoise(wx, wy));
+    case KD_ICE:    return BIOME_TUNDRA;
+    case KD_WOODS:  return BIOME_FOREST;
+    case KD_LAVA:   return BIOME_DESERT;
+    case KD_DESERT: return BIOME_DESERT;
+    default:        return BIOME_PLAINS;
   }
 }
 
 // The ground height and top material of a world cell before anything is built
-// on it: Small's formula, on the scaled periods, with the landing pad folded in.
+// on it: each land its own shape, the water cut one block into it, the landing
+// pad folded in.
 static int bigGround(int wx, int wy, uint8_t& top) {
   wx = wrapS(wx); wy = wrapS(wy);
   const uint32_t seed = (uint32_t)g_seed;
-  const float bn = bigBiomeNoise(wx, wy);
-  const uint8_t kd = bigKingdom(wx, wy);
-  uint8_t surface = surfaceOf(biomeOfNoise(bn));
-  if (kd == KD_LAVA) surface = B_STONE;
-  else if (kd == KD_ICE) surface = B_SNOW;
-  else if (kd == KD_WOODS) surface = surfaceOf(BIOME_FOREST);
+  const Spot sp = spotAt(wx, wy);
+  const uint8_t kd = sp.kd;
+
+  if (sp.water) {
+    // Water lies a block below its banks. Through the snow land it is ice, to
+    // walk on; through the lava land it is lava.
+    if (kd == KD_ICE)  { top = B_ICE; return GROUND; }
+    if (kd == KD_LAVA) { top = B_LAVA; return GROUND - 1; }
+    top = B_WATER;
+    return GROUND - 1;
+  }
+  if (sp.isle) {
+    top = sp.shore < 2.5f ? (uint8_t)B_SAND : (uint8_t)B_GRASS;
+    return GROUND + (sp.shore > 7.0f ? 1 : 0);
+  }
+  uint8_t surface = B_GRASS;
+  float amp = 0.30f, rough = 0.25f;
+  switch (kd) {
+    case KD_ICE:    surface = B_SNOW;   amp = 0.78f; rough = 0.45f; break;
+    case KD_DESERT: surface = B_SAND;   amp = 0.34f; rough = 0.08f; break;
+    case KD_LAVA:   surface = B_BASALT; amp = 0.86f; rough = 0.55f; break;
+    case KD_WOODS:  surface = B_GRASS;  amp = 0.0f;  rough = 0.0f;  break;
+    default: break;
+  }
   if (spawnD2(wx, wy) <= SPAWN_CLEAR * SPAWN_CLEAR) { top = surface; return GROUND; }
-  float amp, rough;
-  terrainShape(bn, amp, rough);
-  if (kd == KD_ICE) amp *= 0.5f;          // wide snowfields, low drifts
-  if (kd == KD_WOODS) { top = surface; return GROUND; }   // flat floor: trees root anywhere
+
   const float n = valueNoiseS(wx, wy, s_pTerrain, seed) * (1.0f - rough)
                 + valueNoiseS(wx, wy, s_pDetail, seed ^ 0x9e3779b9u) * rough;
   int rise = 0;
-  if (n > FLAT_BELOW) {
+  if (amp > 0.0f && n > FLAT_BELOW) {
     const float t = (n - FLAT_BELOW) * (1.0f / (1.0f - FLAT_BELOW));
     rise = 1 + (int)(powf(t, RISE_CURVE) * amp * (float)(MAX_H - GROUND - 1));
   }
+  // The land comes down to the water: flat at the edge, its full height ten
+  // cells back.
+  if (sp.shore < 10.0f) rise = (int)((float)rise * sp.shore * 0.1f);
+  // ... and down to nothing at the far edge of the world, so the two sides
+  // that meet there meet level.
+  if (sp.far < 1.0f) rise = (int)((float)rise * sp.far);
+  top = surface;
+
+  if (kd == KD_LAVA) {
+    // Terraces, not slopes: the rock stands in steps three blocks high.
+    if (rise > 2) rise = rise / 3 * 3;
+    // Veins of lava wind through it, banked with magma; pools lie on the flats.
+    const float vein = valueNoiseS(wx, wy, s_pDetail * 2, seed ^ 0x1A7Bu);
+    const float off = fabsf(vein - 0.5f);
+    if (off < 0.016f && rise <= 6 && sp.far >= 1.0f) { top = B_LAVA; return GROUND - 1; }
+    if (off < 0.034f && rise <= 6) { top = B_MAGMA; return GROUND; }
+    if (rise == 0 && sp.far >= 1.0f && valueNoiseS(wx, wy, s_pDetail, seed ^ 0x1A7Au) < 0.30f) {
+      top = B_LAVA;
+      return GROUND - 1;
+    }
+    if (rise == 0 && latticef(wx, wy, seed ^ 0x3A63u) < 0.10f) top = B_MAGMA;
+    return GROUND + rise;
+  }
+  if (kd == KD_ICE) {
+    // Frozen ponds on the flats; the rest is snow to the top.
+    if (rise == 0 && valueNoiseS(wx, wy, s_pDetail, seed ^ 0x1CE5u) < 0.27f) top = B_ICE;
+    return GROUND + rise;
+  }
+  if (kd == KD_DESERT) {
+    // Mesas: flat-topped red rock standing out of the dunes, in two steps.
+    const float m = valueNoiseS(wx, wy, s_pGrove, seed ^ 0x3E5Au);
+    if (m > 0.74f && sp.shore >= 10.0f && sp.far >= 1.0f) {
+      top = B_BRICK;
+      return GROUND + (m > 0.80f ? 9 : 5);
+    }
+    return GROUND + rise;
+  }
+  if (sp.shore < 2.0f && kd != KD_WOODS) top = B_SAND;   // a strip of beach
   int h = GROUND + rise;
   if (h > MAX_H) h = MAX_H;
-  top = surface;
-  if (kd == KD_ICE) return h;             // snow to the top
-  if (kd == KD_LAVA) {
-    // Pools on the flats; the rest bare stone, peaks included.
-    if (rise == 0 && valueNoiseS(wx, wy, s_pDetail, seed ^ 0x1A7Au) < 0.34f) top = B_LAVA;
-    return h;
-  }
   if (rise >= 16)      top = B_SNOW;
   else if (rise >= 10) top = B_STONE;
   else if (rise >= 4)  top = (latticef(wx, wy, seed ^ 0xD1D7u) < 0.4f) ? B_DIRT : surface;
@@ -307,6 +482,13 @@ static const SlotPlan& slotPlan(int sx, int sy) {
   };
   const int roll = next(100);
   const int wx = sx * SLOT, wy = sy * SLOT;
+  // Nothing is built where the region touches water, ice, lava or a mesa.
+  for (int qy = 0; qy <= SLOT; qy += 4)
+    for (int qx = 0; qx <= SLOT; qx += 4) {
+      uint8_t t0;
+      bigGround(wx + qx, wy + qy, t0);
+      if (t0 == B_WATER || t0 == B_LAVA || t0 == B_MAGMA || t0 == B_ICE || t0 == B_BRICK) return p;
+    }
   if (roll < 10 || (roll >= 10 && roll < 18)) {
     const bool house = roll < 10;
     const int w = 5 + next(2);
@@ -422,6 +604,7 @@ struct NaturePlan {
   uint8_t a = 0;              // tree: logs; cactus, snag: top; spire: height
   uint8_t pine = 0;
   uint8_t arm[4] = {0, 0, 0, 0};   // cactus arms (0/1), spire shoulder tops (0 none)
+  uint8_t mat = B_STONE;      // what a boulder or a spire is made of
 };
 constexpr int NAT_CACHE = 64;
 static NaturePlan s_natCache[NAT_CACHE];
@@ -444,15 +627,28 @@ static const NaturePlan& naturePlan(int gx, int gy) {
   const int keep = SPAWN_CLEAR + 2;
   if (spawnD2(wx, wy) <= keep * keep) return p;
   const uint8_t biome = bigBiome(wx, wy);
-  const uint8_t kd = bigKingdom(wx, wy);
+  const Spot spot = spotAt(wx, wy);
+  const uint8_t kd = spot.kd;
   const int roll = next(100);
+  if (spot.water) return p;
+  {
+    uint8_t t0;
+    bigGround(wx, wy, t0);
+    if (t0 == B_LAVA || t0 == B_MAGMA || t0 == B_ICE || t0 == B_BRICK) return p;
+  }
+  p.mat = kd == KD_LAVA ? (uint8_t)B_BASALT : (kd == KD_ICE ? (uint8_t)B_ICE : (uint8_t)B_STONE);
   const float grove = valueNoiseS(wx, wy, s_pGrove, (uint32_t)g_seed ^ 0x7A3Eu);
   const float gate = (biome == BIOME_FOREST) ? 0.36f : 0.56f;
   uint8_t kind = NK_NONE;
-  if (kd == KD_LAVA)
-    kind = roll < 12 ? NK_SNAG : roll < 20 ? NK_SPIRE : roll < 26 ? NK_BOULDER : NK_NONE;
+  if (spot.isle)
+    kind = roll < 30 ? NK_TREE : NK_NONE;
+  else if (kd == KD_LAVA)
+    // Burnt snags and a great many spires: the lava land is a forest of rock.
+    kind = roll < 8 ? NK_SNAG : roll < 34 ? NK_SPIRE : roll < 44 ? NK_BOULDER : NK_NONE;
   else if (kd == KD_ICE)
-    kind = roll < 8 ? NK_TREE : roll < 16 ? NK_SPIRE : roll < 20 ? NK_BOULDER : NK_NONE;
+    // Pines in their groves, spikes of ice between them.
+    kind = (grove >= 0.5f && roll < 45) ? NK_TREE
+         : roll < 14 ? NK_SPIRE : roll < 19 ? NK_BOULDER : NK_NONE;
   else if (kd == KD_WOODS)
     kind = roll < 85 ? NK_TREE : NK_NONE;
   else switch (biome) {
@@ -552,12 +748,12 @@ static void natureCell(const NaturePlan& p, int dx, int dy, int lx, int ly, int 
       return;
     case NK_BOULDER: {
       const int d2 = dx * dx + dy * dy;
-      setCol(lx, ly, h + (d2 == 0 ? 3 : (d2 <= 1 ? 2 : 1)), B_STONE);
+      setCol(lx, ly, h + (d2 == 0 ? 3 : (d2 <= 1 ? 2 : 1)), p.mat);
       return;
     }
     case NK_SPIRE:
-      if (centre) setCol(lx, ly, h + p.a, B_STONE);
-      else if (ring < 4 && p.arm[ring]) setCol(lx, ly, p.arm[ring], B_STONE);
+      if (centre) setCol(lx, ly, h + p.a, p.mat);
+      else if (ring < 4 && p.arm[ring]) setCol(lx, ly, p.arm[ring], p.mat);
       return;
     default: return;
   }
@@ -980,8 +1176,8 @@ static bool generateBig(uint32_t seed) {
   farForget();
   // The world's spawn, its middle, lands on the window's middle.
   s_lx0 = s_ly0 = 0;
-  s_wx0 = s_S / 2 - W / 2;
-  s_wy0 = s_S / 2 - H / 2;
+  s_wx0 = wrapS(spawnWX() - W / 2);
+  s_wy0 = wrapS(spawnWY() - H / 2);
   fillWindow(true);
   progress(90);
   bigTown(seed);

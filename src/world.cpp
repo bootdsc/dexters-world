@@ -30,10 +30,19 @@ bool isStructure(uint8_t b) {
 uint8_t emission(uint8_t b) {
   if (b == B_TORCH || b == B_NEON || b == B_SIGN) return LIGHT_MAX;
   if (b == B_LAVA)  return LIGHT_MAX - 2;   // a glow, not a lantern
+  if (b == B_MAGMA) return LIGHT_MAX - 4;   // embers in the rock
   return 0;
 }
 
 bool isHazard(uint8_t b) { return b == B_LAVA; }
+bool isWater(uint8_t b) { return b == B_WATER; }
+
+uint8_t dropOf(uint8_t b) {
+  if (b < B_ITEMS) return b;
+  if (b == B_BASALT || b == B_MAGMA) return B_STONE;
+  if (b == B_ICE) return B_SNOW;
+  return B_COUNT;
+}
 
 const BlockInfo& info(uint8_t b) { return kInfo[b < B_COUNT ? b : 0]; }
 
@@ -72,8 +81,8 @@ static uint8_t g_surf[W * H];
 // so they are four bits and three. Splitting them into two arrays cost nine
 // kilobytes for six wasted bits a cell, and nine kilobytes is eighteen rows of
 // the frame tail the panel output overlaps the drawing with.
-constexpr uint8_t SMAT_MASK  = 0x0F;
-constexpr uint8_t LIGHT_SHIFT = 4;
+constexpr uint8_t SMAT_MASK  = 0x1F;   // five bits since the realms: 32 surface materials
+constexpr uint8_t LIGHT_SHIFT = 5;    // light is 0..6, three bits
 static uint8_t g_cell[W * H];
 
 static inline uint8_t smatOf(int i)  { return (uint8_t)(g_cell[i] & SMAT_MASK); }
@@ -1600,6 +1609,24 @@ static uint8_t matAtIdx(int i, int z) {
   // from the current height. See g_surf.
   const int depth = (int)g_surf[i] - 1 - z;
   if (depth <= 0) return smatOf(i);
+  // The realms' ground has its own profile: the lava land is basalt as far as
+  // anyone digs before the ores, lava and magma lie in basalt, water lies on
+  // sand, ice on more ice.
+  switch (smatOf(i)) {
+    case B_BASALT: case B_MAGMA: case B_LAVA:
+      if (depth <= 4) return B_BASALT;
+      break;
+    case B_WATER:
+      if (depth <= 2) return B_SAND;
+      break;
+    case B_ICE:
+      if (depth <= 2) return B_ICE;
+      break;
+    case B_SAND: case B_SNOW:
+      if (s_windowed && depth == 1) return smatOf(i);   // two deep in a big world: a dune side is sand
+      break;
+    default: break;
+  }
   if (depth == 1) return B_DIRT;
   // World coordinates, so ore in a big world belongs to the world cell and not
   // to whichever local cell the window happens to hold it in. Zero on Small.
@@ -2200,7 +2227,8 @@ int destroyAll() {
 // them. The mining in progress is not kept: it starts over.
 
 namespace {
-constexpr uint32_t LIVE_MAGIC = 0x31574C44u;   // "DLW1"
+constexpr uint32_t LIVE_MAGIC = 0x32574C44u;   // "DLW2": five bits of surface material
+constexpr uint32_t LIVE_MAGIC_1 = 0x31574C44u; // "DLW1": four, the light above them
 
 struct LivePart { void* p; size_t n; };
 
@@ -2264,17 +2292,26 @@ bool liveCheck(const uint8_t* in, size_t n) {
   // This build's size, or the size before the town's home was added.
   if (!in || (n != liveBytes() && n != liveBytes() - sizeof s_home)) return false;
   memcpy(head, in, sizeof head);
-  return head[0] == LIVE_MAGIC && head[1] == (uint32_t)n;
+  return (head[0] == LIVE_MAGIC || head[0] == LIVE_MAGIC_1) && head[1] == (uint32_t)n;
 }
 
 bool liveLoad(const uint8_t* in, size_t n) {
   if (!liveCheck(in, n)) return false;
   const bool old = n != liveBytes();
+  uint32_t magic;
+  memcpy(&magic, in, sizeof magic);
   in += 2 * sizeof(uint32_t);
   LivePart p[40];
   int k = liveParts(p);
   if (old) { --k; s_home = TownHome{}; }   // no town in a big world then
   for (int i = 0; i < k; ++i) { memcpy(p[i].p, in, p[i].n); in += p[i].n; }
+  if (magic == LIVE_MAGIC_1) {
+    // The old packing: material in the low four bits, light in the high four.
+    for (int i = 0; i < W * H; ++i) {
+      const uint8_t b = g_cell[i];
+      g_cell[i] = (uint8_t)((b & 0x0Fu) | (uint8_t)((b >> 4) << LIGHT_SHIFT));
+    }
+  }
   if (s_frameN < 0 || s_frameN > FRAMES_MAX) s_frameN = 0;
   windowAfterLoad();
   townSync();

@@ -74,7 +74,7 @@ enum MobKind : uint8_t {
 constexpr int SLOT_N = 10;
 
 // What a slot can hold, as one byte. Three bands, and the order matters:
-// materials occupy 0..B_COUNT-1, so every `it < world::B_COUNT` test in the
+// materials occupy 0..B_COUNT-1, so every `it < world::B_ITEMS` test in the
 // codebase still means exactly "is this a block" without being touched.
 constexpr uint8_t TOOL_BASE  = 100;   // ..107, see toolId below
 // A third band, above the tools and below SLOT_EMPTY: things that exist only on
@@ -738,7 +738,7 @@ struct State {
   // Ten hearts, Minecraft's number. The bar is fixed, and a fixed bar of six
   // against mobs that hit for up to four is two mistakes from over.
   int16_t  hp = 10, maxHp = 10;
-  uint16_t inv[world::B_COUNT] = {0};   // how much of each material is held
+  uint16_t inv[world::B_ITEMS] = {0};   // how much of each material is held
 
   // What is in each hotbar slot: a tool id, SLOT_EMPTY, or a world::Block.
   //
@@ -1041,7 +1041,7 @@ bool    heldIsTool(const State& s);
 
 
 // The material the player would place right now, and how many are left. The
-// material is world::B_COUNT when the selection is not a block at all.
+// material is world::B_ITEMS when the selection is not a block at all.
 uint8_t heldBlock(const State& s);
 uint16_t heldCount(const State& s);
 

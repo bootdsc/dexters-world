@@ -114,8 +114,8 @@ async function main() {
   check(await waitScr(SCR.TITLE), 'the title is up');
   await shot('fight-title');
 
-  // The last row of the title: up from Play wraps to it.
-  await press('ArrowUp');
+  // The second row of the title, under Play.
+  await press('ArrowDown');
   await shot('fight-title-row');
   await press('Enter', 400);
   check(await waitScr(SCR.FIGHT), 'Fight mode on the title starts the fight');

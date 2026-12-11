@@ -107,7 +107,7 @@ const ItemName kItems[] = {
 constexpr int ITEM_N = (int)(sizeof(kItems) / sizeof(kItems[0]));
 // Every block but lava, bedrock and glow, every good, tool and shop item: a new one
 // in game.h fails here until it has a typed name.
-static_assert(ITEM_N == (world::B_COUNT - 3) + game::GD_COUNT + game::TOOL_N + game::SI_COUNT,
+static_assert(ITEM_N == (world::B_ITEMS - 3) + game::GD_COUNT + game::TOOL_N + game::SI_COUNT,
               "every item has a typed name");
 
 const char* itemName(int i) { return (i >= 0 && i < ITEM_N) ? kItems[i].name : nullptr; }

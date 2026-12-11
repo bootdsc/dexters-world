@@ -296,7 +296,7 @@ static void stockCraft(game::State& s) {
   s.inv[world::B_WOOD]  = 4;
   s.inv[world::B_COAL]  = 3;
   s.inv[world::B_IRON]  = 2;
-  for (uint8_t m = 0; m < world::B_COUNT; ++m) {
+  for (uint8_t m = 0; m < world::B_ITEMS; ++m) {
     if (!s.inv[m]) continue;
     bool shown = false;
     for (int i = 0; i < game::SLOT_N; ++i) if (s.slot[i] == m) shown = true;
@@ -713,7 +713,7 @@ static void holdItem(uint8_t item, bool firing) {
   fresh(SEED_A); noon(s_g);
   s_g.slot[0] = item;
   if (game::isTool(item)) s_g.dur[0] = 100;
-  if (item < world::B_COUNT) s_g.inv[item] = 20;
+  if (item < world::B_ITEMS) s_g.inv[item] = 20;
   if (game::isGood(item)) s_g.goods[game::goodKind(item)] = 2;
   s_g.sel = 0;
   run(s_g, 1, {});
@@ -763,24 +763,31 @@ static void sceneGoods() {
   fields([] { playFrame(s_g); });
 }
 
-// A Medium world's climate kingdom (WORKLIST 24): the first seed with one of
-// the wanted kind at a zone middle, stood there at noon. The next run is Small.
+// One of a big world's lands (2026-12-11), on a Large world, stood in at
+// noon: the lava land is west of the lake in the middle, the snow land north,
+// the forest south, the cloud banks over the meadow's north-east. The next
+// run is Small.
 static void kingdomView(uint8_t want, bool lookUp) {
-  static const float kAt[4][2] = { {64, 64}, {192, 64}, {64, 192}, {192, 192} };
+  float dx = 0.0f, dy = 0.0f;
+  switch (want) {
+    case world::KD_LAVA:  dx = -224.0f; break;
+    case world::KD_ICE:   dy = -224.0f; break;
+    case world::KD_WOODS: dy = 224.0f; break;
+    default:              dx = 50.0f; dy = -50.0f; break;   // the clouds
+  }
   for (uint32_t seed = 1; seed <= 64; ++seed) {
-    world::setNextSize(world::WS_MEDIUM);
+    world::setNextSize(world::WS_LARGE);
     fresh(seed);
     world::setNextSize(world::WS_SMALL);
-    for (const auto& at : kAt) {
-      if (!game::teleportWorld(s_g, at[0] + 0.5f, at[1] + 0.5f)) continue;
-      if (world::kingdomAt((int)s_g.cam.px, (int)s_g.cam.py) != want) continue;
-      noon(s_g);
-      s_g.angle = 0.0f; raycast::setAngle(s_g.cam, s_g.angle);
-      game::Input in; in.lookUp = lookUp;
-      run(s_g, lookUp ? 12 : 1, in);
-      fields([] { playFrame(s_g); });
-      return;
-    }
+    const float mid = (float)(world::worldCells() / 2) + 0.5f;
+    if (!game::teleportWorld(s_g, mid + dx, mid + dy)) continue;
+    if (world::kingdomAt((int)s_g.cam.px, (int)s_g.cam.py) != want) continue;
+    noon(s_g);
+    s_g.angle = 0.0f; raycast::setAngle(s_g.cam, s_g.angle);
+    game::Input in; in.lookUp = lookUp;
+    run(s_g, lookUp ? 12 : 1, in);
+    fields([] { playFrame(s_g); });
+    return;
   }
   TEST_FAIL_MESSAGE("no seed has that kingdom");
 }
@@ -1749,10 +1756,10 @@ static void test_fight_screen(void) {
     uint8_t rows[ui::TITLE_ROWS_MAX];
     int n = ui::titleItems(rows, false);
     TEST_ASSERT_EQUAL_INT(ui::TITLE_ROWS, n);
-    TEST_ASSERT_EQUAL_INT(ui::TR_FIGHT, rows[n - 1]);
+    TEST_ASSERT_EQUAL_INT(ui::TR_FIGHT, rows[1]);
     n = ui::titleItems(rows, true);
     TEST_ASSERT_EQUAL_INT(ui::TITLE_ROWS_MAX, n);
-    TEST_ASSERT_EQUAL_INT(ui::TR_FIGHT, rows[n - 1]);
+    TEST_ASSERT_EQUAL_INT(ui::TR_FIGHT, rows[1]);
     for (int sel = 0; sel < n; ++sel) {
       static int s_sel;
       s_sel = sel;

@@ -77,7 +77,7 @@ static void hold(State& s, uint8_t mat, uint16_t n) {
 
 // Every material and good with a count has exactly one slot, and none without.
 static void checkBar(const State& s) {
-  for (int m = 0; m < world::B_COUNT; ++m) {
+  for (int m = 0; m < world::B_ITEMS; ++m) {
     int slots = 0;
     for (int i = 0; i < SLOT_N; ++i) if (s.slot[i] == m) ++slots;
     TEST_ASSERT_EQUAL_INT(s.inv[m] ? 1 : 0, slots);
@@ -234,8 +234,8 @@ static void test_every_quest_is_well_formed(void) {
     TEST_ASSERT_TRUE(qi.need > 0);
     TEST_ASSERT_TRUE(qi.offerLine < chatLineCount());
     TEST_ASSERT_TRUE(strlen(qi.hud) > 0 && strlen(qi.hud) <= 16);
-    if (qi.kind == QK_GATHER) TEST_ASSERT_TRUE(qi.mat < world::B_COUNT);
-    TEST_ASSERT_TRUE(qi.item == ITEM_NONE || qi.item < world::B_COUNT || isTool(qi.item) ||
+    if (qi.kind == QK_GATHER) TEST_ASSERT_TRUE(qi.mat < world::B_ITEMS);
+    TEST_ASSERT_TRUE(qi.item == ITEM_NONE || qi.item < world::B_ITEMS || isTool(qi.item) ||
                      isGood(qi.item));
   }
   // Out of range is safe.

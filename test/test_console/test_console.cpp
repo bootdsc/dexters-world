@@ -1372,7 +1372,7 @@ static void test_newworld_sizes_tp_and_keepwalk(void) {
   run("tp 256 30");
   TEST_ASSERT_TRUE(strstr(joinBack(2), "out of range (0 to 255)") != nullptr);
   run("newworld GLOBE");
-  TEST_ASSERT_EQUAL_INT(2240, world::worldCells());
+  TEST_ASSERT_EQUAL_INT(4480, world::worldCells());
   run("newworld 5 huge");
   TEST_ASSERT_TRUE(strstr(joinBack(2), "the size is small, medium, large or globe.") != nullptr);
   run("newworld 777 small");

@@ -336,7 +336,7 @@ static void test_cannot_build_under_yourself(void) {
 // Building with nothing in hand must say so rather than silently doing nothing.
 static void test_building_empty_handed_reports_it(void) {
   State s = fresh();
-  for (int i = 0; i < world::B_COUNT; ++i) s.inv[i] = 0;
+  for (int i = 0; i < world::B_ITEMS; ++i) s.inv[i] = 0;
   Input build; build.build = true;
   TEST_ASSERT_TRUE(run(s, build, 4) & EV_NO_BLOCKS);
 }
@@ -739,7 +739,7 @@ static void test_every_held_material_has_a_slot(void) {
   s.angle = 0.0f; raycast::setAngle(s.cam, s.angle);
   run(s, act, 40 * TICK_HZ);
 
-  for (uint8_t m = 0; m < world::B_COUNT; ++m) {
+  for (uint8_t m = 0; m < world::B_ITEMS; ++m) {
     if (!s.inv[m]) continue;
     bool shown = false;
     for (int i = 0; i < SLOT_N; ++i) if (s.slot[i] == m) shown = true;
@@ -885,8 +885,8 @@ static void test_a_heart_heals_on_contact_and_takes_no_slot(void) {
   s.hp = 4;
   uint8_t slotWas[SLOT_N];
   for (int i = 0; i < SLOT_N; ++i) slotWas[i] = s.slot[i];
-  uint16_t invWas[world::B_COUNT];
-  for (int i = 0; i < world::B_COUNT; ++i) invWas[i] = s.inv[i];
+  uint16_t invWas[world::B_ITEMS];
+  for (int i = 0; i < world::B_ITEMS; ++i) invWas[i] = s.inv[i];
 
   dropHeartUnderfoot(s);
   Input idle;
@@ -898,7 +898,7 @@ static void test_a_heart_heals_on_contact_and_takes_no_slot(void) {
   TEST_ASSERT_TRUE(ev & EV_PICKUP);
   TEST_ASSERT_EQUAL_INT(0, heartsOnTheFloor(s));
   for (int i = 0; i < SLOT_N; ++i) TEST_ASSERT_EQUAL_UINT8(slotWas[i], s.slot[i]);
-  for (int i = 0; i < world::B_COUNT; ++i)
+  for (int i = 0; i < world::B_ITEMS; ++i)
     TEST_ASSERT_EQUAL_UINT16(invWas[i], s.inv[i]);
 }
 
@@ -2177,7 +2177,7 @@ static void test_degenerate_input(void) {
   selectSlot(s, 99);
   TEST_ASSERT_TRUE(s.sel < SLOT_N);
   TEST_ASSERT_TRUE(isTool(heldItem(s)) || heldItem(s) == SLOT_EMPTY
-                   || heldItem(s) < world::B_COUNT);
+                   || heldItem(s) < world::B_ITEMS);
 }
 
 // ---- the fight --------------------------------------------------------------
@@ -3557,7 +3557,7 @@ static void test_lava_burns_on_landing_not_in_the_air(void) {
 static void test_buying_with_a_full_bar_spills_the_whole_stack(void) {
   State s = fresh();
   for (int i = 0; i < MAX_DROPS; ++i) s.drops[i].alive = false;
-  for (int i = 0; i < world::B_COUNT; ++i) s.inv[i] = 0;
+  for (int i = 0; i < world::B_ITEMS; ++i) s.inv[i] = 0;
   s.slot[0] = world::B_STONE;
   s.inv[world::B_STONE] = STACK_MAX;
   for (int i = 1; i < SLOT_N; ++i) {
@@ -3599,7 +3599,7 @@ static void test_a_partial_pickup_leaves_the_rest_on_the_floor(void) {
 // The block total does not wrap past 65535.
 static void test_the_block_total_does_not_wrap(void) {
   State s = fresh();
-  for (int i = 0; i < world::B_COUNT; ++i) s.inv[i] = 0;
+  for (int i = 0; i < world::B_ITEMS; ++i) s.inv[i] = 0;
   for (int m = 1; m <= 7; ++m) s.inv[m] = STACK_MAX;
   TEST_ASSERT_EQUAL_UINT32(7u * STACK_MAX, totalBlocks(s));
 }

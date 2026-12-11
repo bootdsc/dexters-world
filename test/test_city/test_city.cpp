@@ -278,7 +278,7 @@ static void test_the_missions_play_in_order(void) {
     const uint32_t before = s.points;
     switch (q.kind) {
       case QK_GATHER: case QK_BRING:
-        if (q.mat < world::B_COUNT) s.inv[q.mat] = 0;
+        if (q.mat < world::B_ITEMS) s.inv[q.mat] = 0;
         {
           char msg[96];
           int used = 0;
@@ -286,8 +286,8 @@ static void test_the_missions_play_in_order(void) {
           snprintf(msg, sizeof msg, "mission %d item %d slots %d %d %d %d %d %d %d %d %d %d", m, q.mat, s.slot[0], s.slot[1], s.slot[2], s.slot[3], s.slot[4], s.slot[5], s.slot[6], s.slot[7], s.slot[8], s.slot[9]);
           // A full bar by the end of the list: he puts away a stack of blocks
           // from an earlier job, as a player would.
-          for (int i = 0; i < SLOT_N && used == SLOT_N && q.mat >= world::B_COUNT; ++i)
-            if (s.slot[i] < world::B_COUNT && s.slot[i] != world::B_TORCH) {
+          for (int i = 0; i < SLOT_N && used == SLOT_N && q.mat >= world::B_ITEMS; ++i)
+            if (s.slot[i] < world::B_ITEMS && s.slot[i] != world::B_TORCH) {
               s.inv[s.slot[i]] = 0;
               s.slot[i] = SLOT_EMPTY;
               --used;
@@ -495,7 +495,7 @@ static void test_every_mission_is_well_formed(void) {
     TEST_ASSERT_TRUE(q.offerLine < chatLineCount());
     TEST_ASSERT_TRUE(strlen(chatText(q.offerLine)) <= 20);
     TEST_ASSERT_TRUE(strlen(q.hud) > 0 && strlen(q.hud) <= 16);
-    TEST_ASSERT_TRUE(q.item == ITEM_NONE || q.item < world::B_COUNT || isTool(q.item) ||
+    TEST_ASSERT_TRUE(q.item == ITEM_NONE || q.item < world::B_ITEMS || isTool(q.item) ||
                      isGood(q.item));
     for (int n = 0; n < m; ++n)
       TEST_ASSERT_TRUE(questInfo((uint8_t)(MISSION_Q0 + n)).offerLine != q.offerLine);

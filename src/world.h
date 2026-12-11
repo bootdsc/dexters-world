@@ -62,8 +62,23 @@ enum Block : uint8_t {
   B_NEON,       // a lit tube, the light neon; emits like a torch
   B_SIGN,       // a lit sign panel, the dark neon; emits like a torch
   B_GLOW,       // the secret shop's walls: lit, unbreakable, never an item
+  // The realms' own ground (2026-12-11). These four are natural surfaces (the
+  // surface field holds five bits now) but never items: mined, they give what
+  // dropOf says, or nothing.
+  B_WATER,      // the lake and the rivers: waded through, never mined
+  B_BASALT,     // the lava land's dark rock, all the way down
+  B_MAGMA,      // basalt with fire in its cracks, beside the lava; glows a little
+  B_ICE,        // the snow land's frozen rivers and spikes
   B_COUNT
 };
+// The blocks a player can hold: 0 .. B_ITEMS - 1. The inventory is this long
+// and stays this long, so a save from before the realms still fits.
+constexpr int B_ITEMS = B_WATER;
+// What a mined block gives: itself, for anything that can be held; stone for
+// basalt, snow for ice, nothing (B_COUNT) otherwise.
+uint8_t dropOf(uint8_t b);
+// Shallow water: walked through slowly. (Lava is isHazard.)
+bool isWater(uint8_t b);
 
 // A biome changes the shape of the ground as well as its colour: each carries
 // its own amplitude and roughness, so plains are lowland you get caught in the
@@ -80,7 +95,14 @@ uint8_t biomeAt(int x, int y);
 
 // Climate kingdoms: round regions of a big world with their own ground. Small
 // has none. The zone holding the spawn is never one.
-enum Kingdom : uint8_t { KD_NONE, KD_LAVA, KD_ICE, KD_CLOUD, KD_WOODS, KD_COUNT };
+//
+// Since 2026-12-11 a big world is one of each, laid out round a lake in its
+// middle (world_window.inl, "the realms"): the snow land north, the desert
+// east, the forest south, the lava land west, each a quarter of the world,
+// with a ring of meadow (KD_NONE) round the lake where the run starts. The
+// cloud banks hang over the north-east of the meadow.
+enum Kingdom : uint8_t { KD_NONE, KD_LAVA, KD_ICE, KD_CLOUD, KD_WOODS, KD_DESERT, KD_LAKE,
+                         KD_COUNT };
 uint8_t kingdomAt(int x, int y);
 
 // True for materials that mark a built or grown column rather than natural
@@ -564,7 +586,7 @@ inline bool framesNear(int x, int y) { return (g_frameBloom & frameBit(x, y)) !=
 // caves or arches. Houses, ruins, towers, trees, cacti, snags, boulders and
 // spires are all there, one building at most per 16x16 region.
 enum WorldSize : uint8_t { WS_SMALL, WS_MEDIUM, WS_LARGE, WS_GLOBE, WS_COUNT };
-int         sizeCells(WorldSize ws);       // 96, 256, 640, 2240
+int         sizeCells(WorldSize ws);       // 96, 256, 640, 4480
 const char* sizeName(WorldSize ws);        // "Small", "Medium", "Large", "Globe"
 // The size the next generate() builds. Small until set; it stays set.
 void        setNextSize(WorldSize ws);
@@ -576,6 +598,9 @@ bool        windowed();                    // true for every size but Small
 // World column of a local column, world row of a local row. Identity on Small.
 int  worldX(int lx);
 int  worldY(int ly);
+// The world cell a run starts on and a compass points home to: the middle
+// of Small; in a big world, the meadow on the south shore of the lake.
+void spawnCell(int& wx, int& wy);
 // The local cell holding world cell (wx, wy), if the window holds it now.
 bool localOf(int wx, int wy, int& lx, int& ly);
 // Moves the window toward a body at local (px, py): at most one 8-cell strip
