@@ -509,6 +509,13 @@ struct ShopRoom {
   uint8_t topZ;            // the ground height at cell (0,0)
 };
 const ShopRoom& shopRoom();
+// The world cell of room cell (0,0), wherever the window is: in a big world
+// the room is off (shopRoom().on false) while the window does not hold it,
+// but it is still there. False when the world has no shop room.
+bool shopHome(int& wx, int& wy);
+// True where a big world gets the town and its shop (the edit store is roomy:
+// the browser and the host). The board's big worlds have neither.
+bool canHoldTown();
 // The world cell at room row, column; false when there is no room.
 bool shopCell(int row, int col, int& x, int& y);
 // The room row and column of a world cell (any cell; outside is out of 0..6).

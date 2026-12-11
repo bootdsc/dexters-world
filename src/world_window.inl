@@ -47,6 +47,8 @@ WorldSize worldSize() { return (WorldSize)s_size; }
 int worldCells() { return s_S; }
 bool windowed() { return s_windowed; }
 
+static void townSync();   // below: the town's local place, after the window moves
+
 static inline int wrapS(int v) {
   v %= s_S;
   return v < 0 ? v + s_S : v;
@@ -568,7 +570,7 @@ static void natureCell(const NaturePlan& p, int dx, int dy, int lx, int ly, int 
 // column alone, so every edit of a column sits in one probe run and a strip
 // regenerates by walking that run. Deletion shifts back, so there are no
 // tombstones to fill the table.
-#ifdef __EMSCRIPTEN__
+#if defined(__EMSCRIPTEN__) || !defined(ARDUINO)
 constexpr int EDIT_CAP = 65536;
 #else
 constexpr int EDIT_CAP = 2048;
@@ -807,6 +809,7 @@ bool windowFollow(float px, float py) {
     else      for (int lx = 0; lx < W; ++lx) genCell(lx, l);
   }
   unparkFrames();
+  townSync();
   rebuildLight();
   return true;
 }
@@ -838,9 +841,104 @@ void recenter(float wx, float wy, float& lx, float& ly) {
   s_wy0 = wrapS((int)fy - H / 2);
   fillWindow(false);
   unparkFrames();
+  townSync();
   rebuildLight();
   lx = (float)(W / 2) + (wx - fx);
   ly = (float)(H / 2) + (wy - fy);
+}
+
+// ---- the town in a big world --------------------------------------------------
+//
+// Where the edit store is roomy (the browser and the host, not the board) a
+// big world gets the same town Small has: Neo Tokyo beside the spawn, with the
+// noodle stall, the glyph and the shop room under it. It is built once, on the
+// first window, by the Small builders, and every block of it is put in the
+// edit store, so it comes back with its cells like anything else the player
+// built. The yard and the room are remembered in world coordinates (s_home);
+// s_vilX, s_vilY and s_room are their local places while the window holds
+// them whole, and off (-1, on false) while it does not.
+struct TownHome {
+  int16_t  vwx = -1, vwy = -1;   // the yard's middle, world cell
+  ShopRoom room = {};            // x, y are the world cell of room cell (0,0)
+};
+static TownHome s_home;
+
+bool canHoldTown() { return EDIT_CAP >= 16384; }
+
+static void townSync() {
+  if (!s_windowed) return;
+  int lx, ly, qx, qy;
+  s_vilX = s_vilY = -1;
+  if (s_home.vwx >= 0 && localOf(s_home.vwx, s_home.vwy, lx, ly) &&
+      localOf(s_home.vwx - 11, s_home.vwy - 11, qx, qy) &&
+      localOf(s_home.vwx + 11, s_home.vwy + 11, qx, qy)) {
+    s_vilX = lx; s_vilY = ly;
+  }
+  s_room = s_home.room;
+  const ShopRoom& h = s_home.room;
+  if (h.on && localOf(h.x, h.y, lx, ly) &&
+      localOf(h.x - h.nx - h.tx, h.y - h.ny - h.ty, qx, qy) &&
+      localOf(h.x + 7 * (h.nx + h.tx), h.y + 7 * (h.ny + h.ty), qx, qy)) {
+    s_room.x = (int16_t)lx; s_room.y = (int16_t)ly;
+  } else {
+    s_room.on = false;
+  }
+}
+
+bool shopHome(int& wx, int& wy) {
+  if (!s_windowed) {
+    if (!s_room.on) return false;
+    wx = s_room.x; wy = s_room.y;
+    return true;
+  }
+  if (!s_home.room.on) return false;
+  wx = s_home.room.x; wy = s_home.room.y;
+  return true;
+}
+
+// Builds the town on the first window, which the spawn is the middle of, and
+// files it as edits. A spot is tried on each side of the spawn, nearest
+// first, on gentle ground and then on steeper.
+static void bigTown(uint32_t seed) {
+  if (!canHoldTown()) return;
+  static ColSnap* snap = nullptr;
+  if (!snap) snap = new ColSnap[W * H];
+  for (int i = 0; i < W * H; ++i) snapCol(i, snap[i]);
+  uint32_t rng = seed ^ 0xB10CC0DEu;
+  static const int8_t kTry[][2] = {
+    // South, east and west of the spawn first: the shop room runs south from
+    // the town's stall, and north of the spawn it would run under the pad.
+    { 0, 19 }, { 19, 0 }, { -19, 0 }, { 17, 17 }, { -17, 17 }, { 0, 27 }, { 27, 0 },
+    { -27, 0 }, { 24, 24 }, { -24, 24 }, { 0, -30 }, { 20, -24 }, { -20, -24 },
+    { 28, -12 }, { -28, -12 },
+  };
+  static const int kDrop[] = { 5, 9, 14, 24 };
+  for (int drop : kDrop) {
+    for (const auto& t : kTry) {
+      const int x = W / 2 + t[0], y = H / 2 + t[1];
+      if (placeNeoTokyo(x, y, rng, drop)) { s_vilX = x; s_vilY = y; s_town = TOWN_CITY; break; }
+    }
+    if (s_vilX >= 0) break;
+  }
+  // Still nowhere: every cell beside the spawn, any ground at all.
+  for (int dy = -30; dy <= 30 && s_vilX < 0; dy += 3)
+    for (int dx = -30; dx <= 30 && s_vilX < 0; dx += 3) {
+      if (dx > -19 && dx < 19 && dy > -19 && dy < 19) continue;
+      const int x = W / 2 + dx, y = H / 2 + dy;
+      if (placeNeoTokyo(x, y, rng, MAX_H)) { s_vilX = x; s_vilY = y; s_town = TOWN_CITY; }
+    }
+  if (s_vilX < 0) return;
+  s_roomInner = true;
+  buildShopRoom(seed);
+  s_roomInner = false;
+  for (int i = 0; i < W * H; ++i) noteCol(i, snap[i]);
+  s_home.vwx = (int16_t)worldX(s_vilX);
+  s_home.vwy = (int16_t)worldY(s_vilY);
+  s_home.room = s_room;
+  if (s_room.on) {
+    s_home.room.x = (int16_t)worldX(s_room.x);
+    s_home.room.y = (int16_t)worldY(s_room.y);
+  }
 }
 
 static void slotCachesClear() {
@@ -857,6 +955,7 @@ static void windowReset() {
   s_lx0 = s_ly0 = s_wx0 = s_wy0 = 0;
   s_parkN = 0;
   s_destroyed = false;
+  s_home = TownHome{};
   editsClear();
   slotCachesClear();
   farForget();
@@ -884,6 +983,9 @@ static bool generateBig(uint32_t seed) {
   s_wx0 = s_S / 2 - W / 2;
   s_wy0 = s_S / 2 - H / 2;
   fillWindow(true);
+  progress(90);
+  bigTown(seed);
+  townSync();
   progress(92);
   rebuildLight();
   progress(96);

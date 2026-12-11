@@ -49,6 +49,8 @@ Preferences  s_prefs;
 bool         s_diagSaved = false;   // the diag flag as last written to NVS
 uint32_t     s_best = 0;
 bool         s_record = false;
+uint32_t     s_fbest = 0;                // the fight mode's best: opponents beaten in one run
+uint32_t     s_fbestShown = 0;           // ... and the new best this run has already stored
 bool         s_sound = false;
 bool         s_music = true;             // the game's day tune (Settings)
 int          s_turn = ui::TURN_NORMAL;   // the turn speed step (Settings)
@@ -398,8 +400,85 @@ void screenTitle(bool confirm) {
     case ui::TR_CONTROLS: g.ctrlFrom = SCR_TITLE; go(SCR_CONTROLS); break;
     // The page's file picker; a save it takes starts the run (main_web.cpp).
     case ui::TR_LOAD: hal::loadGame(); sfx::play(sfx::kMenuMove); break;
+    case ui::TR_FIGHT: startFight(); break;
     default: go(SCR_CREDITS); break;
   }
+}
+
+// The fight mode (fight.h). Its keys are the world's own: the arrows move,
+// jump and crouch (the jump key jumps as well), mine is the punch and build
+// the kick. ESC stops the clock and shows the moves; ESC again leaves for the
+// title. Knocked out, ENTER starts again.
+void fightSounds(uint32_t ev) {
+  using namespace fight;
+  if (ev & FE_OVER)        sfx::play(sfx::kDied);
+  else if (ev & FE_KO)     sfx::play(sfx::kMobDied[0]);
+  if (ev & FE_COMET)       sfx::play(sfx::kExplode);
+  if (ev & FE_QUAKE)       sfx::play(sfx::kBreak[sfx::MC_STONE]);
+  if (ev & FE_FIRE)        sfx::play(sfx::kArrowFire);
+  if (ev & FE_ICE)         sfx::play(sfx::kTelegraph);
+  if (ev & FE_PIG)         sfx::play(sfx::kMobIdle[0]);
+  if (ev & FE_FREEZE)      sfx::play(sfx::kPlace[sfx::MC_STONE]);
+  else if (ev & FE_HURT)   sfx::play(sfx::kHurt);
+  else if (ev & FE_HIT)    sfx::play(sfx::kMobHurt[0]);
+  else if (ev & FE_BLOCK)  sfx::play(sfx::kNoBlocks);
+  else if (ev & FE_UPPER)  sfx::play(sfx::kSwing);
+  else if (ev & FE_SWING)  sfx::play(sfx::kWhiff);
+  if (ev & FE_PICKUP)      sfx::play(sfx::kCraft);
+  if (ev & FE_DROP)        sfx::play(sfx::kBuy);
+  if (ev & FE_ROUND)       sfx::play(sfx::kDawn);
+}
+
+void screenFight(bool confirm, bool cancel) {
+  const hal::Buttons& b = hal::buttons();
+  fight::State& f = g.fight;
+  const uint32_t now = micros();
+
+  if (f.phase == fight::PH_OVER && f.phaseT > 50) {
+    // The run has ended: the best is kept, ENTER goes again, ESC leaves.
+    if (f.kos > s_fbest) {
+      // Shown as "a new best" on the card for as long as it stands; stored once.
+      if (f.kos != s_fbestShown) { s_fbestShown = f.kos; s_prefs.putUInt("fbest", f.kos); }
+    }
+    if (confirm) {
+      if (f.kos > s_fbest) s_fbest = f.kos;
+      startFight();
+      return;
+    }
+    if (cancel) {
+      if (f.kos > s_fbest) s_fbest = f.kos;
+      go(SCR_TITLE);
+      return;
+    }
+  } else if (g.fightPaused) {
+    if (confirm) { g.fightPaused = false; g.lockout = LOCKOUT_FRAMES; g.tickAccum = 0; }
+    else if (cancel) { g.fightPaused = false; go(SCR_TITLE); return; }
+  } else if (cancel) {
+    g.fightPaused = true;
+    g.lockout = LOCKOUT_FRAMES;
+    sfx::play(sfx::kMenuMove);
+  }
+
+  if (!g.fightPaused) {
+    g.tickAccum += now - g.lastUs;
+    fight::Input in;
+    in.left = b.left;  in.right = b.right;
+    in.up = b.fwd || b.jump;
+    in.down = b.back;
+    in.punch = b.act && !g.lockout;
+    in.kick = b.build && !g.lockout;
+    int ticks = 0;
+    uint32_t ev = 0;
+    while (g.tickAccum >= TICK_US && ticks < MAX_CATCHUP) {
+      ev |= fight::tick(f, in);
+      g.tickAccum -= TICK_US;
+      ++ticks;
+    }
+    if (g.tickAccum >= TICK_US) g.tickAccum = 0;   // fell behind: drop the rest
+    fightSounds(ev);
+  }
+  g.lastUs = now;
+  ui::fightScreen(f, s_fbest, g.fightPaused);
 }
 
 void screenCredits() {
@@ -775,8 +854,13 @@ void drawConsoleFrame() {
 // the title all leave the music right. The player's own music, where the page
 // has some playing, takes the day music's place.
 void sound() {
-  const bool wantMusic = s_music && inRun() && !g.game.dead &&
+  // In the shop room the shop's own tune plays, day or night, in place of
+  // the day's.
+  const bool inShop = s_music && inRun() && !g.game.dead && g.game.inShop &&
+                      !hal::ownMusicOn();
+  const bool wantMusic = s_music && inRun() && !g.game.dead && !inShop &&
                          g.game.phase == game::PH_DAY && !hal::ownMusicOn();
+  sfx::shopMusicSet(inShop);
   sfx::musicSet(wantMusic);
   dev::musicChanged(wantMusic, (int)g.game.phase);
 #ifdef DEV_SERIAL
@@ -935,10 +1019,27 @@ void startRun() {
 
 void resume() { enterPlay(); }
 
+void startFight() {
+  s_menu.close();
+  fight::begin(g.fight, esp_random() | 1u);
+  g.fightPaused = false;
+  s_fbestShown = 0;
+  g.tickAccum = 0;
+  g.lastUs = micros();
+  go(SCR_FIGHT);
+}
+
+uint32_t fightBest() { return s_fbest; }
+
 // ---- app.h ------------------------------------------------------------------
 
 void begin() {
   s_prefs.begin(NVS_NS, false);
+  // A new game is the whole globe where it can carry the town (the browser):
+  // 2240 cells round, nothing seen twice. The board keeps Small, which is all
+  // its memory holds a town in. The pause card's New world still picks a size.
+  if (world::canHoldTown()) world::setNextSize(world::WS_GLOBE);
+  s_fbest = s_prefs.getUInt("fbest", 0);
   s_best = s_prefs.getUInt("best", 0);
   if (s_best == 0) {
     for (const char* ns : kOldNs) {
@@ -1083,9 +1184,10 @@ void frame() {
     case SCR_UNUSED7:  break;
     case SCR_GONE:     screenGone(confirm);             break;
     case SCR_MAP:      screenMap(confirm, cancel, dtMs);  break;
+    case SCR_FIGHT:    screenFight(confirm, cancel);    break;
     case SCR_COUNT:    break;
   }
-  touchpad::draw(g.scr == SCR_PLAY);
+  touchpad::draw(g.scr == SCR_PLAY || g.scr == SCR_FIGHT);
 
   sound();
 }

@@ -65,6 +65,9 @@
 // its 150 ticks end further down the village street. Only that scene changed;
 // it was checked by eye first (DW_DUMP).
 
+// Title re-recorded 2026-12-11: a fourth row, Fight mode, under Credits, the
+// rows pitched at 32. Only that scene changed; checked by eye in the page.
+
 static const uint64_t kGolden[] = {
   0xB232BB125EF30C27ull,  // spawn
   0xB227409B34A88ACBull,  // walk
@@ -76,7 +79,7 @@ static const uint64_t kGolden[] = {
   0xAA478B6EED80016Bull,  // sword
   0xC1DBFF465F46CCEFull,  // hurt
   0x08A617E780288E7Full,  // drops
-  0xB34873FC5EBDF0CBull,  // title
+  0x2CC3C501471569ABull,  // title
   0xE8A9CE1B3E04B2B7ull,  // craft
   0x8EF2A23F91832F2Bull,  // recipes
   0x669A111FC33C625Full,  // pause

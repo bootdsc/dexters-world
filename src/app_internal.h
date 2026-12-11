@@ -24,7 +24,8 @@ constexpr uint32_t DEFAULT_SEED = 292;
 // now); its number is kept so the ones after it stay put.
 enum Screen : uint8_t { SCR_TITLE, SCR_PLAY, SCR_PAUSE, SCR_CRAFT, SCR_RECIPES,
                         SCR_CONTROLS, SCR_DEAD, SCR_UNUSED7, SCR_GONE,
-                        SCR_BOOT, SCR_LOADING, SCR_CREDITS, SCR_MAP, SCR_COUNT };
+                        SCR_BOOT, SCR_LOADING, SCR_CREDITS, SCR_MAP, SCR_FIGHT,
+                        SCR_COUNT };
 
 // How long the empty grid is shown before the sign goes up, in frames.
 constexpr int GONE_FRAMES = 90;
@@ -70,6 +71,11 @@ struct Ctx {
   ui::MapView map;
   bool        mapJumpWas = false;
 
+  // The fight mode (fight.h): its own little game, with nothing of the block
+  // world in it. fightPaused: the moves list is up and the clock is stopped.
+  fight::State fight;
+  bool        fightPaused = false;
+
   // The old frame counter's switch. Nothing draws it now (the HUD engineer's
   // diagnostics overlay replaces it); the dev tools still flip it.
   bool        showFps = false;
@@ -98,6 +104,10 @@ void startRun();
 // A new run on this seed, through the loading screen.
 void startRunSeed(uint32_t seed);
 void resume();
+// A new run of the fight mode, from its first opponent.
+void startFight();
+// The most opponents beaten in one fight run, as stored.
+uint32_t fightBest();
 void openPauseMenu();
 // Every screen change goes through here: it swallows input for LOCKOUT_FRAMES.
 void go(Screen s);

@@ -143,7 +143,14 @@ async function main() {
   await press('KeyM', 400);
   check(await scr() === SCR.MAP, 'M opens the world map');
   const mid = Math.floor(S / 2);
-  check(await get(24) === mid && await get(25) === mid, `at the farthest zoom the map opens on the world's middle (${mid})`);
+  // The farthest zoom shows the whole world and opens on its middle; any
+  // closer one (a big world's first opening) opens on the player.
+  let zoomMin = 0;
+  while (zoomMin < 6 && S * [0.125, 0.25, 0.5, 1, 2, 4, 8][zoomMin] < 160) ++zoomMin;
+  if (await get(26) === zoomMin)
+    check(await get(24) === mid && await get(25) === mid, `at the farthest zoom the map opens on the world's middle (${mid})`);
+  else
+    check(await get(24) === px0 && await get(25) === py0, `a ${S} cell world's map opens on the player (${px0}, ${py0})`);
   await shot('map-open');
   await press('Enter', 300);
   check(await get(24) === px0 && await get(25) === py0, `ENTER puts it on the player (${px0}, ${py0})`);
@@ -177,7 +184,10 @@ async function main() {
   check(moved >= 6 && moved <= 40 && ty === py0, `holding ${arrow} moves the map ${east ? 'east' : 'west'} (${moved} cells)`);
   await keyDown(arrow); await sleep(4500); await keyUp(arrow); await sleep(250);
   const edge = await get(24);
-  check(edge === (east ? S - 1 : 0), `the map stops at the world's edge (${edge})`);
+  // A long hold reaches the edge of a small world and stops there; on a big
+  // one it is still going the same way, with no jump round the back.
+  if (S <= 256) check(edge === (east ? S - 1 : 0), `the map stops at the world's edge (${edge})`);
+  else check((edge - tx) * (east ? 1 : -1) > 40 && edge >= 0 && edge < S, `a long hold keeps going the same way (${tx} to ${edge})`);
   // Back to the first target: ENTER on the player, then the same held arrow.
   await press('Enter', 300);
   await keyDown(arrow); await sleep(700); await keyUp(arrow); await sleep(250);

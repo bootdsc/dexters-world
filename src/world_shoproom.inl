@@ -86,6 +86,13 @@ void shopGlyph(int wx, int wy, int nx, int ny) {
 // Every cell of the room and its ring has ground enough over the ceiling, is
 // off the landing pad generate() wipes last, and is clear of the village yard
 // the run starts in.
+static void setCol(int x, int y, int h, uint8_t top);   // world.cpp, below
+
+// Set while a big world's first window is being built (world_window.inl): the
+// room must then lie well inside the grid, clear of the window's seam, where
+// its cells are one unbroken patch of the world.
+static bool s_roomInner = false;
+
 static bool roomFits(const ShopRoom& r, int padClear) {
   const int s = (int)r.topZ;
   if (s < 8 || s > MAX_H - 1) return false;
@@ -93,6 +100,7 @@ static bool roomFits(const ShopRoom& r, int padClear) {
     for (int col = -1; col <= SHOP_ROOM_N; ++col) {
       int x, y;
       roomCellOf(r, row, col, x, y);
+      if (s_roomInner && (x < 10 || x >= W - 10 || y < 10 || y >= H - 10)) return false;
       if (isBedrock(x, y)) return false;
       if (ghAt(idx(x, y)) < s - 1) return false;
       const int px = deltaXi(W / 2, x), py = deltaYi(H / 2, y);
@@ -203,6 +211,23 @@ static void buildShopRoom(uint32_t seed) {
     if (!ok) {                       // the other way along the wall
       r.tx = (int8_t)-r.tx; r.ty = (int8_t)-r.ty;
       ok = roomFits(r, PAD);
+    }
+    if (!ok && s_roomInner) {
+      // A big world's town stands on cut ground with the wild all round it:
+      // where the land falls away under the room's place, it is filled to the
+      // street's level, and the room tried again both ways.
+      for (int pass = 0; pass < 2 && !ok; ++pass) {
+        for (int row = -1; row <= SHOP_ROOM_N; ++row)
+          for (int col = -1; col <= SHOP_ROOM_N; ++col) {
+            int x, y;
+            roomCellOf(r, row, col, x, y);
+            const int i = idx(x, y);
+            if (isBedrock(x, y) || ghAt(i) >= s - 1) continue;
+            setCol(x, y, s, gtopAt(i));
+          }
+        ok = roomFits(r, PAD);
+        if (!ok) { r.tx = (int8_t)-r.tx; r.ty = (int8_t)-r.ty; }
+      }
     }
     if (ok) {
       cutRoom(r);

@@ -51,6 +51,22 @@ static void dropEverything(State& s) {
   s.portalOn = false;
 }
 
+// The town in a big world is there only while the window holds it: the yard's
+// local cell is asked for again whenever the window has moved. Gone, its
+// villagers go; back (or after a teleport emptied the place), they return.
+static void townStep(State& s) {
+  int vx, vy;
+  if (world::villageAt(vx, vy)) {
+    s.vilX = (int16_t)vx; s.vilY = (int16_t)vy;
+    bool any = false;
+    for (int i = 0; i < VILLAGERS; ++i) any = any || s.villagers[i].alive;
+    if (!any && !s.worldGone) placeVillagers(s);
+  } else {
+    for (int i = 0; i < VILLAGERS; ++i) s.villagers[i].alive = false;
+    s.vilX = s.vilY = -1;
+  }
+}
+
 // Once a tick, after the player has moved.
 static void windowStep(State& s) {
   if (!world::windowed()) return;
@@ -58,6 +74,7 @@ static void windowStep(State& s) {
     if (s.aimValid) world::resetDamage(s.aimX, s.aimY, s.aimZ);
     s.aimValid = false;
     dropNearSeam(s);
+    townStep(s);
     s_flowAge = FLOW_PERIOD;      // the map changed; repath next tick
   }
   if (!s.editsWarned && world::editsDropped() > 0) {
@@ -83,5 +100,6 @@ bool teleportWorld(State& s, float wx, float wy) {
   float lx, ly;
   world::recenter(wx, wy, lx, ly);
   dropEverything(s);
+  townStep(s);
   return teleport(s, lx, ly);
 }

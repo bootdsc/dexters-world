@@ -474,6 +474,7 @@ int titleItems(uint8_t* rows, bool files) {
   if (files) rows[n++] = TR_LOAD;
   rows[n++] = TR_CONTROLS;
   rows[n++] = TR_CREDITS;
+  rows[n++] = TR_FIGHT;
   return n;
 }
 
@@ -481,13 +482,15 @@ void title(const char* board, uint32_t best, int sel, bool files) {
   (void)board;
   titleBackdrop();
   logo(40);
-  static const char* const kRows[TITLE_ROWS_MAX] = { "Play", "Controls", "Credits", "Load game" };
+  static const char* const kRows[TITLE_ROWS_MAX] = { "Play", "Controls", "Credits", "Load game",
+                                                     "Fight mode" };
   uint8_t rows[TITLE_ROWS_MAX];
   const int n = titleItems(rows, files);
-  // Four rows (the browser, with Load game) pitch at 32, not 36, so the last
-  // one ends at 272, clear of the hints at 292.
-  const int pitch = n > TITLE_ROWS ? 32 : 36;
-  for (int i = 0; i < n; ++i) menuRow(140, 148 + pitch * i, 200, kRows[rows[i]], i == sel);
+  // Four rows pitch at 32, so the last one ends at 272, clear of the hints at
+  // 292; five (the browser, with Load game) start at 144 and pitch at 29, the
+  // last ending at 288.
+  const int pitch = n > 4 ? 29 : 32, top = n > 4 ? 144 : 148;
+  for (int i = 0; i < n; ++i) menuRow(140, top + pitch * i, 200, kRows[rows[i]], i == sel);
   if (best) {
     char buf[24];
     snprintf(buf, sizeof buf, "Best %lu", (unsigned long)best);
@@ -887,5 +890,7 @@ void goneCard() {
   centred(240, 136, "Start again on the same island.", GRAY_LT);
   menuRow(160, 176, 160, "Restart", true);
 }
+
+#include "fight_view.inl"
 
 }  // namespace ui

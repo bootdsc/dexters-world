@@ -104,6 +104,12 @@ extern const Cue kDusk, kDawn, kMenuMove, kBuy, kCraft, kCraftFail;
 // it outright, like everything else.
 void musicSet(bool playing);
 
+// The shop room's own tune: an oom-pah of tuba, stab and a bouncing lead, on
+// the music's channels (the caller turns the day tune off while it plays).
+// It starts from the top each time it is switched on.
+void shopMusicSet(bool playing);
+bool shopMusicOn();
+
 // Starts a cue. Cheap enough to call unconditionally: a cue that loses to a
 // higher-priority one still playing is dropped here rather than at the speaker.
 void play(const Cue& c);

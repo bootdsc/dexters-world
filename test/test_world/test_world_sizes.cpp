@@ -5,6 +5,7 @@
 
 #include "world.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 
 using namespace world;
@@ -167,6 +168,114 @@ static void test_edits_survive_the_window_moving_away_and_back(void) {
 
 // The window moving strip by strip and a fresh window at the same place read
 // the same world.
+// A big world has the town and its shop at the spawn (where the edit store
+// is roomy, as on the host): the yard, the room and the glyph are there for
+// every size and seed tried; they go off when the window leaves and the home
+// stays known; back again, every block of the town reads as it did.
+static uint32_t townHash(int vx, int vy) {
+  uint32_t h = 2166136261u;
+  for (int dy = -14; dy <= 14; ++dy)
+    for (int dx = -14; dx <= 14; ++dx)
+      for (int z = 0; z <= MAX_H; ++z)
+        h = (h ^ blockAt(wrapX(vx + dx), wrapY(vy + dy), z)) * 16777619u;
+  return h;
+}
+
+static uint8_t s_town0[29][29][MAX_H + 1];
+
+static void test_a_big_world_has_the_town_and_its_shop(void) {
+  TEST_ASSERT_TRUE(canHoldTown());
+  static const uint32_t kSeeds[] = { 292, 1, 2, 3, 4, 5, 6, 7, 8, 31337, 9001, 424242 };
+  int most = 0, noGlyph = 0;
+  for (int ws = WS_MEDIUM; ws < WS_COUNT; ++ws)
+    for (uint32_t seed : kSeeds) {
+      setNextSize((WorldSize)ws);
+      generate(seed);
+      char msg[80];
+      snprintf(msg, sizeof msg, "%s seed %u", sizeName((WorldSize)ws), (unsigned)seed);
+      int vx, vy, hx, hy;
+      TEST_ASSERT_TRUE_MESSAGE(villageAt(vx, vy), msg);
+      TEST_ASSERT_EQUAL_INT_MESSAGE(TOWN_CITY, townKind(), msg);
+      TEST_ASSERT_TRUE_MESSAGE(shopRoom().on, msg);
+      TEST_ASSERT_TRUE_MESSAGE(shopHome(hx, hy), msg);
+      int glyphs = 0;
+      for (int i = 0; i < frameCount(); ++i) glyphs += frame(i).seq == GLYPH_SEQ;
+      // The glyph goes up where the room fits under the stall, as on Small;
+      // elsewhere the room stands alone, the portal its only way in. The
+      // default world has the glyph.
+      const int glyphs0 = glyphs;
+      noGlyph += glyphs == 0;
+      TEST_ASSERT_TRUE_MESSAGE(glyphs <= 1, msg);
+      if (seed == 292 && ws == WS_GLOBE) TEST_ASSERT_EQUAL_INT_MESSAGE(1, glyphs, msg);
+      TEST_ASSERT_EQUAL_INT_MESSAGE(0, editsDropped(), msg);
+      if (editCount() > most) most = editCount();
+      // The yard is beside the spawn, not on it, and not far.
+      const int dx = abs(vx - W / 2), dy = abs(vy - H / 2);
+      TEST_ASSERT_TRUE_MESSAGE((dx > 10 || dy > 10) && dx <= 30 && dy <= 30, msg);
+
+      const int S = worldCells();
+      const int vwx = worldX(vx), vwy = worldY(vy);
+      const uint32_t before = townHash(vx, vy);
+      for (int dy = -14; dy <= 14; ++dy)
+        for (int dx = -14; dx <= 14; ++dx)
+          for (int z = 0; z <= MAX_H; ++z)
+            s_town0[dy + 14][dx + 14][z] = blockAt(wrapX(vx + dx), wrapY(vy + dy), z);
+      const ShopRoom room0 = shopRoom();
+
+      // Far away: no town in the window, the home still known.
+      float lx, ly;
+      recenter((float)((vwx + S / 2) % S) + 0.5f, (float)vwy + 0.5f, lx, ly);
+      int qx, qy;
+      TEST_ASSERT_FALSE_MESSAGE(villageAt(qx, qy), msg);
+      TEST_ASSERT_FALSE_MESSAGE(shopRoom().on, msg);
+      TEST_ASSERT_TRUE(shopHome(qx, qy));
+      TEST_ASSERT_EQUAL_INT(hx, qx);
+      TEST_ASSERT_EQUAL_INT(hy, qy);
+
+      // Back, by a jump that lands the town somewhere else in the window.
+      recenter((float)vwx + 9.5f, (float)vwy - 6.5f, lx, ly);
+      TEST_ASSERT_TRUE_MESSAGE(villageAt(qx, qy), msg);
+      TEST_ASSERT_EQUAL_INT(vwx, worldX(qx));
+      TEST_ASSERT_EQUAL_INT(vwy, worldY(qy));
+      if (before != townHash(qx, qy)) {
+        int shown = 0;
+        for (int dy = -14; dy <= 14; ++dy)
+          for (int dx = -14; dx <= 14; ++dx)
+            for (int z = 0; z <= MAX_H; ++z) {
+              const uint8_t now = blockAt(wrapX(qx + dx), wrapY(qy + dy), z);
+              if (now != s_town0[dy + 14][dx + 14][z] && shown++ < 12)
+                printf("  differs at %d,%d z %d: was %d now %d\n", dx, dy, z,
+                       s_town0[dy + 14][dx + 14][z], now);
+            }
+      }
+      TEST_ASSERT_EQUAL_HEX32_MESSAGE(before, townHash(qx, qy), msg);
+      if (glyphs0) TEST_ASSERT_TRUE_MESSAGE(shopRoom().on, msg);
+      if (shopRoom().on) {
+      TEST_ASSERT_EQUAL_INT(room0.floorZ, shopRoom().floorZ);
+      TEST_ASSERT_EQUAL_INT(hx, worldX(shopRoom().x));
+      TEST_ASSERT_EQUAL_INT(hy, worldY(shopRoom().y));
+      }
+      glyphs = 0;
+      for (int i = 0; i < frameCount(); ++i) glyphs += frame(i).seq == GLYPH_SEQ;
+      TEST_ASSERT_EQUAL_INT_MESSAGE(glyphs0, glyphs, msg);
+
+      // And walked away from, a strip at a time, then walked back to.
+      float px = lx, py = ly;
+      for (int step = 0; step < 150; ++step) { px += 1.0f; windowFollow(px, py); }
+      TEST_ASSERT_FALSE_MESSAGE(villageAt(qx, qy), msg);
+      for (int step = 0; step < 150; ++step) { px -= 1.0f; windowFollow(px, py); }
+      TEST_ASSERT_TRUE_MESSAGE(villageAt(qx, qy), msg);
+      TEST_ASSERT_EQUAL_HEX32_MESSAGE(before, townHash(qx, qy), msg);
+      if (glyphs0) TEST_ASSERT_TRUE_MESSAGE(shopRoom().on, msg);
+      // The room itself, wherever it is: on, as soon as the window is put on it.
+      recenter((float)hx + 0.5f, (float)hy + 0.5f, lx, ly);
+      TEST_ASSERT_TRUE_MESSAGE(shopRoom().on, msg);
+      TEST_ASSERT_EQUAL_INT(room0.floorZ, shopRoom().floorZ);
+    }
+  printf("the town takes at most %d of %d edits; %d of 36 worlds have no glyph\n", most, editCap(), noGlyph);
+  backToSmall();
+}
+
 static void test_a_followed_window_matches_a_fresh_one(void) {
   setNextSize(WS_LARGE);
   generate(99);
@@ -198,5 +307,6 @@ void runWorldSizeTests() {
   RUN_TEST(test_small_is_the_default_and_is_not_windowed);
   RUN_TEST(test_every_size_generates_and_wraps_seamlessly);
   RUN_TEST(test_edits_survive_the_window_moving_away_and_back);
+  RUN_TEST(test_a_big_world_has_the_town_and_its_shop);
   RUN_TEST(test_a_followed_window_matches_a_fresh_one);
 }

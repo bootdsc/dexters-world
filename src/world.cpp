@@ -2235,6 +2235,9 @@ int liveParts(LivePart* out) {
   out[k++] = { &s_editN, sizeof s_editN };
   out[k++] = { &s_editDrop, sizeof s_editDrop };
   out[k++] = { &s_room, sizeof s_room };
+  // Last, and optional on the way in: a save from before a big world had a
+  // town ends at s_room (liveCheck, liveLoad).
+  out[k++] = { &s_home, sizeof s_home };
   return k;
 }
 }  // namespace
@@ -2258,19 +2261,23 @@ void liveSave(uint8_t* out) {
 
 bool liveCheck(const uint8_t* in, size_t n) {
   uint32_t head[2];
-  if (!in || n != liveBytes()) return false;
+  // This build's size, or the size before the town's home was added.
+  if (!in || (n != liveBytes() && n != liveBytes() - sizeof s_home)) return false;
   memcpy(head, in, sizeof head);
   return head[0] == LIVE_MAGIC && head[1] == (uint32_t)n;
 }
 
 bool liveLoad(const uint8_t* in, size_t n) {
   if (!liveCheck(in, n)) return false;
+  const bool old = n != liveBytes();
   in += 2 * sizeof(uint32_t);
   LivePart p[40];
-  const int k = liveParts(p);
+  int k = liveParts(p);
+  if (old) { --k; s_home = TownHome{}; }   // no town in a big world then
   for (int i = 0; i < k; ++i) { memcpy(p[i].p, in, p[i].n); in += p[i].n; }
   if (s_frameN < 0 || s_frameN > FRAMES_MAX) s_frameN = 0;
   windowAfterLoad();
+  townSync();
   rebuildFrameBloom();
   s_mineX = s_mineY = s_mineZ = -1;
   s_effort = 0;

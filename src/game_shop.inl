@@ -72,8 +72,25 @@ static bool enterShop(State& s, float bx, float by, uint8_t bz, float bAngle) {
   return true;
 }
 
+// A portal placed far from the shop in a big world: where it stood, in world
+// coordinates, so the pad can send him back across the globe. Not kept in a
+// save: after a load the pad puts him out on the street over the room.
+static struct { bool on; float wx, wy, angle; } s_farBack = { false, 0, 0, 0 };
+
 // The pad: back to where he came in, facing away from it.
 static void leaveShopRoom(State& s) {
+  if (s_farBack.on) {
+    s_farBack.on = false;
+    const float a = s_farBack.angle + 3.14159265f;
+    if (teleportWorld(s, s_farBack.wx, s_farBack.wy)) {
+      s.angle = a;
+      raycast::setAngle(s.cam, s.angle);
+      s.inShop = false;
+      s.padArmed = false;
+      s.actHeld = s.buildHeld = true;
+      return;
+    }
+  }
   const uint8_t z = landingZ((int)s.backX, (int)s.backY, s.backZ);
   placePlayer(s, s.backX, s.backY, z, s.backAngle + 3.14159265f);
   s.inShop = false;
@@ -102,11 +119,29 @@ static uint32_t shopBuyAt(State& s, int stand) {
 static uint32_t shopStep(State& s, uint32_t ev) {
   const world::ShopRoom& r = world::shopRoom();
   if (!r.on) {
+    // In a big world the room may be anywhere on the globe: the portal still
+    // goes to it. The window is moved onto the shop and he lands on its pad;
+    // the pad brings him back to where the portal stood.
+    int hx, hy;
+    if ((ev & EV_PORTAL) && world::windowed() && world::shopHome(hx, hy)) {
+      const float bwx = world::worldPX((float)s.portalX + 0.5f);
+      const float bwy = world::worldPY((float)s.portalY + 0.5f);
+      const float ang = s.angle;
+      if (teleportWorld(s, (float)hx + 0.5f, (float)hy + 0.5f) && world::shopRoom().on) {
+        int dx, dy;
+        world::shopCell(0, 0, dx, dy);
+        if (enterShop(s, (float)dx + 0.5f, (float)dy + 0.5f, world::shopRoom().topZ, ang)) {
+          s_farBack = { true, bwx, bwy, ang };
+          return 0;
+        }
+      }
+    }
     s.inShop = false;
     return 0;
   }
   // The portal: into the room, and back to the portal's own cell after.
   if (ev & EV_PORTAL) {
+    s_farBack.on = false;
     enterShop(s, (float)s.portalX + 0.5f, (float)s.portalY + 0.5f, s.portalZ, s.angle);
     return 0;
   }

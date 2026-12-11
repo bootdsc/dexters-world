@@ -47,7 +47,7 @@ EMSDK, EMCC = find_emcc()
 # The game's own sources: everything the board builds except the board, the
 # Arduino entry point and the dev-build instruments.
 GAME = [
-    "world.cpp", "raycast.cpp", "game.cpp", "scene.cpp", "ui.cpp", "sfx.cpp", "app.cpp",
+    "world.cpp", "raycast.cpp", "game.cpp", "fight.cpp", "scene.cpp", "ui.cpp", "sfx.cpp", "app.cpp",
     "hud.cpp", "console.cpp", "console_cmds.cpp",
     "render/shade.cpp", "render/draw2d.cpp", "render/world_pass.cpp", "render/sky.cpp",
     "render/sprites.cpp", "render/particles.cpp", "render/hand.cpp", "render/frame.cpp",

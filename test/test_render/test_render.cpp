@@ -18,6 +18,7 @@
 #include <unity.h>
 
 #include <chrono>
+#include <initializer_list>
 #include <vector>
 
 #include "console.h"
@@ -1645,14 +1646,11 @@ static void test_world_map(void) {
       }
     }
 
-    // The shop. Only Small builds the room (a big world has none yet), so
-    // only Small has a marker. Centred on it at 4 pixels a cell, its diamond
+    // The shop, on every size (a big world has the town and its room too, on
+    // the host and in the browser). Centred on it at 4 pixels a cell, its diamond
     // is in the middle; moved 100 cells east of it at 8, the diamond waits on
     // the left edge. A placed portal gets one too.
-    if (c.ws != world::WS_SMALL) {
-      float sx, sy;
-      TEST_ASSERT_FALSE_MESSAGE(ui::mapShop(sx, sy), "a big world now has a shop: test its marker");
-    } else {
+    {
       const uint16_t shopC = render::pack(0xd0, 0x8c, 0xff);
       const uint16_t portalC = render::pack(0x5c, 0xe0, 0xff);
       float sx, sy;
@@ -1717,6 +1715,125 @@ static void test_world_map(void) {
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, glyphs, "the default world's shop has no glyph");
   }
   fresh(SEED_A);
+}
+
+// The fight mode's screen (fight_view.inl): every act of both fighters, each
+// kind of opponent, every shot and power-up, the moves list and the end card
+// all draw on even columns; the key lines and the moves fit where they go; and
+// the title carries the row that starts it.
+static fight::State s_fight;
+static bool s_fightPaused = false;
+
+static void test_fight_screen(void) {
+  for (int t = 0; t < 2; ++t)
+    for (int line = 0; line < 2; ++line) {
+      const char* h = ui::fightHint(t != 0, line);
+      char msg[96];
+      snprintf(msg, sizeof msg, "%d px, runs off the screen: %s", render::textWidth(h, 1), h);
+      TEST_ASSERT_TRUE_MESSAGE(8 + render::textWidth(h, 1) <= 480 - 8, msg);
+    }
+  {
+    char lines[8][48];
+    static const char* const kKeys[2][2] = { { "W", "A" }, { "MINE", "BUILD" } };
+    for (const auto& k : kKeys) {
+      const int n = ui::fightMoves(lines, 8, k[0], k[1]);
+      TEST_ASSERT_EQUAL_INT(8, n);
+      for (int i = 0; i < n; ++i) {
+        char msg[96];
+        snprintf(msg, sizeof msg, "%d px, wider than the card: %s", render::textWidth(lines[i], 1), lines[i]);
+        TEST_ASSERT_TRUE_MESSAGE(32 + render::textWidth(lines[i], 1) <= 464 - 16, msg);
+      }
+    }
+  }
+  {
+    uint8_t rows[ui::TITLE_ROWS_MAX];
+    int n = ui::titleItems(rows, false);
+    TEST_ASSERT_EQUAL_INT(ui::TITLE_ROWS, n);
+    TEST_ASSERT_EQUAL_INT(ui::TR_FIGHT, rows[n - 1]);
+    n = ui::titleItems(rows, true);
+    TEST_ASSERT_EQUAL_INT(ui::TITLE_ROWS_MAX, n);
+    TEST_ASSERT_EQUAL_INT(ui::TR_FIGHT, rows[n - 1]);
+    for (int sel = 0; sel < n; ++sel) {
+      static int s_sel;
+      s_sel = sel;
+      render::resetOddCalls();
+      fields([] { ui::title(nullptr, 12, s_sel, true); });
+      TEST_ASSERT_EQUAL_INT_MESSAGE(0, render::oddCalls(), "the five-row title draws at an odd x");
+    }
+  }
+
+  int bad = 0;
+  auto draw = [&](const char* what) {
+    render::resetOddCalls();
+    fields([] { ui::fightScreen(s_fight, 3, s_fightPaused); });
+    if (render::oddCalls()) { printf("fight %s: %d odd calls\n", what, render::oddCalls()); ++bad; }
+  };
+  // Every act, facing both ways, at odd and even places, on and off the floor.
+  for (int kind = fight::K_BRAWLER; kind < fight::K_COUNT; ++kind)
+    for (int act = 0; act < fight::A_COUNT; ++act)
+      for (int t = 0; t < 24; t += 5) {
+        fight::begin(s_fight, 5);
+        s_fight.phase = fight::PH_FIGHT;
+        s_fight.phaseT = 100;
+        s_fight.round = (uint16_t)kind;
+        s_fight.e.kind = (fight::Kind)kind;
+        s_fight.tick = (uint32_t)(t * 7);
+        for (fight::Fighter* f : { &s_fight.p, &s_fight.e }) {
+          f->act = (fight::Act)act;
+          f->t = (int16_t)t;
+          f->crouchBlock = (t & 1) != 0;
+        }
+        s_fight.p.x = 101.0f + (float)t; s_fight.e.x = 333.0f - (float)t;
+        s_fight.p.y = act == fight::A_JUMP || act == fight::A_JUMPKICK || act == fight::A_UPPER ? 37.0f : 0.0f;
+        s_fight.e.y = s_fight.p.y;
+        s_fight.e.face = (t & 1) ? 1 : -1;
+        s_fight.combo = (uint8_t)(t / 5);
+        s_fight.p.fireUp = t ? 300 : 0; s_fight.p.iceUp = t > 10 ? 200 : 0;
+        s_fight.e.fireUp = t > 5 ? 100 : 0; s_fight.e.iceUp = t > 15 ? 100 : 0;
+        s_fight.p.power = (int16_t)(t > 15 ? fight::POWER_MAX : t * 4);
+        s_fight.call = "Fire blast"; s_fight.callT = s_fight.tick; s_fight.callMine = (t & 1) != 0;
+        for (int i = 0; i < 5; ++i) {
+          fight::Shot& sh = s_fight.shots[i];
+          sh.kind = (fight::ShotKind)(i + 1);
+          sh.fromPlayer = (i & 1) != 0;
+          sh.strong = (t & 1) != 0;
+          sh.x = 51.0f + 97.0f * (float)i + (float)t;
+          sh.y = sh.kind == fight::SH_QUAKE ? 0.0f : 58.0f;
+          sh.vx = (i & 1) ? 5.0f : -5.0f;
+          sh.t = (int16_t)t;
+        }
+        s_fight.pick.kind = (fight::PickKind)(1 + (t / 5) % 4);
+        s_fight.pick.x = 239.0f; s_fight.pick.y = (float)(t * 3); s_fight.pick.t = 0;
+        s_fightPaused = false;
+        draw(fight::kindName((fight::Kind)kind));
+      }
+  // The intro, the knock out, the moves list and the end card.
+  fight::begin(s_fight, 5);
+  draw("intro");
+  s_fight.phase = fight::PH_KO; s_fight.phaseT = 20;
+  draw("knock out");
+  s_fight.phase = fight::PH_FIGHT; s_fight.phaseT = 10;
+  draw("fight");
+  s_fightPaused = true;
+  draw("paused");
+  s_fightPaused = false;
+  s_fight.phase = fight::PH_OVER; s_fight.phaseT = 90; s_fight.p.act = fight::A_KO; s_fight.kos = 2;
+  draw("over");
+  s_fight.kos = 9; s_fight.bestCombo = 12;
+  draw("over, a new best");
+  TEST_ASSERT_EQUAL_INT_MESSAGE(0, bad, "the fight screen draws at an odd x or width");
+
+  // A health bar empties with the health: full, its last pixel is the fill's
+  // color; at zero it is the bar's dark ground.
+  const uint16_t green = render::pack(0x5c, 0xb8, 0x5c), ground = render::pack(0x2a, 0x2a, 0x2a);
+  fight::begin(s_fight, 5);
+  s_fight.phase = fight::PH_FIGHT; s_fight.phaseT = 100;
+  fields([] { ui::fightScreen(s_fight, 0, false); });
+  TEST_ASSERT_EQUAL_HEX16(green, compAt(12 + 188, 27));
+  s_fight.p.hp = 0;
+  fields([] { ui::fightScreen(s_fight, 0, false); });
+  TEST_ASSERT_EQUAL_HEX16(ground, compAt(12 + 188, 27));
+  TEST_ASSERT_EQUAL_HEX16(ground, compAt(14, 27));
 }
 
 // The credits' second line is one row on the 480 px canvas (UI_SPEC 4.5): the
@@ -2624,6 +2741,7 @@ int main(int, char**) {
   RUN_TEST(test_diagnostics_show_touch);
   RUN_TEST(test_ui_draws_on_even_columns);
   RUN_TEST(test_world_map);
+  RUN_TEST(test_fight_screen);
   RUN_TEST(test_scenes_match_golden);
   RUN_TEST(test_present_reproduces_the_picture);
   RUN_TEST(test_a_field_is_half_the_wire);

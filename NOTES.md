@@ -272,6 +272,42 @@ predates the map. Seed 292 has the room and its glyph (test_world_map checks
 both): dig spot 73, 33, eight cells south of the start at 71, 25. The page's
 test hook 29/30 reads the dig spot; press_map checks it and shoots map-shop.
 
+### Fight mode, the globe default, the shop tune (2026-12-11)
+
+Fight mode: fight.h and fight.cpp are the rules (no drawing, no board; ticks
+at TICK_HZ, pixels on the 480 x 320 canvas, its own seeded generator),
+fight_view.inl (in ui.cpp) the picture, app.cpp screenFight the screen,
+SCR_FIGHT 13, title row TR_FIGHT last. Keys are the world's: arrows, jump,
+act is punch, build is kick. Combos read the last direction presses
+(State::seq) on the button's edge. The opponent thinks every 7 to 22 ticks
+and answers shots and blows between thoughts, by a skill of 25 + 5 a round
+per cent. Rounds cycle Brawler, Ember, Pig, Frost, Quaker, with a Champion
+every sixth. Best kept in NVS as fbest. test_fight (21 tests, a plain bot
+wins round one 20 of 20), test_render test_fight_screen, tools/press_fight.mjs.
+The colors are a game's, not the launcher palette (owner, 2026-12-11).
+
+The globe: where the edit store is roomy (EDIT_CAP 65536: the browser and the
+host; world::canHoldTown) a big world gets Neo Tokyo and the shop room.
+world_window.inl bigTown builds them once on the first window with the Small
+builders and files every block as an edit (at most 3385 seen), so they come
+back with their cells. s_home keeps the yard and room in world coordinates;
+townSync sets s_vilX, s_vilY and s_room to their local cells while the window
+holds them whole, and off otherwise (after each strip, recenter and load).
+The game asks again in townStep (villagers go and return). The save gained
+s_home as a last, optional part: older saves still load. app::begin sets the
+next size to Globe where canHoldTown; the board stays Small. The shop portal
+far from the room moves the window to it and the pad brings him back
+(game_shop.inl s_farBack, not saved). ui::mapShop reads world::shopHome, so
+the marker shows wherever the window is. Not done: castles, quarries, caves
+and arches in big worlds; the far field past the window is bare ground, so
+buildings come into view at about 40 cells.
+
+The shop tune: sfx.cpp kShopTuba, kShopStab, kShopLead, eight bars at 120 a
+minute on the music's channels; sfx::shopMusicSet from app.cpp sound() while
+State::inShop, the day tune off meanwhile. Not played over the player's own
+music. Its notes are original. Checked by state in web/test_web.mjs; nobody
+has listened to it yet.
+
 ### The save file (2026-12-08)
 
 The browser build only (hal::canPickFiles): the pause card has Save game and

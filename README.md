@@ -124,8 +124,33 @@ facing the glyph under the noodle stall, and dig two blocks to find the stair
 down. A shop portal you have placed shows as a blue Portal diamond. Either
 marker waits on the map's edge when it is off the screen.
 
-Every new game starts on the same world. The console's `newworld` makes a
-random one, and `newworld <seed>` a chosen one.
+Every new game starts on the same world. In the browser that world is the
+Globe: 2240 cells round, one town beside the start, climate kingdoms further
+out, and nothing repeated however far you look. Walk far enough one way and
+you come round to where you began. The board plays the Small world. The
+console's `newworld` makes a random one, and `newworld <seed>` a chosen one.
+
+## Fight mode
+
+The last row of the title. Dexter against one opponent after another, side
+on: Brawler, Ember, Hamthrower the pig, Frost, Quaker, and a Champion every
+sixth round. Beat one and some health comes back; go down and the run ends.
+
+| Move | Keys |
+|---|---|
+| Walk, jump, crouch | arrows (SPACE jumps too) |
+| Punch, kick | W, A |
+| Sweep | crouch, then kick |
+| Block | hold back (down and back for low blows) |
+| Dash, hop back | forward twice, back twice |
+| Fire blast | down, forward, punch |
+| Ice blast (freezes) | down, back, punch |
+| Uppercut | down, down, punch |
+| Quake | down, down, kick |
+| Comet | punch and kick together, power bar full |
+
+ESC shows this list and stops the clock; ESC again leaves for the title.
+Boxes that drop are power-ups: a heart, a fire charm, an ice charm, a star.
 
 ## Tests
 
@@ -136,6 +161,8 @@ node web/test_web.mjs       # the browser build, played in headless Chrome
 node web/test_save.mjs      # save and load, through the real download and file picker
 node web/test_sound.mjs     # records what the page plays and checks no note clicks
 node tools/press_map.mjs    # the world map: zoom, move, turn, teleport
+node tools/press_fight.mjs  # fight mode: moves, a blast, rounds, the end
+sh tools/run_all.sh         # everything, one after another
 ```
 
 The render tests draw each screen on the PC through the same code the board

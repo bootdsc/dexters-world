@@ -351,6 +351,7 @@ async function main() {
   await evaluate('Module._dw_test_stand(0)');
   await sleep(300);
   check(await get(17) === 0, `aimed at the first stand (${await get(17)})`);
+  check(await get(43) === 1 && await get(42) === 1, 'in the shop, the shop tune plays');
   await shot('mod-stand-poor');
   await evaluate('Module._dw_test_points(20000)');
   await press('KeyW');
@@ -370,6 +371,8 @@ async function main() {
   await evaluate('Module._dw_test_stand(-1)');
   for (let i = 0; i < 20 && await get(16) !== 0; ++i) await sleep(100);
   check(await get(16) === 0, 'the pad takes him back out');
+  await sleep(200);
+  check(await get(42) === 0, 'and the shop tune stops');
   check(await get(0) === SCR.PLAY, 'still playing after the shop');
   await shot('mod-holding-ender');
 

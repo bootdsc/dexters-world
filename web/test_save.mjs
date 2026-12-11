@@ -396,7 +396,7 @@ async function main() {
   await waitScr(SCR.LOADING, 3000);
   check(await waitScr(SCR.PAUSE, 60000), 'the save is loaded over the other run');
   await sleep(500);
-  check(await get(18) === 0, 'the world is Small again, as saved');
+  check(await get(18) === 3, `the world is the Globe again, as saved (${await get(18)})`);
   check(await exportText() === text, 'and saved again it is the same file');
   await samePicture(ref, 'with the same picture behind the card', 'save-diff-pause-load');
   await noteOff();

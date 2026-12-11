@@ -38,6 +38,20 @@ Cardputer ADV and renamed.
 - A world map on M: zoom, move and turn it, see how far the view reaches, set
   the draw distance on it, and teleport by zooming all the way in and
   pressing T. The world is shown once, with its edge marked.
+- Fight mode, from the title: a side view, one against one, survival.
+  Opponents come one after another, each stronger: Brawler, Ember (fire),
+  Hamthrower (a pig that spits piglets), Frost (ice), Quaker (floor waves),
+  and a Champion every sixth round. Punch, kick, sweep, jump kick, block,
+  dash; fire blast (down, forward, punch), ice blast (down, back, punch),
+  uppercut (down, down, punch), quake (down, down, kick) and a comet on a
+  full power bar. Power-ups drop: heart, fire charm, ice charm, power star.
+  The score is opponents beaten; the best is kept.
+- A new game in the browser is the whole Globe world, 2240 cells round, with
+  the town, its villagers and the shop beside the start. Nothing is seen
+  twice at a long draw distance, and a block changed is changed in one place.
+  The shop portal works from anywhere on the globe and brings you back.
+  Medium and Large worlds get the town and shop too. The board keeps Small.
+- The shop room has its own tune, an oom-pah, while you stand in it.
 - The world map marks the secret shop (a lilac Shop diamond, on the spot in
   front of its glyph where you dig in) and a placed shop portal (a blue
   Portal diamond). Off the screen, each waits on the edge on its side.

@@ -45,10 +45,10 @@ float mapPlayerX(const game::State& s) { return world::worldPX(s.cam.px); }
 float mapPlayerY(const game::State& s) { return world::worldPY(s.cam.py); }
 
 bool mapShop(float& wx, float& wy) {
-  const world::ShopRoom& r = world::shopRoom();
-  if (!r.on) return false;
-  wx = world::worldPX((float)r.x + 0.5f);
-  wy = world::worldPY((float)r.y + 0.5f);
+  int x, y;
+  if (!world::shopHome(x, y)) return false;
+  wx = (float)x + 0.5f;
+  wy = (float)y + 0.5f;
   return true;
 }
 

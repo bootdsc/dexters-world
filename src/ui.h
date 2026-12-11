@@ -10,6 +10,7 @@
 
 #include <stdint.h>
 
+#include "fight.h"
 #include "game.h"
 #include "render.h"
 
@@ -108,12 +109,20 @@ int  tipCount();
 // files: the page can hand the player a save file (the browser), so "Load
 // game" shows under Play and the rows count from titleItems.
 void title(const char* board, uint32_t best, int sel, bool files = false);
-constexpr int TITLE_ROWS = 3;
+constexpr int TITLE_ROWS = 4;
 // The title's rows in the order drawn, a TitleRow each; returns how many:
 // TITLE_ROWS, and one more with files.
-enum TitleRow : uint8_t { TR_PLAY, TR_CONTROLS, TR_CREDITS, TR_LOAD };
-constexpr int TITLE_ROWS_MAX = 4;
+enum TitleRow : uint8_t { TR_PLAY, TR_CONTROLS, TR_CREDITS, TR_LOAD, TR_FIGHT };
+constexpr int TITLE_ROWS_MAX = 5;
 int titleItems(uint8_t* rows, bool files = false);
+// The fight mode (fight.h, fight_view.inl): the whole screen, drawn from its
+// state. best is the most opponents beaten in one run before this one; paused
+// puts the moves list over it. fightHint is a key line along the bottom, and
+// fightMoves writes the moves list for the punch and kick keys' names.
+void fightScreen(const fight::State& s, uint32_t best, bool paused);
+const char* fightHint(bool touch, int line);
+int  fightMoves(char lines[][48], int max, const char* punch, const char* kick);
+
 // Picks a new caption for the title, never the one showing; see ui.cpp.
 void rerollSplash(uint32_t seed);
 int  splashIndex();

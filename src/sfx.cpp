@@ -417,6 +417,76 @@ static MusTrack s_mus[2] = {
 };
 static bool s_musOn = false;
 
+// ---- the shop's tune -----------------------------------------------------------
+//
+// In the shop room: a daft oom-pah. A tuba (square, low) on beats one and
+// three, an off-beat stab on two and four, and a bouncing lead over them, eight
+// bars of four 500 ms beats, looping. ORIGINAL, written for the game: the
+// manner is the comic shop tune every game has, the notes are its own.
+//
+// Each note sounds for its track's gate (a per cent of its slot) and the rest
+// of the slot is silence, which is what makes it bounce: hal::voice has no
+// envelope, so a note held to the next one is a drone.
+#define SHOP_BAR(root, fifth) { root, 500 }, { 0, 500 }, { fifth, 500 }, { 0, 500 }
+static constexpr MusNote kShopTuba[] = {
+  SHOP_BAR(48, 43), SHOP_BAR(48, 43), SHOP_BAR(41, 48), SHOP_BAR(48, 43),
+  SHOP_BAR(43, 50), SHOP_BAR(43, 50), SHOP_BAR(48, 43),
+  { 43, 500 }, { 0, 500 }, { 48, 500 }, { 48, 500 },
+};
+#undef SHOP_BAR
+#define SHOP_PAH(a, b) { 0, 500 }, { a, 500 }, { 0, 500 }, { b, 500 }
+static constexpr MusNote kShopStab[] = {
+  SHOP_PAH(64, 67), SHOP_PAH(64, 67), SHOP_PAH(65, 69), SHOP_PAH(64, 67),
+  SHOP_PAH(62, 65), SHOP_PAH(62, 65), SHOP_PAH(64, 67), SHOP_PAH(65, 64),
+};
+#undef SHOP_PAH
+#define N8(m) { m, 250 }
+static constexpr MusNote kShopLead[] = {
+  N8(76), N8(79), N8(76), N8(72), N8(74), N8(0),  N8(72), N8(0),
+  N8(76), N8(79), N8(84), N8(79), N8(76), N8(0),  N8(0),  N8(0),
+  N8(77), N8(81), N8(77), N8(72), N8(74), N8(0),  N8(77), N8(0),
+  N8(76), N8(72), N8(67), N8(72), N8(76), N8(0),  N8(0),  N8(0),
+  N8(74), N8(79), N8(74), N8(71), N8(72), N8(0),  N8(74), N8(0),
+  N8(79), N8(77), N8(74), N8(71), N8(67), N8(0),  N8(0),  N8(0),
+  N8(76), N8(79), N8(76), N8(72), N8(74), N8(72), N8(74), N8(76),
+  N8(79), N8(0),  N8(71), N8(0),  N8(72), N8(0),  N8(0),  N8(0),
+};
+#undef N8
+static_assert(totalMs(kShopTuba, sizeof(kShopTuba) / sizeof(kShopTuba[0])) == 16000 &&
+              totalMs(kShopStab, sizeof(kShopStab) / sizeof(kShopStab[0])) == 16000 &&
+              totalMs(kShopLead, sizeof(kShopLead) / sizeof(kShopLead[0])) == 16000,
+              "the shop tune's three tracks are eight bars each");
+
+struct ShopTrack { const MusNote* notes; uint16_t n; uint8_t ch, vol, wave, gate; uint16_t i; uint32_t nextAt; };
+static ShopTrack s_shop[3] = {
+  { kShopTuba, (uint16_t)(sizeof(kShopTuba) / sizeof(kShopTuba[0])), (uint8_t)(CH_COUNT + 0), 46, W_SQUARE, 52, 0, 0 },
+  { kShopStab, (uint16_t)(sizeof(kShopStab) / sizeof(kShopStab[0])), (uint8_t)(CH_COUNT + 1), 26, W_TRI, 28, 0, 0 },
+  { kShopLead, (uint16_t)(sizeof(kShopLead) / sizeof(kShopLead[0])), (uint8_t)(CH_COUNT + 2), 24, W_SQUARE, 70, 0, 0 },
+};
+static bool s_shopOn = false;
+
+// A MIDI note's pitch, below the table as well: the tuba sits an octave or
+// two under the day tune.
+static uint16_t midiHz(uint8_t m) {
+  int shift = 0;
+  while (m < MIDI_LO) { m = (uint8_t)(m + 12); ++shift; }
+  if (m > MIDI_HI) m = MIDI_HI;
+  return (uint16_t)(kMidiHz[m - MIDI_LO] >> shift);
+}
+
+static void shopMusicUpdate(uint32_t nowMs) {
+  if (!s_shopOn) return;
+  for (ShopTrack& t : s_shop) {
+    if ((int32_t)(nowMs - t.nextAt) < 0) continue;
+    const MusNote& note = t.notes[t.i];
+    if (note.midi)
+      hal::voice(t.ch, midiHz(note.midi), (uint16_t)(note.ms * t.gate / 100), t.wave, t.vol);
+    t.nextAt = ((int32_t)(nowMs - t.nextAt) > (int32_t)note.ms) ? nowMs + note.ms
+                                                               : t.nextAt + note.ms;
+    if (++t.i >= t.n) t.i = 0;
+  }
+}
+
 
 // Advances both voices. Called from update(), which has already established
 // that sound is switched on at all.
@@ -452,9 +522,20 @@ void setEnabled(bool on) {
   // to clear. Left running it would keep feeding notes to a silenced speaker and
   // come back mid-phrase the moment sound was switched on again.
   s_musOn = false;
+  s_shopOn = false;
 }
 
 bool enabled() { return s_on; }
+
+void shopMusicSet(bool playing) {
+  if (playing == s_shopOn) return;
+  s_shopOn = playing;
+  // From the top each time he comes in: the tune is the room's doorbell.
+  if (playing)
+    for (ShopTrack& t : s_shop) { t.i = 0; t.nextAt = s_nowMs; }
+}
+
+bool shopMusicOn() { return s_shopOn; }
 
 void musicSet(bool playing) {
   if (playing == s_musOn) return;
@@ -515,6 +596,7 @@ void update(uint32_t nowMs) {
   if (!s_on) return;
 
   musicUpdate(nowMs);
+  shopMusicUpdate(nowMs);
 
   for (uint8_t ch = 0; ch < CH_COUNT; ++ch) {
     Voice& v = s_voice[ch];

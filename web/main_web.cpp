@@ -23,6 +23,7 @@
 #include "../src/app_internal.h"
 #include "../src/console.h"
 #include "../src/game.h"
+#include "../src/sfx.h"
 #include "../src/hal/hal.h"
 #include "../src/hud.h"
 #include "../src/raycast.h"
@@ -720,9 +721,41 @@ extern "C" EMSCRIPTEN_KEEPALIVE int dw_test_get(int what) {
       if (!ui::mapShop(sx, sy)) return -1;
       return (int)floorf(what == 29 ? sx : sy);
     }
+    // The fight mode: phase, opponents beaten, round, the two healths, the
+    // moves list up, the player's act and power, shots in flight, his x.
+    case 31: return (int)app::g.fight.phase;
+    case 32: return (int)app::g.fight.kos;
+    case 33: return (int)app::g.fight.round;
+    case 34: return (int)app::g.fight.p.hp;
+    case 35: return (int)app::g.fight.e.hp;
+    case 36: return app::g.fightPaused ? 1 : 0;
+    case 37: return (int)app::g.fight.p.act;
+    case 38: return (int)app::g.fight.p.power;
+    case 39: {
+      int n = 0;
+      for (const fight::Shot& sh : app::g.fight.shots) n += sh.kind != fight::SH_NONE && sh.fromPlayer;
+      return n;
+    }
+    case 40: return (int)app::g.fight.p.x;
+    case 41: return (int)app::fightBest();
+    case 42: return sfx::shopMusicOn() ? 1 : 0;   // the shop's tune is playing
+    case 43: return app::g.game.inShop ? 1 : 0;
+    case 44: {                                    // piglets in the air
+      int n = 0;
+      for (const fight::Shot& sh : app::g.fight.shots) n += sh.kind == fight::SH_PIG;
+      return n;
+    }
     default: return -1;
   }
 }
+// The fight mode, for its press test: the opponent's health set outright, so
+// a knock-out does not hang on the luck of a fight; and the player's.
+extern "C" EMSCRIPTEN_KEEPALIVE void dw_test_fight_hp(int player, int foe) {
+  if (player > 0) app::g.fight.p.hp = (int16_t)player;
+  if (foe > 0) app::g.fight.e.hp = (int16_t)foe;
+}
+// Brings on the opponent of a round now (3 is the pig).
+extern "C" EMSCRIPTEN_KEEPALIVE void dw_test_fight_round(int round) { fight::skipTo(app::g.fight, round); }
 // In the shop room: in front of stand n (0..8) facing it at the resting
 // tilt, or with -1 onto the pad, which takes him out once he has been off it.
 extern "C" EMSCRIPTEN_KEEPALIVE void dw_test_stand(int n) {
