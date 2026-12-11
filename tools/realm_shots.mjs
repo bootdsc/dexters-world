@@ -127,8 +127,9 @@ async function main() {
   check(S === 4480, `the default world is ${S} cells a side`);
   await exec('time day');
   await exec('god on');
-  await exec('dist 128');
-  // Kingdom numbers: 0 meadow, 1 lava, 2 snow, 3 cloud, 4 forest, 5 desert, 6 lake.
+  // The draw distance is left at its default, 360.
+  console.log('default draw distance: ' + (await exec('dist')).trim().split('\n').pop());
+  // Kingdom numbers: 0 meadow, 1 lava, 2 snow, 3 cloud, 4 forest, 5 desert, 6 lake, 7 ocean.
   const places = [
     ['start', await get(22), await get(23), [0]],
     ['lake', mid + 60, mid, [6]],
@@ -139,9 +140,10 @@ async function main() {
     ['forest', mid, mid + 1100, [4]],
     ['lava', mid - 1100, mid, [1]],
     // Two borders: lava against forest on the south-west diagonal, and the
-    // far edge of the world, where the lava land comes round to the desert.
+    // east coast and the ocean at the far edge of the world.
     ['border', mid - 800, mid + 800, [1, 4]],
-    ['seam', 6, mid, [1, 5]],
+    ['coast', mid + S * 0.385, mid + 200, [5, 7]],
+    ['ocean', 6, mid, [7]],
   ];
   for (const [name, x, y, kinds] of places) {
     const r = await exec(`tp ${Math.floor(x)} ${Math.floor(y)}`);

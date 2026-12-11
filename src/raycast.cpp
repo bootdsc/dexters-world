@@ -337,6 +337,8 @@ static inline uint8_t farSide(uint8_t top, int k, int h) {
   if (k >= h - 1) return top;
   if (top == world::B_GRASS) return world::B_DIRT;
   if (top == world::B_LAVA) return world::B_STONE;
+  // A far tree is one column: leaves for its top three blocks, trunk below.
+  if (top == world::B_LEAVES) return k < h - 3 ? world::B_WOOD : world::B_LEAVES;
   return top;
 }
 #endif

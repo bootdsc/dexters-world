@@ -195,7 +195,20 @@ static void figure(const fight::Fighter& f, uint32_t tick, bool marker) {
       box(hx, headY + 20, 6, 8, pal.legs); box(hx + 14, headY + 20, 6, 8, pal.legs);
       box(hx + 20, headY + 4, 10, 10, pal.trim);
       box(hx + 26, headY + 6, 2, 2, pal.dark); box(hx + 26, headY + 10, 2, 2, pal.dark);
-      if (f.act == A_CAST) box(hx + 14, headY - 2, 14, 6, pal.dark);
+      if (f.act == A_CAST) {
+        // The piglet comes out of the MOUTH: the jaw drops open wide, dark
+        // inside, and before it flies the piglet's snout shows between the
+        // teeth. The hands stay down (see the front arm, below).
+        box(hx + 8, headY - 8, 22, 12, pal.dark);           // the open mouth
+        box(hx + 8, headY - 12, 22, 4, pal.skin);           // the dropped jaw
+        box(hx + 26, headY + 2, 4, 2, pal.trim);            // teeth, top
+        box(hx + 26, headY - 8, 4, 2, pal.trim);            // teeth, bottom
+        if (f.t < 10) {                                     // on its way out
+          box(hx + 18, headY - 6, 14, 8, pal.skin);
+          box(hx + 30, headY - 4, 4, 4, pal.trim);
+          box(hx + 24, headY - 2, 2, 2, pal.dark);
+        }
+      }
       box(-22 + lean, torsoY + 10, 6, 4, pal.trim); box(-24 + lean, torsoY + 14, 4, 6, pal.trim);
       break;
     case K_CHAMPION: box(hx, headY + 22, 4, 6, pal.trim); box(hx + 8, headY + 22, 6, 8, pal.trim);
@@ -212,6 +225,11 @@ static void figure(const fight::Fighter& f, uint32_t tick, bool marker) {
       else                      { box(8, sh, 18, 8, pal.skin); box(24, sh - 2, 8, 12, pal.trim); }
       break;
     case A_CAST:
+      if (f.kind == K_PIG) {
+        // The pig throws nothing: its arm hangs at its side while it spits.
+        box(8, torsoY + 4, 8, 20, pal.skin);
+        break;
+      }
       box(8, sh, 28, 8, pal.skin);
       box(8, sh - 12, 26, 8, pal.skin);
       break;

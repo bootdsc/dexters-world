@@ -370,8 +370,8 @@ uint32_t drive(State& s, Fighter& f, const Fighter& foe, const Cmd& c, bool mine
             sh->vx = (sh->strong ? ICE_V_STRONG : ICE_V) * (float)f.face;
             ev |= FE_ICE;
           } else if (f.cast == SH_PIG) {
-            sh->x = f.x + 30.0f * (float)f.face;
-            sh->y = 66.0f;                     // out of the mouth
+            sh->x = f.x + 26.0f * (float)f.face;   // the mouth, not the hands
+            sh->y = 62.0f;                     // mouth height
             sh->vx = PIG_V * (float)f.face;
             ev |= FE_PIG;
           } else {
@@ -597,10 +597,12 @@ uint32_t shotsTick(State& s, const Input& pIn, const Input& eIn) {
     ++sh.t;
     sh.x += sh.vx;
     if (sh.kind == SH_PIG) {
-      // It drops from the mouth and then bounces along the floor.
+      // It shoots straight out of the mouth, arcs down, and then bounces
+      // along the floor.
       const float hop = fabsf(sinf((float)sh.t * 0.17f));
-      const float fall = sh.t < 12 ? (float)(12 - sh.t) * 4.0f : 0.0f;
-      sh.y = 12.0f + 34.0f * hop + fall * (1.0f - hop);
+      const float bounce = 12.0f + 34.0f * hop;
+      const float arc = 62.0f - 0.12f * (float)sh.t * (float)sh.t;
+      sh.y = (sh.t < 24 && arc > bounce) ? arc : bounce;
     }
     if (sh.x < -30.0f || sh.x > 510.0f || (sh.kind == SH_QUAKE && sh.t > QUAKE_LIFE)) {
       sh.kind = SH_NONE;

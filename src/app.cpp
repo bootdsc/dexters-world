@@ -1066,7 +1066,7 @@ void begin() {
   // The rest of Settings: the day tune, a fixed draw distance (0 is Auto, the
   // governor) and the turn speed step, as a factor on the turn tune's default.
   s_music = s_prefs.getBool("music", true);
-  int dist = (int)s_prefs.getInt("dist", 0);
+  int dist = (int)s_prefs.getInt("dist", ui::DIST_DEFAULT);
   if (dist < 0 || dist > raycast::MAX_DIST_CAP) dist = 0;
   if (dist > 0 && dist < 2) dist = 2;
   applyDist(dist);

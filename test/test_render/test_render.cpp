@@ -1889,22 +1889,23 @@ static void test_pause_rows_in_order(void) {
 // the ends, OK goes round, and a distance the console set between two stops
 // steps to its neighbors.
 static void test_settings_steps(void) {
-  static const int stops[] = { 0, 12, 16, 20, 24, 28, 32, 40, 48, 64, 96, 128 };
-  TEST_ASSERT_EQUAL_INT(12, ui::DIST_STEP_N);
+  static const int stops[] = { 0, 12, 16, 20, 24, 28, 32, 40, 48, 64, 96, 128,
+                               192, 256, 360, 512 };
+  TEST_ASSERT_EQUAL_INT(16, ui::DIST_STEP_N);
   for (int i = 0; i < ui::DIST_STEP_N; ++i) TEST_ASSERT_EQUAL_INT(stops[i], ui::distStepAt(i));
   TEST_ASSERT_EQUAL_INT(12, ui::distStep(0, +1, false));
   TEST_ASSERT_EQUAL_INT(0,  ui::distStep(12, -1, false));
   TEST_ASSERT_EQUAL_INT(0,  ui::distStep(0, -1, false));
   TEST_ASSERT_EQUAL_INT(48, ui::distStep(40, +1, false));
-  TEST_ASSERT_EQUAL_INT(128, ui::distStep(128, +1, false));
-  TEST_ASSERT_EQUAL_INT(0,  ui::distStep(128, +1, true));
-  TEST_ASSERT_EQUAL_INT(128, ui::distStep(0, -1, true));
+  TEST_ASSERT_EQUAL_INT(512, ui::distStep(512, +1, false));
+  TEST_ASSERT_EQUAL_INT(0,  ui::distStep(512, +1, true));
+  TEST_ASSERT_EQUAL_INT(512, ui::distStep(0, -1, true));
   TEST_ASSERT_EQUAL_INT(20, ui::distStep(18, +1, false));
   TEST_ASSERT_EQUAL_INT(16, ui::distStep(18, -1, false));
   TEST_ASSERT_EQUAL_INT(48, ui::distStep(64, -1, false));
   TEST_ASSERT_EQUAL_INT(96, ui::distStep(64, +1, false));
-  TEST_ASSERT_EQUAL_INT(128, ui::distStep(512, -1, false));   // the console's farthest
-  TEST_ASSERT_EQUAL_INT(128, ui::distStep(512, +1, false));
+  TEST_ASSERT_EQUAL_INT(360, ui::distStep(512, -1, false));   // the farthest
+  TEST_ASSERT_EQUAL_INT(360, ui::distStep(400, +1, false) == 512 ? 360 : 0);
   TEST_ASSERT_EQUAL_INT(2, ui::turnStep(1, +1, false));
   TEST_ASSERT_EQUAL_INT(2, ui::turnStep(2, +1, false));
   TEST_ASSERT_EQUAL_INT(0, ui::turnStep(2, +1, true));
@@ -1984,7 +1985,7 @@ static void test_settings_press_every_row(void) {
   v.dist = 40;   // the board's top step; the host's and the browser's go on
   TEST_ASSERT_EQUAL_INT(ui::SA_CHANGED, settingsPress(v, ui::SR_DIST, +1, false));
   TEST_ASSERT_EQUAL_INT(48, v.dist);
-  v.dist = 128;
+  v.dist = 512;
   TEST_ASSERT_EQUAL_INT(ui::SA_NONE, settingsPress(v, ui::SR_DIST, +1, false));
   TEST_ASSERT_EQUAL_INT(ui::SA_CHANGED, settingsPress(v, ui::SR_DIST, 0, true));
   TEST_ASSERT_EQUAL_INT(0, v.dist);

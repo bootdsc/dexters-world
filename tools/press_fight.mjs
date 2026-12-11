@@ -190,7 +190,7 @@ async function main() {
     await setHp(100, 500);
     await sleep(100);
     piglet = await evaluate('Module._dw_test_get(44)') > 0;
-    if (piglet) { await sleep(250); await shot('fight-pig'); }
+    if (piglet) await shot('fight-pig');
   }
   await keyUp('ArrowLeft');
   check(piglet, 'the pig spits a piglet');

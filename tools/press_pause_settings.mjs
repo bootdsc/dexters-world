@@ -112,6 +112,9 @@ async function main() {
   await sleep(1500);
   await press('Enter');
   check(await waitScr(SCR.PLAY), 'ENTER starts a run');
+  // The default distance is 360; this script steps it from Auto.
+  await evaluate(`(() => { const p = Module.stringToNewUTF8('dist auto'); Module._dw_exec(p); Module._free(p); })()`);
+  await sleep(800);
   await sleep(500);
 
   // ---- the pause card -------------------------------------------------------------

@@ -193,7 +193,12 @@ struct Spot {
   float   shore;     // cells from the nearest water's edge, 0 in the water
   float   far;       // 1 over most of the world, falling to 0 at its far edge,
                      // where east meets west and north meets south: flat there
+  float   coast;     // cells inland from the ocean, 99 where there is none near
+  float   ridge;     // 0, or up to 1 on the crest of the mountains between lands
 };
+
+// A world this big or bigger has an ocean round its edge.
+static inline bool hasOcean() { return s_S >= 600; }
 
 static const float kRiverAng[3] = { -1.5708f, 0.3491f, 1.9199f };   // N, ESE, SSW
 static const float kRiverPh[3] = { 0.7f, 2.9f, 4.6f };
@@ -210,11 +215,25 @@ static Spot spotAt(int wx, int wy) {
   if (dy < -half) dy += (float)s_S;
   const float r = sqrtf(dx * dx + dy * dy);
   const float n1 = valueNoiseS(wx, wy, s_pGrove, seed ^ 0x4B1Eu);
-  Spot sp = { KD_NONE, false, false, 99.0f, 1.0f };
+  Spot sp = { KD_NONE, false, false, 99.0f, 1.0f, 99.0f, 0.0f };
   {
     const float ax = dx < 0.0f ? -dx : dx, ay = dy < 0.0f ? -dy : dy;
     const float edge = half - (ax > ay ? ax : ay);
     if (edge < 40.0f) sp.far = edge < 4.0f ? 0.0f : (edge - 4.0f) / 36.0f;
+  }
+
+  // The ocean: everything past the coast, which wanders a little.
+  if (hasOcean()) {
+    const float nc = valueNoiseS(wx, wy, s_pBiome, seed ^ 0xC0A5u);
+    const float coastR = (float)s_S * 0.40f * (0.93f + 0.11f * nc + 0.03f * n1);
+    if (r > coastR) {
+      sp.kd = KD_OCEAN;
+      sp.water = true;
+      sp.shore = 0.0f;
+      sp.coast = 0.0f;
+      return sp;
+    }
+    sp.coast = coastR - r;
   }
 
   // The lake, its island, and how far this cell is from the lake's edge.
@@ -252,39 +271,65 @@ static Spot spotAt(int wx, int wy) {
 
   // The land. Inside the meadow ring there is none; past it, a quarter each.
   //
-  // No border is a line. Which land a cell belongs to is asked of a place a
-  // little way off from it, and how far off is noise at four sizes: a slow
-  // drift that bends a border across hundreds of cells, a middle one that
-  // gives it bays and headlands, a fine one that breaks its edge into
-  // patches, and a cell-by-cell scatter that salts the last few cells of one
-  // land into the other. All of it is periodic in the world, so the far edge,
-  // where west meets east and north meets south, wanders like the rest.
+  // Each land is ONE solid piece. The four borders are spokes from the middle,
+  // each bent from side to side by two slow waves of the distance out, so a
+  // border winds but never breaks up: no cell of one land lies inside another.
+  // Along each border stands a ridge of mountains, with a pass here and there.
   const float n2 = valueNoiseS(wx, wy, s_pBiome, seed ^ 0x5EC7u);
-  const float fine = (valueNoiseS(wx, wy, s_pDetail, seed ^ 0x71A5u) - 0.5f) * 26.0f +
-                     (latticef(wx, wy, seed ^ 0x71A6u) - 0.5f) * 10.0f;
-  const float fineY = (valueNoiseS(wx + 57, wy + 31, s_pDetail, seed ^ 0x71A7u) - 0.5f) * 26.0f +
-                      (latticef(wx + 13, wy + 7, seed ^ 0x71A8u) - 0.5f) * 10.0f;
-  const float ringEdge = l.meadowR * (0.88f + 0.24f * n1) + fine;
+  const float ringEdge = l.meadowR * (0.88f + 0.24f * n1);
+  if (sp.coast < sp.shore) sp.shore = sp.coast;
   if (r < ringEdge) {
     if (r < lakeEdge) sp.kd = KD_LAKE;
     else if (dx > 0.0f && dy < 0.0f && r > l.lakeR + (l.meadowR - l.lakeR) * 0.35f &&
              r < l.lakeR + (l.meadowR - l.lakeR) * 0.85f && n2 > 0.35f)
       sp.kd = KD_CLOUD;
   } else {
-    // Which quarter, by the angle of the warped place.
-    float fx = dx + (n2 - 0.5f) * (float)s_S * 0.10f +
-               (valueNoiseS(wx, wy, s_pGrove, seed ^ 0x71A3u) - 0.5f) * 80.0f + fine;
-    float fy = dy + (valueNoiseS(wx, wy, s_pBiome, seed ^ 0x71A2u) - 0.5f) * (float)s_S * 0.10f +
-               (valueNoiseS(wx, wy, s_pGrove, seed ^ 0x71A4u) - 0.5f) * 80.0f + fineY;
-    if (fx > half) fx -= (float)s_S;
-    if (fx < -half) fx += (float)s_S;
-    if (fy > half) fy -= (float)s_S;
-    if (fy < -half) fy += (float)s_S;
-    float a = atan2f(fy, fx) + 0.7854f;
+    float a = atan2f(dy, dx) + 0.7854f;
     if (a < 0.0f) a += 6.2832f;
     if (a >= 6.2832f) a -= 6.2832f;
-    const int q = (int)(a / 1.5708f) & 3;         // 0 east, 1 south, 2 west, 3 north
+    float bendA = (float)s_S * 0.035f;
+    if (bendA < 20.0f) bendA = 20.0f;
+    if (bendA > 150.0f) bendA = 150.0f;
+    const float f1 = 6.2832f / ((float)s_S * 0.20f), f2 = 6.2832f / ((float)s_S * 0.07f);
+    int q = 0;
+    float best = 99.0f, lat = 1.0e9f;
+    for (int k = 0; k < 4; ++k) {
+      const float ph = latticef(k, 7, seed ^ 0xB0D3u) * 6.2832f;
+      float bend = bendA * (0.6f * sinf(r * f1 + ph) + 0.4f * sinf(r * f2 + ph * 2.3f)) / r;
+      if (bend > 0.6f) bend = 0.6f;
+      if (bend < -0.6f) bend = -0.6f;
+      float d = a - ((float)k * 1.5708f + bend);      // how far past border k, turning
+      while (d > 3.1416f) d -= 6.2832f;
+      while (d < -3.1416f) d += 6.2832f;
+      const float ad = d < 0.0f ? -d : d;
+      if (ad * r < lat) lat = ad * r;
+      if (d >= 0.0f && d < best) { best = d; q = k; }
+    }
     sp.kd = q == 0 ? KD_DESERT : q == 1 ? KD_WOODS : q == 2 ? KD_LAVA : KD_ICE;
+
+    // The ridge on the border.
+    float rw = (float)s_S * 0.006f;
+    if (rw < 14.0f) rw = 14.0f;
+    if (rw > 30.0f) rw = 30.0f;
+    if (lat < rw && !sp.water) {
+      float pass = (valueNoiseS(wx, wy, s_pGrove, seed ^ 0x91D6u) - 0.30f) * (1.0f / 0.15f);
+      if (pass < 0.0f) pass = 0.0f;
+      if (pass > 1.0f) pass = 1.0f;
+      float in = (r - ringEdge) * (1.0f / 24.0f);
+      if (in > 1.0f) in = 1.0f;
+      sp.ridge = (1.0f - lat / rw) * pass * in;
+    }
+
+    // Small lakes out in the lands: frozen in the snow, none in the lava.
+    if (sp.kd != KD_LAVA && !sp.water && lat > rw + 8.0f && sp.shore > 14.0f &&
+        r > ringEdge + 30.0f) {
+      const float pn = valueNoiseS(wx, wy, s_pGrove, seed ^ 0x90D5u);
+      if (pn > 0.84f) { sp.water = true; sp.shore = 0.0f; }
+      else if (pn > 0.74f) {
+        const float d = (0.84f - pn) * 100.0f;
+        if (d < sp.shore) sp.shore = d;
+      }
+    }
   }
   return sp;
 }
@@ -319,6 +364,7 @@ static int bigGround(int wx, int wy, uint8_t& top) {
     top = B_WATER;
     return GROUND - 1;
   }
+  if (sp.coast < 3.0f) { top = B_SAND; return GROUND; }   // the beach
   if (sp.isle) {
     top = sp.shore < 2.5f ? (uint8_t)B_SAND : (uint8_t)B_GRASS;
     return GROUND + (sp.shore > 7.0f ? 1 : 0);
@@ -348,6 +394,21 @@ static int bigGround(int wx, int wy, uint8_t& top) {
   // that meet there meet level.
   if (sp.far < 1.0f) rise = (int)((float)rise * sp.far);
   top = surface;
+
+  // The mountains between the lands: bare rock, no snow cap, the same on
+  // both sides of the border.
+  if (sp.ridge > 0.0f) {
+    float rr = sp.ridge * 20.0f +
+               (valueNoiseS(wx, wy, s_pDetail, seed ^ 0x91D7u) - 0.5f) * 5.0f * sp.ridge;
+    if (sp.shore < 10.0f) rr *= sp.shore * 0.1f;
+    rr *= sp.far;
+    const int ri = (int)rr;
+    if (ri >= 2) {
+      top = kd == KD_LAVA ? (uint8_t)B_BASALT : (uint8_t)B_STONE;
+      int h = GROUND + (ri > rise ? ri : rise);
+      return h > MAX_H ? MAX_H : h;
+    }
+  }
 
   if (kd == KD_LAVA) {
     // Terraces, not slopes: the rock stands in steps three blocks high.
@@ -381,7 +442,7 @@ static int bigGround(int wx, int wy, uint8_t& top) {
   if (sp.shore < 2.0f && kd != KD_WOODS) top = B_SAND;   // a strip of beach
   int h = GROUND + rise;
   if (h > MAX_H) h = MAX_H;
-  if (rise >= 16)      top = B_SNOW;
+  if (rise >= 16)      top = B_STONE;
   else if (rise >= 10) top = B_STONE;
   else if (rise >= 4)  top = (latticef(wx, wy, seed ^ 0xD1D7u) < 0.4f) ? B_DIRT : surface;
   return h;
@@ -402,6 +463,10 @@ static uint8_t  s_farTop[FAR_N * FAR_N];
 static uint16_t s_farTag[FAR_N * FAR_N];
 static uint8_t  s_farGen = 1;
 
+// What stands on a far cell: a tree, a spire, a building, the town or the
+// player's own work, as one column. Defined after the plans and the edits.
+static void farObjects(int wx, int wy, int& h, uint8_t& top);
+
 static void farForget() {
   if (++s_farGen == 0) {
     for (int i = 0; i < FAR_N * FAR_N; ++i) s_farTag[i] = 0;
@@ -417,7 +482,9 @@ void farGround(int wx, int wy, int& h, uint8_t& top) {
   const uint16_t tag = (uint16_t)((s_farGen << 8) | ((wx >> 10) << 4) | (wy >> 10));
   if (s_farTag[i] != tag) {
     uint8_t t = B_BEDROCK;
-    s_farH[i] = (uint8_t)bigGround(wx, wy, t);
+    int fh = bigGround(wx, wy, t);
+    farObjects(wx, wy, fh, t);
+    s_farH[i] = (uint8_t)fh;
     s_farTop[i] = t;
     s_farTag[i] = tag;
   }
@@ -444,8 +511,14 @@ struct SlotPlan {
   uint8_t side, doorAt, doorW;
   uint8_t gaps, gx[2], gy[2];     // a ruin's knocked-out courses
 };
+#if !defined(ESP_PLATFORM)
+constexpr int SLOT_CACHE = 8192;   // the far view asks about every region in sight
+#else
 constexpr int SLOT_CACHE = 16;
-static SlotPlan s_slotCache[SLOT_CACHE];
+#endif
+// On the heap, made once at start-up: as a plain array its default values
+// would be megabytes of the program file.
+static SlotPlan* const s_slotCache = new SlotPlan[SLOT_CACHE];
 
 static inline uint32_t regionHash(int a, int b, uint32_t salt) {
   return hash32((uint32_t)a * 0x9E3779B1u ^ hash32((uint32_t)b * 0x85EBCA77u ^ salt)
@@ -471,7 +544,7 @@ static int planLevel(int wx0, int wy0, int w, int d, int drop) {
 }
 
 static const SlotPlan& slotPlan(int sx, int sy) {
-  SlotPlan& p = s_slotCache[(unsigned)(sx * 5 + sy * 3) & (SLOT_CACHE - 1)];
+  SlotPlan& p = s_slotCache[((unsigned)sx * 73856093u ^ (unsigned)sy * 19349663u) & (SLOT_CACHE - 1)];
   if (p.sx == sx && p.sy == sy) return p;
   p = SlotPlan{};
   p.sx = (int16_t)sx; p.sy = (int16_t)sy;
@@ -606,11 +679,15 @@ struct NaturePlan {
   uint8_t arm[4] = {0, 0, 0, 0};   // cactus arms (0/1), spire shoulder tops (0 none)
   uint8_t mat = B_STONE;      // what a boulder or a spire is made of
 };
+#if !defined(ESP_PLATFORM)
+constexpr int NAT_CACHE = 65536;
+#else
 constexpr int NAT_CACHE = 64;
-static NaturePlan s_natCache[NAT_CACHE];
+#endif
+static NaturePlan* const s_natCache = new NaturePlan[NAT_CACHE];
 
 static const NaturePlan& naturePlan(int gx, int gy) {
-  NaturePlan& p = s_natCache[(unsigned)(gx * 7 + gy * 13) & (NAT_CACHE - 1)];
+  NaturePlan& p = s_natCache[((unsigned)gx * 73856093u ^ (unsigned)gy * 19349663u) & (NAT_CACHE - 1)];
   if (p.gx == gx && p.gy == gy) return p;
   p = NaturePlan{};
   p.gx = (int16_t)gx; p.gy = (int16_t)gy;
@@ -630,7 +707,7 @@ static const NaturePlan& naturePlan(int gx, int gy) {
   const Spot spot = spotAt(wx, wy);
   const uint8_t kd = spot.kd;
   const int roll = next(100);
-  if (spot.water) return p;
+  if (spot.water || spot.ridge > 0.1f || spot.coast < 3.0f) return p;
   {
     uint8_t t0;
     bigGround(wx, wy, t0);
@@ -885,6 +962,57 @@ static void noteCol(int i, const ColSnap& sn) {
   }
 }
 
+// ---- the far view's objects ---------------------------------------------------------
+//
+// Past the window the world is drawn from farGround, one column a cell. So
+// that nothing appears out of bare ground as the window reaches it, the
+// column carries what stands there: a tree is its trunk with leaves on top
+// (raycast.cpp draws leaves over wood), a cactus, snag, boulder or spire its
+// own height, a house or a tower a block of its footprint, and anything in
+// the edit store (the town, the player's building) its highest block.
+#if !defined(ESP_PLATFORM)
+static void farObjects(int wx, int wy, int& h, uint8_t& top) {
+  const SlotPlan& sp = slotPlan(wx / SLOT, wy / SLOT);
+  if (sp.kind != BK_NONE) {
+    const int ox = wx % SLOT, oy = wy % SLOT;
+    if (sp.kind == BK_TOWER) {
+      if (ox >= sp.x0 - 2 && ox <= sp.x0 + 2 && oy >= sp.y0 - 2 && oy <= sp.y0 + 2) {
+        h = sp.top; top = B_MASONRY;
+      }
+    } else if (ox >= sp.x0 && ox < sp.x0 + sp.w && oy >= sp.y0 && oy < sp.y0 + sp.d) {
+      const bool rim = ox == sp.x0 || ox == sp.x0 + sp.w - 1 || oy == sp.y0 || oy == sp.y0 + sp.d - 1;
+      if (sp.kind == BK_HOUSE) { h = sp.base + 5; top = rim ? (uint8_t)B_PLANK : (uint8_t)B_BRICK; }
+      else if (rim) { h = sp.base + 4; top = B_BRICK; }
+    }
+  } else {
+    const NaturePlan& np = naturePlan(wx / NAT, wy / NAT);
+    const int dx = wx % NAT - np.ax, dy = wy % NAT - np.ay;
+    if (np.kind != NK_NONE && dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1) {
+      const bool centre = dx == 0 && dy == 0;
+      switch (np.kind) {
+        case NK_TREE:    if (centre) { h = GROUND + np.a + 1; top = B_LEAVES; } break;
+        case NK_CACTUS:  if (centre) { h = np.a; top = B_LEAVES; } break;
+        case NK_SNAG:    if (centre) { h = np.a; top = B_WOOD; } break;
+        case NK_BOULDER: h += centre ? 3 : ((dx == 0 || dy == 0) ? 2 : 1); top = np.mat; break;
+        case NK_SPIRE:   if (centre) { h += np.a; top = np.mat; } break;
+        default: break;
+      }
+    }
+  }
+  // The edit store: the highest block put on this column, if it stands
+  // above what is there.
+  if (s_editN) {
+    const uint32_t cell = editCell(wx, wy);
+    for (int k = editHome(cell); s_editKey[k] != 0; k = (k + 1) & (EDIT_CAP - 1)) {
+      if ((s_editKey[k] & ~31u) != cell || s_editVal[k] == EDIT_AIR) continue;
+      const int z = (int)(s_editKey[k] & 31u);
+      if (z + 1 > h) { h = z + 1; top = s_editVal[k]; }
+    }
+  }
+  if (h > MAX_H) h = MAX_H;
+}
+#endif
+
 // ---- filling the window ---------------------------------------------------------------
 
 // The cloud kingdom's floating banks: snow slabs well above the tallest tree,
@@ -1095,7 +1223,11 @@ bool shopHome(int& wx, int& wy) {
 // Builds the town on the first window, which the spawn is the middle of, and
 // files it as edits. A spot is tried on each side of the spawn, nearest
 // first, on gentle ground and then on steeper.
+static uint8_t s_townParts = 0;   // castle*100 + villages*10 + towers, for the tests
+int townParts() { return s_townParts; }
+
 static void bigTown(uint32_t seed) {
+  s_townParts = 0;
   if (!canHoldTown()) return;
   static ColSnap* snap = nullptr;
   if (!snap) snap = new ColSnap[W * H];
@@ -1127,6 +1259,37 @@ static void bigTown(uint32_t seed) {
   s_roomInner = true;
   buildShopRoom(seed);
   s_roomInner = false;
+  // The rest of the town, round the city: a castle, up to three villages and
+  // three watch towers, on rings out from the city, clear of the landing pad
+  // and of the shop room under the ground.
+  {
+    int nVil = 0, nCas = 0, nTow = 0;
+    auto okSpot = [&](int x, int y, int span) {
+      if (x - span < 4 || y - span < 4 || x + span > W - 5 || y + span > H - 5) return false;
+      const int sx = x - W / 2, sy = y - H / 2;
+      const int keep = span + SPAWN_CLEAR + 3;
+      if (sx > -keep && sx < keep && sy > -keep && sy < keep) return false;
+      if (s_room.on) {
+        const int rx = x - s_room.x, ry = y - s_room.y;
+        const int rk = span + 14;
+        if (rx > -rk && rx < rk && ry > -rk && ry < rk) return false;
+      }
+      return true;
+    };
+    for (int pass = 0; pass < 2; ++pass) {
+      const int drop = pass ? 12 : 6;
+      for (int ring = 16; ring <= 44; ring += 4)
+        for (int k = 0; k < 16; ++k) {
+          const float a = (float)k * 0.3927f + (float)ring * 0.21f;
+          const int x = s_vilX + (int)(cosf(a) * (float)ring);
+          const int y = s_vilY + (int)(sinf(a) * (float)ring);
+          if (nCas < 1 && okSpot(x, y, 8) && placeCastle(x - 6, y - 6, 13, rng)) { ++nCas; continue; }
+          if (nVil < 3 && okSpot(x, y, 11) && placeVillage(x, y, rng, drop)) { ++nVil; continue; }
+          if (nTow < 3 && okSpot(x, y, 4) && placeTower(x, y, rng)) ++nTow;
+        }
+    }
+    s_townParts = (uint8_t)(nCas * 100 + nVil * 10 + nTow);
+  }
   for (int i = 0; i < W * H; ++i) noteCol(i, snap[i]);
   s_home.vwx = (int16_t)worldX(s_vilX);
   s_home.vwy = (int16_t)worldY(s_vilY);

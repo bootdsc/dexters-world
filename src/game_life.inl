@@ -81,7 +81,7 @@ enum ChatId : uint8_t {
   CL_SEE0, CL_SEE1, CL_SEE2, CL_SEE3,
   CL_SEE_CITY0, CL_SEE_CITY1, CL_SEE_CITY2, CL_SEE_CITY3,
   // v4: entering a climate kingdom, in world::Kingdom order from KD_LAVA
-  CL_K_LAVA, CL_K_ICE, CL_K_CLOUD, CL_K_WOODS, CL_K_DESERT, CL_K_LAKE,
+  CL_K_LAVA, CL_K_ICE, CL_K_CLOUD, CL_K_WOODS, CL_K_DESERT, CL_K_LAKE, CL_K_OCEAN,
   CL_COUNT
 };
 
@@ -153,6 +153,7 @@ static const char* const kChat[CL_COUNT] = {
   "The Great Forest!",
   "The Desert!",
   "The Lake!",
+  "The Ocean!",
 };
 
 static const char* const kVillagerNames[VILLAGERS] = { "Bram", "Ola", "Pip", "Wren" };

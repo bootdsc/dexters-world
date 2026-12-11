@@ -102,8 +102,11 @@ uint8_t biomeAt(int x, int y);
 // with a ring of meadow (KD_NONE) round the lake where the run starts. The
 // cloud banks hang over the north-east of the meadow.
 enum Kingdom : uint8_t { KD_NONE, KD_LAVA, KD_ICE, KD_CLOUD, KD_WOODS, KD_DESERT, KD_LAKE,
+                         KD_OCEAN,
                          KD_COUNT };
 uint8_t kingdomAt(int x, int y);
+// What the big world's town has beside the city: castle*100 + villages*10 + towers.
+int townParts();
 
 // True for materials that mark a built or grown column rather than natural
 // ground. Their interiors are made of themselves down to ground level, and the

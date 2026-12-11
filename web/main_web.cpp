@@ -746,6 +746,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE int dw_test_get(int what) {
       return n;
     }
     // The land the player stands in, a world::Kingdom (tools/realm_shots.mjs).
+    case 46: return world::townParts();
     case 45: return (int)world::kingdomAt((int)app::g.game.cam.px, (int)app::g.game.cam.py);
     default: return -1;
   }

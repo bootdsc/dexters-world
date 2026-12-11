@@ -207,12 +207,15 @@ int pauseItems(MenuItem* items, uint8_t* rows, bool files = false);
 
 // Draw distance: 0 is Auto (the frame-time governor on the board, the full
 // stop in the browser), the rest fixed stops in cells, the console's dist.
-// The browser goes on to 128 (the console's dist to 512); the board stops at
-// 40, its governor's ceiling.
+// The browser goes on to 512; the board stops at 40, its governor's ceiling.
+// DIST_DEFAULT is what a player who has never set it gets: 360 in the
+// browser (the owner's choice, 2026-12-11), Auto on the board.
 #if defined(ESP_PLATFORM)
 constexpr int DIST_STEP_N = 8;
+constexpr int DIST_DEFAULT = 0;
 #else
-constexpr int DIST_STEP_N = 12;
+constexpr int DIST_STEP_N = 16;
+constexpr int DIST_DEFAULT = 360;
 #endif
 int distStepAt(int i);                  // 0, 12, 16, 20, 24, 28, 32, 40, then 48, 64, 96, 128
 // One step from d along that list: delta -1 or +1. Stops at both ends unless
