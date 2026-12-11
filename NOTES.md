@@ -262,6 +262,16 @@ still 4. FLY_SPEED halved to 0.75 so plain flight is the old 4.65. JUMP_FWD
 stays 4.5, so a running jump now carries less than the run. The keep-walk
 test walks 15 s, short of half a Medium world; the walk golden moved.
 
+The map marks the shop (ui::mapShop: shopRoom cell (0,0), the dig spot in
+front of the glyph, through worldPX/PY) as a lilac diamond labelled Shop, and
+a placed portal (ui::mapPortal, State::portalOn) as a blue one. Both are held
+on the screen's edge like the arrow and drawn under it. Only Small builds the
+room: on Medium, Large and Globe shopRoom().on is false, so there is no marker
+and the spawner's portal leads nowhere (shopStep returns at once). That gap
+predates the map. Seed 292 has the room and its glyph (test_world_map checks
+both): dig spot 73, 33, eight cells south of the start at 71, 25. The page's
+test hook 29/30 reads the dig spot; press_map checks it and shoots map-shop.
+
 ### The save file (2026-12-08)
 
 The browser build only (hal::canPickFiles): the pause card has Save game and

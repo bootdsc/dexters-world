@@ -44,6 +44,21 @@ const char* mapHint(bool touch, int line) {
 float mapPlayerX(const game::State& s) { return world::worldPX(s.cam.px); }
 float mapPlayerY(const game::State& s) { return world::worldPY(s.cam.py); }
 
+bool mapShop(float& wx, float& wy) {
+  const world::ShopRoom& r = world::shopRoom();
+  if (!r.on) return false;
+  wx = world::worldPX((float)r.x + 0.5f);
+  wy = world::worldPY((float)r.y + 0.5f);
+  return true;
+}
+
+bool mapPortal(const game::State& s, float& wx, float& wy) {
+  if (!s.portalOn) return false;
+  wx = world::worldPX((float)s.portalX + 0.5f);
+  wy = world::worldPY((float)s.portalY + 0.5f);
+  return true;
+}
+
 // How far a world position is from the map's middle: straight across the one
 // square the map shows, never round the back of the world.
 static float mapDelta(float from, float to) { return to - from; }
@@ -53,6 +68,8 @@ constexpr uint16_t C_MAP_VOID    = pack(0x08, 0x0a, 0x14);   // past the world's
 constexpr uint16_t C_MAP_EDGE    = pack(0xf0, 0xf0, 0xf0);
 constexpr uint16_t C_MAP_RING    = pack(0xff, 0xe0, 0x66);
 constexpr uint16_t C_MAP_YOU     = pack(0xff, 0x5a, 0x3c);
+constexpr uint16_t C_MAP_SHOP    = pack(0xd0, 0x8c, 0xff);   // the room's glow, lilac
+constexpr uint16_t C_MAP_PORTAL  = pack(0x5c, 0xe0, 0xff);
 
 // One world cell's color: its top block, lighter the higher it stands, so the
 // lie of the land reads without its colors. Black where the column is empty.
@@ -168,6 +185,33 @@ void worldMap(const game::State& s, const MapView& v) {
       if (x < 0 || x >= WMAP_W - 1 || y < 0 || y >= WMAP_H - 1) continue;
       render::rect(x, y, 2, 2, C_MAP_RING);
     }
+  }
+
+  // The shop's way in and the portal, if placed: a diamond with its name,
+  // kept on the screen's edge like the arrow when it is off the screen, so
+  // the map always says which way the shop is. Drawn under the arrow.
+  auto marker = [&](float wx, float wy, uint16_t col, const char* name) {
+    float mx, my;
+    toScreen(wx, wy, mx, my);
+    const float m = 10.0f;
+    if (mx < m) mx = m;
+    if (mx > (float)WMAP_W - m) mx = (float)WMAP_W - m;
+    if (my < WMAP_TOP + m) my = WMAP_TOP + m;
+    if (my > (float)WMAP_BOTTOM - m) my = (float)WMAP_BOTTOM - m;
+    for (int k = 0; k < 2; ++k) {
+      const float r = k ? 6.0f : 8.0f;
+      const uint16_t c = k ? col : C_SHADOW;
+      mapTri(mx - r, my, mx + r, my, mx, my - r, c);
+      mapTri(mx - r, my, mx + r, my, mx, my + r, c);
+    }
+    const int w = tw(name);
+    const int lx = mx + 12.0f + (float)w <= (float)(WMAP_W - 4) ? (int)mx + 12 : (int)mx - 12 - w;
+    tshadow(lx, (int)my - 7, name, col);
+  };
+  {
+    float wx, wy;
+    if (mapShop(wx, wy)) marker(wx, wy, C_MAP_SHOP, "Shop");
+    if (mapPortal(s, wx, wy)) marker(wx, wy, C_MAP_PORTAL, "Portal");
   }
 
   // The player: an arrow the way the view faces, kept on the screen's edge

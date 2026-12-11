@@ -1645,6 +1645,50 @@ static void test_world_map(void) {
       }
     }
 
+    // The shop. Only Small builds the room (a big world has none yet), so
+    // only Small has a marker. Centred on it at 4 pixels a cell, its diamond
+    // is in the middle; moved 100 cells east of it at 8, the diamond waits on
+    // the left edge. A placed portal gets one too.
+    if (c.ws != world::WS_SMALL) {
+      float sx, sy;
+      TEST_ASSERT_FALSE_MESSAGE(ui::mapShop(sx, sy), "a big world now has a shop: test its marker");
+    } else {
+      const uint16_t shopC = render::pack(0xd0, 0x8c, 0xff);
+      const uint16_t portalC = render::pack(0x5c, 0xe0, 0xff);
+      float sx, sy;
+      TEST_ASSERT_TRUE_MESSAGE(ui::mapShop(sx, sy), "the world has no shop");
+      const float S = (float)world::worldCells();
+      TEST_ASSERT_TRUE(sx >= 0.0f && sx < S && sy >= 0.0f && sy < S);
+      printf("map %s: shop at %.1f, %.1f; player at %.1f, %.1f\n", world::sizeName(c.ws), sx, sy,
+             ui::mapPlayerX(s_g), ui::mapPlayerY(s_g));
+      v = ui::MapView();
+      v.cx = sx; v.cy = sy;
+      v.zoom = ui::WMAP_ZOOM_N - 2; v.reach = 40.0f;
+      render::resetOddCalls();
+      fields([] { ui::worldMap(s_g, v); });
+      TEST_ASSERT_EQUAL_INT_MESSAGE(0, render::oddCalls(), "the shop marker draws at an odd x");
+      TEST_ASSERT_EQUAL_HEX16_MESSAGE(shopC, compAt(ui::WMAP_W / 2, ui::WMAP_H / 2),
+                                      "no shop marker on the shop");
+      v.cx = sx + 100.0f;
+      v.zoom = ui::WMAP_ZOOM_N - 1;
+      fields([] { ui::worldMap(s_g, v); });
+      TEST_ASSERT_EQUAL_HEX16_MESSAGE(shopC, compAt(10, ui::WMAP_H / 2),
+                                      "the shop marker is not held on the edge");
+
+      TEST_ASSERT_FALSE(ui::mapPortal(s_g, sx, sy));
+      s_g.portalOn = true;
+      s_g.portalX = (int16_t)((int)s_g.cam.px + 20);
+      s_g.portalY = (int16_t)s_g.cam.py;
+      TEST_ASSERT_TRUE(ui::mapPortal(s_g, sx, sy));
+      v = ui::MapView();
+      v.cx = sx; v.cy = sy;
+      v.zoom = ui::WMAP_ZOOM_N - 2; v.reach = 40.0f;
+      fields([] { ui::worldMap(s_g, v); });
+      s_g.portalOn = false;
+      TEST_ASSERT_EQUAL_HEX16_MESSAGE(portalC, compAt(ui::WMAP_W / 2, ui::WMAP_H / 2),
+                                      "no portal marker on the portal");
+    }
+
     if (c.ws != world::WS_SMALL) {
       // Half the world away, far outside the 96-cell window: ground, not blank.
       v = ui::MapView();
@@ -1659,7 +1703,19 @@ static void test_world_map(void) {
       TEST_ASSERT_EQUAL_INT_MESSAGE(0, blank, "the far map is blank");
     }
   }
+  // The default world (seed 292, Small): the shop room is there, and so is
+  // its glyph, so it can be dug into as well as reached by the portal.
   world::setNextSize(world::WS_SMALL);
+  fresh(292);
+  {
+    float sx, sy;
+    TEST_ASSERT_TRUE_MESSAGE(ui::mapShop(sx, sy), "the default world has no shop");
+    int glyphs = 0;
+    for (int i = 0; i < world::frameCount(); ++i) glyphs += world::frame(i).seq == world::GLYPH_SEQ;
+    printf("default world: shop at %.1f, %.1f; %d glyph; player at %.1f, %.1f\n", sx, sy, glyphs,
+           ui::mapPlayerX(s_g), ui::mapPlayerY(s_g));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, glyphs, "the default world's shop has no glyph");
+  }
   fresh(SEED_A);
 }
 

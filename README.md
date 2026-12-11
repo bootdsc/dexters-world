@@ -119,6 +119,11 @@ M or ESC goes back to play. Zoomed all the way in, T teleports you to the
 cell under the crosshair. On a touch screen the MAP button opens it and JUMP
 teleports.
 
+The map marks the secret shop with a lilac Shop diamond: stand on that cell,
+facing the glyph under the noodle stall, and dig two blocks to find the stair
+down. A shop portal you have placed shows as a blue Portal diamond. Either
+marker waits on the map's edge when it is off the screen.
+
 Every new game starts on the same world. The console's `newworld` makes a
 random one, and `newworld <seed>` a chosen one.
 

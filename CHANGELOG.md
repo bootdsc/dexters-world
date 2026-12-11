@@ -38,6 +38,9 @@ Cardputer ADV and renamed.
 - A world map on M: zoom, move and turn it, see how far the view reaches, set
   the draw distance on it, and teleport by zooming all the way in and
   pressing T. The world is shown once, with its edge marked.
+- The world map marks the secret shop (a lilac Shop diamond, on the spot in
+  front of its glyph where you dig in) and a placed shop portal (a blue
+  Portal diamond). Off the screen, each waits on the edge on its side.
 - Every new game starts on the same world (seed 292). The console's
   `newworld` still makes a random one.
 - Walking is twice as fast, and running is 2.1 times the walk (was 1.6).

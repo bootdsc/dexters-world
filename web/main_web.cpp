@@ -714,6 +714,12 @@ extern "C" EMSCRIPTEN_KEEPALIVE int dw_test_get(int what) {
     case 26: return app::g.map.zoom;
     case 27: return world::worldCells();
     case 28: return (int)app::g.game.seed;      // the run's seed (DEFAULT_SEED for a new game)
+    case 29:
+    case 30: {                                  // the shop's way in, as the map marks it; -1 if none
+      float sx, sy;
+      if (!ui::mapShop(sx, sy)) return -1;
+      return (int)floorf(what == 29 ? sx : sy);
+    }
     default: return -1;
   }
 }

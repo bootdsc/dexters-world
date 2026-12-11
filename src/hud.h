@@ -138,6 +138,12 @@ float mapPpc(int zoom);         // pixels a cell at a zoom level
 int   mapZoomMin();             // the widest level for this world's size
 float mapPlayerX(const game::State& s);   // the player's world position
 float mapPlayerY(const game::State& s);
+// The secret shop's way in, as a world position: the middle of the cell in
+// front of its glyph, where digging two blocks opens the stair. False when the
+// world has no shop room.
+bool  mapShop(float& wx, float& wy);
+// The shop spawner's portal, if one is placed: the middle of its cell.
+bool  mapPortal(const game::State& s, float& wx, float& wy);
 void  worldMap(const game::State& s, const MapView& v);
 const char* mapHint(bool touch, int line);   // the key lines along the bottom
 

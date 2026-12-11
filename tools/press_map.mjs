@@ -147,6 +147,12 @@ async function main() {
   await shot('map-open');
   await press('Enter', 300);
   check(await get(24) === px0 && await get(25) === py0, `ENTER puts it on the player (${px0}, ${py0})`);
+  // The default world's shop: its way in is near the start, and the map
+  // marks it (the picture shows the lilac Shop diamond south of the arrow).
+  const shx = await get(29), shy = await get(30);
+  check(shx >= 0 && shy >= 0 && Math.abs(wrapD(px0, shx)) <= 20 && Math.abs(wrapD(py0, shy)) <= 20,
+        `the default world has a shop near the start (${shx}, ${shy})`);
+  await shot('map-shop');
 
   const zoom0 = await get(26);
   const h0 = await hash();
