@@ -112,4 +112,17 @@ void drawJuice(const game::State& s, const raycast::Camera& cam) {
     juiceBill(base, cam, invDet, t.x, t.y, t.z, kind ? 0.45f : 0.6f, pal,
               [kind](int r, int c) { return special_art::toyTexel(kind, r, c); });
   }
+
+  // The mounts, where they were left: the saddled chicken and the boat.
+  const game::Ride& rd = game::ride();
+  if (rd.chOut) {
+    shadePal(ride_art::kPal, rd.chX, rd.chY, depthOf(cam, invDet, rd.chX, rd.chY), pal);
+    juiceBill(base, cam, invDet, rd.chX, rd.chY, rd.chZ + 0.65f, 1.3f, pal,
+              [](int r, int c) { return ride_art::texel(ride_art::kChicken, r, c); });
+  }
+  if (rd.boatOut) {
+    shadePal(ride_art::kPal, rd.boatX, rd.boatY, depthOf(cam, invDet, rd.boatX, rd.boatY), pal);
+    juiceBill(base, cam, invDet, rd.boatX, rd.boatY, rd.boatZ + 0.8f, 1.8f, pal,
+              [](int r, int c) { return ride_art::texel(ride_art::kBoat, r, c); });
+  }
 }

@@ -73,42 +73,42 @@
 // rows pitched at 32. Checked by eye (DW_DUMP).
 
 static const uint64_t kGolden[] = {
-  0xB232BB125EF30C27ull,  // spawn
-  0xB227409B34A88ACBull,  // walk
-  0x4B1FB7E85653EBA3ull,  // mine
+  0x153BBD2FF43D63EFull,  // spawn
+  0x1098CEA2DCA84C0Full,  // walk
+  0x4CEBC3BE989DDE23ull,  // mine
   0x440BBD7D063D8D23ull,  // sky
-  0x538DD69F6BF0BD1Bull,  // night
+  0x7ED29C58D898C267ull,  // night
   0x5743678B59C8E677ull,  // dusk
   0xD3459E5FF4657A6Bull,  // bridge
-  0xAA478B6EED80016Bull,  // sword
-  0xC1DBFF465F46CCEFull,  // hurt
-  0x08A617E780288E7Full,  // drops
+  0xF3973147CDEBC99Bull,  // sword
+  0x5C13992E647C0837ull,  // hurt
+  0x077D151C9D6BEE47ull,  // drops
   0xF7AF418EBB0FC20Bull,  // title
   0xE8A9CE1B3E04B2B7ull,  // craft
   0x8EF2A23F91832F2Bull,  // recipes
   0x669A111FC33C625Full,  // pause
-  0x45B8E1D0DC21B163ull,  // controls
+  0xA7D0CFC4F2A5F9C3ull,  // controls
   0x0ABF88FD01C2C8EBull,  // dead
   0x54DA0BF0D99AB52Full,  // goods
-  0x5CD317435BDAA643ull,  // hud-hurt
-  0x031AA41A5949EA1Full,  // hud-chat
-  0xCE6A06E586E50CB3ull,  // hud-toast
-  0x1CB34611008476EBull,  // hud-diag
-  0xA462622862569DF3ull,  // hud-quest
+  0xE72FEC80900CF2F3ull,  // hud-hurt
+  0x78466CEB2F7E1D0Full,  // hud-chat
+  0xE63DC78400EACBE3ull,  // hud-toast
+  0xF38308335F3F3E7Bull,  // hud-diag
+  0xD3CF651572378353ull,  // hud-quest
   0xE93AE197EB8E53A7ull,  // hud-compass
-  0x23B8ED485C49C793ull,  // hud-console
+  0xC3062F18E99B8897ull,  // hud-console
   0xF39AAA48BE0CC5CFull,  // console
   0x4F2CD04F8B8AFD9Full,  // console-new
   0x4F3FDFA0D738F4AFull,  // boot
   0xDBF3256CEEBE835Bull,  // loading
   0xC86D47B5E82DD8BFull,  // credits
-  0x74872CB6EF696327ull,  // held-pick
-  0x0057693A809ACCFBull,  // held-block
-  0xDC1E7EA4649AFF27ull,  // held-torch
-  0x3283EA27C2B584D7ull,  // held-creator
-  0x7E15BB5F0D7BBFA3ull,  // held-eraser
-  0x2A33FAA21CEB0DEBull,  // held-bread
-  0x41D059C07195B52Bull,  // held-xlpick
+  0xB94F11C9F55937D7ull,  // held-pick
+  0x592B2D423D8332E3ull,  // held-block
+  0x43AEEE7C493660B3ull,  // held-torch
+  0x7AFCF5455AC490B3ull,  // held-creator
+  0xAEA93C61B3036827ull,  // held-eraser
+  0x5819DE1B5E1997CBull,  // held-bread
+  0x851BFB6C451E46FBull,  // held-xlpick
   0x33D807DAEB043507ull,  // settings-sound
   0x482DE1E5DE84959Full,  // settings-music
   0xB1832AC475B9A3A3ull,  // settings-dist
@@ -118,9 +118,9 @@ static const uint64_t kGolden[] = {
   0x1A45381715510747ull,  // settings-pictures
   0xD431D14F4B10F89Full,  // settings-own-music
   0xD5A1E6D449FD96D3ull,  // controls-touch
-  0x6B8A94E8BDCC3F4Bull,  // kingdom-lava
-  0x92207A58A8F28643ull,  // kingdom-ice
-  0x6C5F9929012AFBB3ull,  // kingdom-cloud
-  0x4821945ABA65F4DBull,  // kingdom-woods
+  0x4F31704C7F19FEB3ull,  // kingdom-lava
+  0x374A7370BB66F1AFull,  // kingdom-ice
+  0xEFE0F25C9EA009DBull,  // kingdom-cloud
+  0x995C3FF553DE1857ull,  // kingdom-woods
 };
 constexpr int GOLDEN_N = (int)(sizeof(kGolden) / sizeof(kGolden[0]));

@@ -687,3 +687,20 @@ about 38 KB free after its two 64.8 KB framebuffers on the stock build.
 - Tearing: no TE line on the header.
 - If the streamer misbehaves on the board, build with -D DW_INLINE_OUTPUT:
   no task, present() sends everything itself (the host path).
+
+## 2026-12-11: solid lands, the mounts, the cloud kingdom
+
+- world_window.inl spotAt: the four borders are spokes bent by two sines of
+  the distance out, so a land cannot have a piece of another inside it. Do
+  not put per-cell noise back into which land a cell is (the owner rejected
+  the patchy borders twice). Spot::ridge is the mountain on a border,
+  Spot::coast the distance inland from the ocean (worlds of 600 cells and
+  up have one). Small lakes: the 0x90D5 noise.
+- bigTown adds a castle, villages and towers after the city (townParts()).
+- The mounts (game_ride.inl) are not in State, so saves keep their size: a
+  loaded run starts on foot. The key is the down key (Z). Sounds go through
+  Ride::snd, which the app plays and clears. kNeigh, kFlap and kSplash are
+  step tables with no rendered waveform.
+- The cloud kingdom is cloud.h, cloud.cpp, cloud_view.inl, SCR_CLOUD. The way
+  in is Ride::cloud: on the chicken, feet 22 up, over the lake.
+- Test: tools/press_ride.mjs (hooks 46 to 56 in web/main_web.cpp).

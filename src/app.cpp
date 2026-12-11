@@ -49,6 +49,7 @@ Preferences  s_prefs;
 bool         s_diagSaved = false;   // the diag flag as last written to NVS
 uint32_t     s_best = 0;
 bool         s_record = false;
+uint32_t     s_cbest = 0;                // the cloud kingdom's best: gates in one round
 uint32_t     s_fbest = 0;                // the fight mode's best: opponents beaten in one run
 uint32_t     s_fbestShown = 0;           // ... and the new best this run has already stored
 bool         s_sound = false;
@@ -481,6 +482,49 @@ void screenFight(bool confirm, bool cancel) {
   ui::fightScreen(f, s_fbest, g.fightPaused);
 }
 
+// The cloud kingdom: one key flaps. The round's gates are paid out as points
+// in the world when it ends; ENTER flies again, ESC goes back down.
+void screenCloud(bool confirm, bool cancel) {
+  const hal::Buttons& b = hal::buttons();
+  cloud::State& c = g.cloud;
+  const uint32_t now = micros();
+  auto leave = [&]() {
+    if (c.score > s_cbest) { s_cbest = c.score; s_prefs.putUInt("cbest", s_cbest); }
+    // Back over the lake, under the clouds, gliding down.
+    g.game.footZ -= 6.0f;
+    g.game.jumpVel = 0.0f;
+    enterPlay();
+  };
+  if (c.phase == cloud::PH_OVER && c.phaseT > 40) {
+    if (confirm || (b.jump && !g.lockout)) {
+      if (c.score > s_cbest) { s_cbest = c.score; s_prefs.putUInt("cbest", s_cbest); }
+      cloud::begin(c, esp_random() | 1u);
+      g.lockout = LOCKOUT_FRAMES;
+      g.tickAccum = 0;
+    } else if (cancel) { leave(); return; }
+  } else if (cancel) { leave(); return; }
+
+  g.tickAccum += now - g.lastUs;
+  cloud::Input in;
+  in.flap = (b.jump || b.fwd || b.act) && !g.lockout;
+  int ticks = 0;
+  uint32_t ev = 0;
+  while (g.tickAccum >= TICK_US && ticks < MAX_CATCHUP) {
+    ev |= cloud::tick(c, in);
+    g.tickAccum -= TICK_US;
+    ++ticks;
+  }
+  if (g.tickAccum >= TICK_US) g.tickAccum = 0;
+  if (ev & cloud::CE_CRASH) {
+    sfx::play(sfx::kHurt);
+    g.game.points += c.score;          // a point in the world for every gate
+  } else if (ev & cloud::CE_START) sfx::play(sfx::kDawn);
+  else if (ev & cloud::CE_GATE)    sfx::play(sfx::kBuy);
+  else if (ev & cloud::CE_FLAP)    sfx::play(sfx::kFlap);
+  g.lastUs = now;
+  ui::cloudScreen(c, s_cbest);
+}
+
 void screenCredits() {
   ui::credits();
   if (!g.lockout && anyKey(hal::buttons())) go(SCR_TITLE);
@@ -578,6 +622,14 @@ void screenPlay(bool cancel) {
   // Falling this far behind is a stall, not a slow frame. Dropping the backlog
   // keeps a hitch from turning into a burst of free movement.
   if (g.tickAccum > TICK_US * MAX_CATCHUP) g.tickAccum = 0;
+  {
+    game::Ride& r = game::ride();
+    if (r.snd & game::RS_NEIGH)  sfx::play(sfx::kNeigh);
+    if (r.snd & game::RS_FLAP)   sfx::play(sfx::kFlap);
+    if (r.snd & game::RS_SPLASH) sfx::play(sfx::kSplash);
+    r.snd = 0;
+    if (r.cloud) { r.cloud = false; startCloud(); return; }
+  }
 
   // Positional effects the ticks produced, drained once a frame because a frame
   // may have covered several ticks.
@@ -1031,6 +1083,17 @@ void startFight() {
 
 uint32_t fightBest() { return s_fbest; }
 
+void startCloud() {
+  s_menu.close();
+  cloud::begin(g.cloud, esp_random() | 1u);
+  g.tickAccum = 0;
+  g.lastUs = micros();
+  sfx::play(sfx::kNeigh);
+  go(SCR_CLOUD);
+}
+
+uint32_t cloudBest() { return s_cbest; }
+
 // ---- app.h ------------------------------------------------------------------
 
 void begin() {
@@ -1040,6 +1103,7 @@ void begin() {
   // its memory holds a town in. The pause card's New world still picks a size.
   if (world::canHoldTown()) world::setNextSize(world::WS_GLOBE);
   s_fbest = s_prefs.getUInt("fbest", 0);
+  s_cbest = s_prefs.getUInt("cbest", 0);
   s_best = s_prefs.getUInt("best", 0);
   if (s_best == 0) {
     for (const char* ns : kOldNs) {
@@ -1185,9 +1249,10 @@ void frame() {
     case SCR_GONE:     screenGone(confirm);             break;
     case SCR_MAP:      screenMap(confirm, cancel, dtMs);  break;
     case SCR_FIGHT:    screenFight(confirm, cancel);    break;
+    case SCR_CLOUD:    screenCloud(confirm, cancel);    break;
     case SCR_COUNT:    break;
   }
-  touchpad::draw(g.scr == SCR_PLAY || g.scr == SCR_FIGHT);
+  touchpad::draw(g.scr == SCR_PLAY || g.scr == SCR_FIGHT || g.scr == SCR_CLOUD);
 
   sound();
 }

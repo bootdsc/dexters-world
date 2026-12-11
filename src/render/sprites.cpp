@@ -8,6 +8,7 @@
 #include "internal.h"
 
 #include "../content/special_art.h"
+#include "../content/ride_art.h"
 
 #include "../facing.h"
 #include "../hud.h"  // topClear: the bubbles keep below the points and chat
@@ -147,7 +148,7 @@ void probeSprites(const game::State& s, const raycast::Camera& cam) {
   const float invDet = 1.0f / det;
   float depth[game::VILLAGERS + game::MAX_MOBS + game::MAX_DROPS + 1
               + game::WAY_N + game::TOY_N + 1
-              + 1 + world::SHOP_STANDS + 1];   // keeper, goods, pad
+              + 1 + world::SHOP_STANDS + 1 + 2];   // keeper, goods, pad, the mounts
   int n = 0;
   auto add = [&](float x, float y, float nearest) {
     const float spx = world::deltaX(cam.px, x), spy = world::deltaY(cam.py, y);
@@ -170,6 +171,8 @@ void probeSprites(const game::State& s, const raycast::Camera& cam) {
   for (int i = 0; i < game::TOY_N; ++i)
     if (s.toys[i].life) add(s.toys[i].x, s.toys[i].y, 0.20f);
   if (s.petOut) add(s.petX, s.petY, 0.20f);
+  if (game::ride().chOut) add(game::ride().chX, game::ride().chY, 0.20f);
+  if (game::ride().boatOut) add(game::ride().boatX, game::ride().boatY, 0.20f);
   float kx, ky;
   if (shopKeeperAt(cam, kx, ky)) add(kx, ky, 0.15f);
   probeShopRoom(cam, [](void* f, float x, float y) {

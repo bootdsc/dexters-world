@@ -375,7 +375,7 @@ static uint32_t juiceBuild(State& s, uint8_t kind) {
 static void stepBody(State& s) {
   const bool big = s.juiceT[SI_JUICE_BIG - SI_JUICE_SPEED] != 0;
   const bool tiny = s.juiceT[SI_JUICE_TINY - SI_JUICE_SPEED] != 0;
-  const float eyeTo = big ? BIG_EYE : (tiny ? TINY_EYE : 0.0f);
+  const float eyeTo = (big ? BIG_EYE : (tiny ? TINY_EYE : 0.0f)) + (onChicken() ? RIDE_EYE : 0.0f);
   const float rTo = big ? BIG_R : (tiny ? TINY_R : PLAYER_RADIUS);
   if (s.eyeExtra < eyeTo) s.eyeExtra = fminf(eyeTo, s.eyeExtra + EYE_EASE);
   else if (s.eyeExtra > eyeTo) s.eyeExtra = fmaxf(eyeTo, s.eyeExtra - EYE_EASE);

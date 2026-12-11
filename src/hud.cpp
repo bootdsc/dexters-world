@@ -761,6 +761,7 @@ static void drawSlot(const game::State& s, int i) {
 }
 
 #include "hud_juice.inl"
+#include "hud_ride.inl"
 
 // ---- diagnostics ------------------------------------------------------------------
 
@@ -926,6 +927,7 @@ void hud(const game::State& s) {
   }
 
   if (!console::isOpen()) drawMinimap(s);
+  drawRide(s);
   drawJuices(s);
   drawHat(s);
   drawItemName(s, now);

@@ -86,6 +86,8 @@ extern const Cue kMobIdle[3], kMobHurt[3], kMobDied[3];
 extern const Cue kHurt, kDied, kTelegraph, kHiss, kExplode;
 extern const Cue kArrowFire, kArrowHit;
 extern const Cue kDusk, kDawn, kMenuMove, kBuy, kCraft, kCraftFail;
+// The mounts: a horse's whinny (the chicken's), a wing beat, the boat going in.
+extern const Cue kNeigh, kFlap, kSplash;
 
 // ---- background music -------------------------------------------------------
 //

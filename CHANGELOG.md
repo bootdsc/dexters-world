@@ -27,6 +27,16 @@ Cardputer ADV and renamed.
   milliseconds. `web/test_sound.mjs` records the page and counts the clicks.
   A rarer click, a note asked for a moment late, is gone too: sounds are
   written 20 ms ahead of the clock.
+- The big world's lands are each one solid piece, with mountain ridges on
+  their borders, small lakes, and an ocean round the edge. The town gains a
+  castle, villages and watch towers.
+- Trees and buildings are drawn out to the draw distance, which defaults to
+  360 in the browser.
+- A saddled chicken to ride (Z): fast, a high jump, and flight by flapping
+  on the wing beat. A boat for the water (Z in or beside it).
+- The cloud kingdom over the lake's island: a gate course flown on the
+  chicken, a point a gate.
+- The Hamthrower spits its piglets from its mouth.
 - Flight goes where the view points: forward with the view raised climbs.
 - Two quick presses of SHIFT are ultra speed, four times the run.
 - The browser's look keys are S and D.

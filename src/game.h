@@ -1014,6 +1014,28 @@ struct State {
   uint8_t  gunMode = 0;        // creation gun: GM_SINGLE, GM_LINE, GM_WALL
 };
 
+// ---- the mounts (game_ride.inl): the saddled chicken and the boat ----
+enum RideKind : uint8_t { RIDE_NONE, RIDE_CHICKEN, RIDE_BOAT };
+enum RideSnd : uint8_t { RS_NEIGH = 1, RS_FLAP = 2, RS_SPLASH = 4 };
+constexpr int FLAP_PERIOD = TICK_HZ / 2;          // one wing beat
+constexpr int FLAP_GOOD   = FLAP_PERIOD * 2 / 5;  // ...and the part of it that lifts
+struct Ride {
+  uint8_t  on = RIDE_NONE;
+  bool     placed = false;
+  bool     chOut = false;      // the chicken stands in the world
+  float    chX = 0.0f, chY = 0.0f, chZ = 0.0f;
+  bool     boatOut = false;    // the boat lies where it was left
+  float    boatX = 0.0f, boatY = 0.0f, boatZ = 0.0f;
+  float    lastWX = 0.0f, lastWY = 0.0f, lastWZ = 0.0f;   // the boat's last water
+  uint16_t flap = 0;           // where in the wing beat, 0..FLAP_PERIOD-1
+  uint8_t  good = 0;           // ticks left showing a flap that lifted
+  uint16_t hint = 0;           // ticks left showing how to get off
+  bool     keyHeld = false;
+  uint8_t  snd = 0;            // RideSnd bits for the app to play and clear
+  bool     cloud = false;      // he has reached the cloud kingdom: the app takes it
+};
+Ride& ride();
+
 // Keepwalk: on, off, and what the HUD line says ("Walk 1:05  312 cells  lap 1").
 void keepWalkStart(State& s);
 void keepWalkStop(State& s);

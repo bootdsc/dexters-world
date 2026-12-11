@@ -530,7 +530,7 @@ void controlsCard(const char* footer, bool overWorld) {
   if (c.kRun)  rows[n++] = { c.kRun,  "Run on/off" };
   if (c.kFly)  rows[n++] = { c.kFly,  "Fly on/off" };
   if (c.kJump) rows[n++] = { c.kJump, c.kFly ? "Jump, fly up" : "Jump" };
-  if (c.kDown) rows[n++] = { c.kDown, "Fly down" };
+  if (c.kDown) rows[n++] = { c.kDown, "Ride, sink" };
   rows[n++] = { touch ? "CMD" : "T", "Mod menu" };
   rows[n++] = { c.kAct,   "Mine" };
   rows[n++] = { c.kBuild, "Build" };
@@ -895,5 +895,6 @@ void goneCard() {
 }
 
 #include "fight_view.inl"
+#include "cloud_view.inl"
 
 }  // namespace ui

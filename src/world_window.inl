@@ -1028,6 +1028,17 @@ static void cloudCell(int lx, int ly, int wx, int wy, int h) {
   setSlab(lx, ly, base, top, B_SNOW);
 }
 
+// The cloud kingdom, seen from below: a ring of cloud high over the lake,
+// round the island. Flying the chicken up to it is the way in (game_ride.inl).
+static void kingdomCloudCell(int lx, int ly, int wx, int wy) {
+  const Lay l = lay();
+  const float dx = (float)(wx - s_S / 2), dy = (float)(wy - s_S / 2);
+  const float r = sqrtf(dx * dx + dy * dy);
+  if (r < l.lakeR * 0.30f || r > l.lakeR * 0.62f) return;
+  if (valueNoiseS(wx, wy, s_pDetail, (uint32_t)g_seed ^ 0xC1D0u) < 0.35f) return;
+  setSlab(lx, ly, 26, 28, B_SNOW);
+}
+
 static void genCell(int lx, int ly) {
   const int wx = lx + s_colDX[lx], wy = ly + s_rowDY[ly];
   if (s_destroyed) { setTerrain(lx, ly, 1, B_BEDROCK); return; }
@@ -1041,7 +1052,9 @@ static void genCell(int lx, int ly) {
     const NaturePlan& np = naturePlan(wx / NAT, wy / NAT);
     if (np.kind != NK_NONE)
       natureCell(np, wx % NAT - np.ax, wy % NAT - np.ay, lx, ly, h);
-    if (bigKingdom(wx, wy) == KD_CLOUD) cloudCell(lx, ly, wx, wy, h);
+    const uint8_t kd = bigKingdom(wx, wy);
+    if (kd == KD_CLOUD) cloudCell(lx, ly, wx, wy, h);
+    else if (kd == KD_LAKE) kingdomCloudCell(lx, ly, wx, wy);
   }
   editReplay(idx(lx, ly), wx, wy);
 }

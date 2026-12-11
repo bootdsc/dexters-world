@@ -747,6 +747,16 @@ extern "C" EMSCRIPTEN_KEEPALIVE int dw_test_get(int what) {
     }
     // The land the player stands in, a world::Kingdom (tools/realm_shots.mjs).
     case 46: return world::townParts();
+    case 47: return (int)game::ride().on;
+    case 52: return (int)app::g.cloud.phase;
+    case 53: return (int)app::g.cloud.score;
+    case 54: return (int)app::g.cloud.y;
+    case 55: return cloud::gateGapY(app::g.cloud, app::g.cloud.next);
+    case 56: return (int)app::cloudBest();
+    case 48: return (int)(app::g.game.footZ * 10.0f);
+    case 49: return (int)game::ride().flap;
+    case 50: return game::ride().cloud ? 1 : 0;
+    case 51: return app::g.game.airborne ? 1 : 0;
     case 45: return (int)world::kingdomAt((int)app::g.game.cam.px, (int)app::g.game.cam.py);
     default: return -1;
   }

@@ -922,8 +922,10 @@ static void placeVillagers(State& s);   // game_mod.inl
 // The job mode new runs take (game::setRandomJobs, in game_life.inl).
 static bool s_randomJobs = false;
 
+static void rideReset();
 void begin(State& s, uint32_t seed, world::GenProgress progress, void* ctx) {
   s = State{};
+  rideReset();
   s.randomJobs = s_randomJobs;
   resetSlots(s);
   s.rng = seed ? seed : 1u;
@@ -1874,6 +1876,7 @@ static float juiceJumpMul(const State& s);
 #include "game_fell.inl"
 #include "game_window.inl"
 #include "game_keepwalk.inl"
+#include "game_ride.inl"
 #include "game_juice.inl"
 #include "game_shop.inl"
 
@@ -2113,7 +2116,9 @@ uint32_t tick(State& s, const Input& inHeld) {
   //
   // On, the body holds its height: no gravity, the jump key climbs and the
   // down key sinks. Off, it is an ordinary body in the air again and falls.
-  if (in.fly && !s.flyHeld) {
+  rideStep(s, in);
+  if (in.jump && !s.jumpHeld && s.airborne && !s.flying && onChicken()) rideFlap(s);
+  if (in.fly && !s.flyHeld && g_ride.on == RIDE_NONE) {
     s.flying = !s.flying;
     if (s.flying) {
       if (!s.airborne) s.footZ = (float)s.feetZ;
@@ -2128,7 +2133,7 @@ uint32_t tick(State& s, const Input& inHeld) {
   if (in.jump && !s.jumpHeld && !s.airborne) {
     s.airborne = true;
     s.footZ    = (float)s.feetZ;
-    s.jumpVel  = jumpSpeed() * juiceJumpMul(s) / (float)TICK_HZ;
+    s.jumpVel  = jumpSpeed() * juiceJumpMul(s) * (onChicken() ? RIDE_JUMP : 1.0f) / (float)TICK_HZ;
     // Fixed here and never re-read: the arc carries forward on its own, which
     // is the whole point of one key meaning up AND forward.
     s.airDX    = s.cam.dx * JUMP_FWD / (float)TICK_HZ;
@@ -2150,12 +2155,13 @@ uint32_t tick(State& s, const Input& inHeld) {
   // the controls away; at full strength the arc is not an arc at all.
   // Flight steers at full strength and faster than walking; shift runs on the
   // ground and in the air alike.
-  const float ctl = s.flying ? FLY_SPEED : (s.airborne ? AIR_CONTROL : 1.0f);
+  const float ctl = s.flying ? FLY_SPEED : ((s.airborne && !onChicken()) ? AIR_CONTROL : 1.0f);
   // Water is waded, at a little over half the pace.
   const float wade = (!s.flying && !s.airborne &&
                       world::isWater(world::blockAt((int)s.cam.px, (int)s.cam.py, (int)s.feetZ - 1)))
-                         ? 0.55f : 1.0f;
-  const float run = (in.ultra ? RUN_MUL * ULTRA_MUL : (in.run ? RUN_MUL : 1.0f)) * wade;
+                         ? (inBoat() ? BOAT_RUN : 0.55f) : 1.0f;
+  const float run = (in.ultra ? RUN_MUL * ULTRA_MUL : (in.run ? RUN_MUL : 1.0f)) * wade *
+                    (onChicken() ? RIDE_RUN : 1.0f);
   float mx = 0.0f, my = 0.0f;
   // Flight goes where the view points: forward with the view raised climbs,
   // with it lowered sinks, and backing up does the reverse. The slope is the
@@ -2242,9 +2248,11 @@ uint32_t tick(State& s, const Input& inHeld) {
   } else if (s.airborne) {
     // Same integrator, same gravity, same units as a dropped item — see the
     // DROP_GRAVITY block in stepDrops(). There is one gravity in this world.
-    const float G = gravity() / (float)TICK_HZ / (float)TICK_HZ;
+    const float G = gravity() / (float)TICK_HZ / (float)TICK_HZ *
+                    ((onChicken() && s.jumpVel < 0.0f) ? RIDE_GLIDE : 1.0f);
     s.jumpVel -= G;
     s.footZ   += s.jumpVel;
+    if (s.footZ > FLY_TOP) { s.footZ = FLY_TOP; s.jumpVel = 0.0f; }
 
     const int cx = (int)s.cam.px, cy = (int)s.cam.py;
     if (s.jumpVel > 0.0f) {
@@ -2254,7 +2262,7 @@ uint32_t tick(State& s, const Input& inHeld) {
       // how a player rises through a floor by a fraction of a block.
       const float head = s.footZ + (float)world::HEADROOM;
       const int   hz   = (int)floorf(head);
-      if (overBody(s.cam.px, s.cam.py, s.bodyR, hz)) {
+      if (hz < world::MAX_H && overBody(s.cam.px, s.cam.py, s.bodyR, hz)) {
         s.footZ   = (float)hz - (float)world::HEADROOM;
         s.jumpVel = 0.0f;
       }

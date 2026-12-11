@@ -132,6 +132,24 @@ the forest, west the lava land. Nothing is repeated however far you look,
 and if you walk far enough one way you come round to where you began. The board plays the Small world. The
 console's `newworld` makes a random one, and `newworld <seed>` a chosen one.
 
+## The lands, the chicken, the boat and the cloud kingdom
+
+Each land of the big world is one solid piece: snow north, desert east,
+forest south, lava land west. A ridge of mountains stands on every border,
+with passes through it, small lakes lie in the lands, and an ocean runs all
+round the edge. The town by the start has the city, a castle, villages and
+watch towers.
+
+Z is the ride key. On land it puts Dexter on his saddled chicken, which
+whinnies like a horse; in or beside water it puts him in the boat; pressed
+again he gets off. The chicken runs fast and jumps high. In the air its wings
+beat twice a second: press SPACE as they come down ("FLAP!" lights up) and it
+climbs, press off the beat and it only falls slower.
+
+Fly the chicken up over the lake's island and you reach the cloud kingdom, a
+gate course seen from the side. Going through gate 1 starts the round. SPACE
+flaps; every gate is a point, paid out in the world when the round ends.
+
 ## Fight mode
 
 The second row of the title, under Play. Dexter against one opponent after another, side
@@ -164,6 +182,7 @@ node web/test_save.mjs      # save and load, through the real download and file 
 node web/test_sound.mjs     # records what the page plays and checks no note clicks
 node tools/press_map.mjs    # the world map: zoom, move, turn, teleport
 node tools/press_fight.mjs  # fight mode: moves, a blast, rounds, the end
+node tools/press_ride.mjs   # the chicken, the boat and the cloud kingdom
 sh tools/run_all.sh         # everything, one after another
 ```
 

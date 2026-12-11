@@ -11,6 +11,7 @@
 #include <stdint.h>
 
 #include "fight.h"
+#include "cloud.h"
 #include "game.h"
 #include "render.h"
 
@@ -120,6 +121,8 @@ int titleItems(uint8_t* rows, bool files = false);
 // puts the moves list over it. fightHint is a key line along the bottom, and
 // fightMoves writes the moves list for the punch and kick keys' names.
 void fightScreen(const fight::State& s, uint32_t best, bool paused);
+// The cloud kingdom's gate game (cloud.h, cloud_view.inl): the whole screen.
+void cloudScreen(const cloud::State& s, uint32_t best);
 const char* fightHint(bool touch, int line);
 int  fightMoves(char lines[][48], int max, const char* punch, const char* kick);
 

@@ -173,6 +173,23 @@ CUE(kCraftFail, kCraftFailS, kCraftFail,  CH_UI,     5,   200, false);
 
 #undef CUE
 
+// The mounts. Step tables only, no rendered waveform. The chicken whinnies
+// like a horse: up fast, then down in a wobble.
+static const Step kNeighS[] = {
+  {  700, 40, W_SAW, 200 }, { 1100, 40, W_SAW, 210 }, { 1500, 45, W_SAW, 220 },
+  { 1700, 50, W_SAW, 220 }, { 1500, 35, W_SAW, 215 }, { 1650, 35, W_SAW, 215 },
+  { 1400, 35, W_SAW, 210 }, { 1550, 35, W_SAW, 210 }, { 1250, 35, W_SAW, 205 },
+  { 1400, 35, W_SAW, 205 }, { 1100, 35, W_SAW, 200 }, { 1250, 35, W_SAW, 200 },
+  {  950, 40, W_SAW, 190 }, { 1050, 40, W_SAW, 190 }, {  800, 45, W_SAW, 180 },
+  {  650, 60, W_SAW, 170 }, {  500, 80, W_SAW, 150 },
+};
+static const Step kFlapS[]   = {{ 300, 25, W_NOISE, 120 }, { 520, 30, W_TRI, 150 }};
+static const Step kSplashS[] = {{ 400, 60, W_NOISE, 150 }, { 250, 90, W_NOISE, 110 }};
+const Cue kNeigh  = { nullptr, 0, 0, 220, false, kNeighS,
+                      (uint8_t)(sizeof(kNeighS) / sizeof(kNeighS[0])), CH_VOICE, 6 };
+const Cue kFlap   = { nullptr, 0, 0, 180, false, kFlapS, 2, CH_TOOL, 2 };
+const Cue kSplash = { nullptr, 0, 0, 200, false, kSplashS, 2, CH_IMPACT, 3 };
+
 // The tables the game actually indexes. Built from the cues above rather than
 // being the cues themselves, because a Cue carries a reference to its waveform
 // and an array of them would either duplicate that or need an extra indirection
